@@ -1,0 +1,159 @@
+package dev.neki
+
+import android.content.*
+import android.view.inputmethod.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.*
+import androidx.datastore.preferences.core.*
+import kotlinx.coroutines.launch
+import android.view.KeyEvent
+import android.os.SystemClock
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+
+private val english = listOf("qwertyuiop","asdfghjkl","zxcvbnm")
+private val russian = listOf("йцукенгшщзхъ","фывапролджэ","ячсмитьбю")
+private val symbols = listOf("1234567890","@#₽%&-*+()", "!?/:;’\"")
+private val extra = listOf("~`|•√π÷×¶∆","£€$¢^°={}","\\<>[]_©")
+private val variants = mapOf('е' to "ё", 'ь' to "ъ", 'а' to "á", 'и' to "й",
+    'a' to "äáà", 's' to "ß", 'e' to "éèë", 'o' to "öó", 'u' to "üú",
+    'n' to "ñ", '-' to "–—", '?' to "¿", '"' to "«»", 'л' to ":", 'д' to ";",
+    'м' to "!", 'б' to "?", 'm' to "?", 'v' to "!")
+
+@Composable
+fun Board(ime: Keyboard, p: Preferences) {
+    var panel by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf("") }
+    var hand by remember { mutableIntStateOf(0) }
+    var layer by remember { mutableIntStateOf(if (ime.numeric) 1 else 0) }
+    var shift by remember { mutableIntStateOf(0) }
+    var last by remember { mutableLongStateOf(0L) }
+    val search = panel == "search"
+    val rows = when (layer) {
+        1 -> symbols
+        2 -> extra
+        else -> if (ime.russian) russian else english
+    }
+    val digits = layer == 0 && p.enabled(2)
+    val rowCount = if (digits) 5 else 4
+    val screen = LocalConfiguration.current.screenHeightDp
+    val size = minOf(p[height] ?: 52, ((screen * .78f - 80) / rowCount).toInt().coerceAtLeast(30)).dp
+    fun type(text: String) {
+        if (search) query += text else ime.send(text,p.enabled(6))
+        if (shift == 1) shift = 0
+    }
+    fun language() {
+        ime.russian = !ime.russian
+        layer = 0
+        shift = 0
+    }
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(topStart = 22.dp,topEnd = 22.dp)) {
+        Box(Modifier.navigationBarsPadding().padding(horizontal = 3.dp, vertical = 4.dp),
+            contentAlignment = when (hand) {
+                1 -> Alignment.CenterEnd
+                2 -> Alignment.CenterStart
+                else -> Alignment.Center
+            }) {
+            Column(Modifier.fillMaxWidth(if (hand == 0) 1f else .82f)) {
+                Row(Modifier.fillMaxWidth().height(42.dp), verticalAlignment = Alignment.CenterVertically) {
+                    listOf("⌨" to "", "▤" to "clips", "☺" to "emoji", "Ω" to "unicode",
+                        listOf("◫","→","←")[hand] to "hand", "⚙" to "settings").forEach { (title,id) ->
+                        Surface(onClick = {
+                            when (id) {
+                                "hand" -> hand = (hand + 1) % 3
+                                "settings" -> ime.startActivity(Intent(ime,MainActivity::class.java)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                else -> panel = if (panel == id) "" else id
+                            }
+                        }, modifier = Modifier.weight(1f).padding(2.dp), shape = RoundedCornerShape(50),
+                            color = if (panel == id) MaterialTheme.colorScheme.secondaryContainer
+                                else MaterialTheme.colorScheme.surface) {
+                            Box(Modifier.height(38.dp), contentAlignment = Alignment.Center) {
+                                Text(title, fontSize = 21.sp)
+                            }
+                        }
+                    }
+                }
+                val area = size * rowCount + 34.dp
+                when (panel) {
+                    "clips" -> Clips(ime,area,query,{ panel = "search" },{ query = "" })
+                    "unicode","emoji" -> key(panel) { Characters(ime,p,area,panel == "emoji") }
+                    else -> {
+                        Row(Modifier.fillMaxWidth().height(34.dp), horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically) {
+                            if (search) Text("Поиск  ·  " + query.takeLast(24) + "│   ✓",
+                                Modifier.clickable { panel = "clips" })
+                            else ime.suggestions.forEach {
+                                Text(it,Modifier.clickable { ime.replace(it) }.padding(horizontal = 10.dp),
+                                    color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                        if (digits) Row {
+                            "1234567890".forEach { Key(it.toString(),p,size,tap = ::type) }
+                        }
+                        rows.forEachIndexed { i, row ->
+                            Row(Modifier.fillMaxWidth().padding(horizontal =
+                                if (i == 1 && layer == 0) 9.dp else 0.dp)) {
+                                if (i == 2) Key(if (layer > 0) {
+                                    if (layer == 1) "=\\<" else "?123"
+                                } else listOf("⇧","⬆","⇪")[shift],p,size,1.42f,true) {
+                                    if (layer > 0) layer = 3 - layer
+                                    else {
+                                        val now = SystemClock.uptimeMillis()
+                                        shift = when {
+                                            shift == 1 && p.enabled(5) && now - last < 370 -> 2
+                                            shift == 0 -> 1
+                                            else -> 0
+                                        }
+                                        last = now
+                                    }
+                                }
+                                row.forEachIndexed { j,ch ->
+                                    val options = (if (layer == 0 && i == 0)
+                                        "1234567890-+".getOrNull(j)?.toString().orEmpty() else "") +
+                                        variants[ch].orEmpty()
+                                    Key(if (shift > 0) ch.uppercase() else ch.toString(),p,size,
+                                        alternatives = if (shift > 0) options.uppercase() else options, tap = ::type)
+                                }
+                                if (i == 2) Key("⌫",p,size,1.45f,true,gesture = "delete",move = {
+                                    if (search) query = query.trimEnd().dropLastWhile { !it.isWhitespace() }
+                                    else ime.eraseWord()
+                                }) {
+                                    if (search) query = query.dropLast(1)
+                                    else ime.sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+                                }
+                            }
+                        }
+                        Row {
+                            Key(if (layer == 0) "?123" else "ABC",p,size,1.5f,true) {
+                                layer = if (layer == 0) 1 else 0
+                                shift = 0
+                            }
+                            Key("🌐",p,size,1.1f,true) { language() }
+                            Key(",",p,size,alternatives = ";:«»",tap = ::type)
+                            Key(if (ime.russian) "Русский" else "English",p,size,4.5f,true,
+                                gesture = "space",move = { n ->
+                                    if (n == 0) language()
+                                    else if (!search) repeat(kotlin.math.abs(n)) {
+                                        ime.sendDownUpKeyEvents(if (n < 0) KeyEvent.KEYCODE_DPAD_LEFT
+                                            else KeyEvent.KEYCODE_DPAD_RIGHT)
+                                    }
+                                }) { type(" ") }
+                            Key(".",p,size,alternatives = "!?…–",tap = ::type)
+                            Key(if (search) "✓" else ime.actionLabel,p,size,1.6f,true,gesture = "enter") {
+                                if (search) panel = "clips"
+                                else if (!ime.sendDefaultEditorAction(true)) ime.sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

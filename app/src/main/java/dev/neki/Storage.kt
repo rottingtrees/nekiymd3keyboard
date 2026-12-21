@@ -1,0 +1,65 @@
+package dev.neki
+
+import android.content.Context
+import androidx.datastore.preferences.core.*
+import androidx.datastore.preferences.preferencesDataStore
+import androidx.room.*
+import kotlinx.coroutines.flow.Flow
+
+val Context.store by preferencesDataStore("neki")
+val seed = intPreferencesKey("seed")
+val mode = intPreferencesKey("mode")
+val height = intPreferencesKey("height")
+val recent = stringPreferencesKey("recent")
+val flags = listOf("Цвета обоев", "Границы клавиш", "Ряд цифр", "Вибрация",
+    "Звук", "Caps Lock двойным нажатием", "Автоисправление", "История буфера")
+fun Preferences.enabled(i: Int) = this[booleanPreferencesKey(flags[i])] ?: (i in listOf(0,3,5,7))
+
+@Entity
+data class Clip(@PrimaryKey(autoGenerate = true) val id: Long = 0, val pinned: Boolean = false)
+
+@Entity(primaryKeys = ["owner","position"], foreignKeys = [
+    ForeignKey(entity = Clip::class, parentColumns = ["id"], childColumns = ["owner"],
+        onDelete = ForeignKey.CASCADE)
+])
+data class Part(val owner: Long, val position: Int, val bytes: ByteArray)
+
+data class Entry(@Embedded val clip: Clip,
+    @Relation(parentColumn = "id", entityColumn = "owner") val parts: List<Part>) {
+    fun content() = buildString {
+        parts.sortedBy { it.position }.forEach { append(String(it.bytes, Charsets.UTF_8)) }
+    }
+}
+
+@Dao
+abstract class History {
+    @Transaction
+    @Query("SELECT * FROM Clip ORDER BY pinned DESC, id DESC")
+    abstract fun observe(): Flow<List<Entry>>
+
+    @Insert abstract suspend fun insert(clip: Clip): Long
+    @Insert abstract suspend fun write(part: Part)
+    @Update abstract suspend fun update(clip: Clip)
+    @Delete abstract suspend fun delete(clip: Clip)
+    @Query("DELETE FROM Clip WHERE pinned = 0") abstract suspend fun clear()
+    @Transaction
+    @Query("SELECT * FROM Clip ORDER BY id DESC LIMIT 1") abstract suspend fun latest(): Entry?
+
+    @Transaction
+    open suspend fun save(text: String) {
+        if (latest()?.content() == text) return
+        val id = insert(Clip())
+        var start = 0
+        while (start < text.length) {
+            var end = minOf(start + 32000, text.length)
+            if (end < text.length && text[end - 1].isHighSurrogate()) end--
+            write(Part(id, start, text.substring(start, end).toByteArray()))
+            start = end
+        }
+    }
+}
+
+@Database(entities = [Clip::class, Part::class], version = 1, exportSchema = false)
+abstract class DatabaseFile : RoomDatabase() {
+    abstract fun history(): History
+}
