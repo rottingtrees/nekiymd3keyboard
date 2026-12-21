@@ -179,18 +179,23 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
     }
 }
 
-// The IME decor on some Android versions consumes the navigation insets
-// before they reach Compose. Use the larger inset, never add both.
+// Insets delivered to the attached IME can change from zero to the full
+// three-button bar after the first keystroke. Resolve them once per view
+// and display configuration so that a typing burst cannot move the keys.
 @Composable
 private fun bottomInset(): Dp {
     val view = LocalView.current
     val density = LocalDensity.current
-    val root = view.rootWindowInsets
-    val raw = if (Build.VERSION.SDK_INT >= 30)
-        root?.getInsetsIgnoringVisibility(AndroidInsets.Type.navigationBars())?.bottom
-    else root?.stableInsetBottom
-    val local = WindowInsets.navigationBars.getBottom(density)
-    return with(density) { maxOf(raw ?: 0,local).toDp().coerceAtLeast(22.dp) }
+    val config = LocalConfiguration.current
+    val bars = WindowInsets.navigationBars
+    return remember(view, density, config.orientation, config.screenWidthDp, config.screenHeightDp) {
+        val raw = if (Build.VERSION.SDK_INT >= 30) {
+            val window = view.context.getSystemService(android.view.WindowManager::class.java)
+            val metrics = window?.currentWindowMetrics?.windowInsets
+            (metrics ?: view.rootWindowInsets)?.getInsetsIgnoringVisibility(AndroidInsets.Type.navigationBars())?.bottom
+        } else view.rootWindowInsets?.stableInsetBottom
+        with(density) { maxOf(raw ?: 0,bars.getBottom(density)).toDp().coerceAtLeast(24.dp) }
+    }
 }
 
 @Composable

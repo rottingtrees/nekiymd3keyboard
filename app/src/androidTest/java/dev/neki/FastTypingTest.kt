@@ -101,13 +101,14 @@ class FastTypingTest {
         waitFor("Neki IME") { keyboard() }
         SystemClock.sleep(700)
         val sample = "фывапролдж".repeat(8)
-        val keys = sample.toSet().associateWith { letter ->
+        fun keyPositions() = sample.toSet().associateWith { letter ->
             center(waitFor("key $letter") {
                 keyboard()?.let { root -> nodes(root).firstOrNull {
                     it.text?.toString()?.lowercase() == letter.toString()
                 } }
             })
         }
+        val keys = keyPositions()
         val start = SystemClock.elapsedRealtime()
         sample.chunked(2).forEach { pair(keys.getValue(it[0]),keys.getValue(it[1])) }
         val elapsed = SystemClock.elapsedRealtime() - start
@@ -118,7 +119,13 @@ class FastTypingTest {
             actual = field()?.text?.toString().orEmpty()
             if (actual.length >= expected.length) break
         }
-        assertEquals(expected,actual)
+        val finalKeys = keyPositions()
+        val points = "positions before $keys, after $finalKeys"
+        assertEquals(points,expected,actual)
+        for ((key, startPoint) in keys) {
+            val endPoint = finalKeys.getValue(key)
+            assertEquals(points,startPoint.y,endPoint.y,3f)
+        }
         runner.sendStatus(0,Bundle().apply {
             putString("stream","Neki: verified ${actual.length} characters, injection took $elapsed ms\n")
         })
