@@ -14,6 +14,7 @@ diagnose() {
 trap 'diagnose "$LINENO"' ERR
 apk=app-debug.apk
 if [[ -f app-release.apk ]]; then apk=app-release.apk; fi
+echo "::notice::Starting IME checks on $apk"
 adb install "$apk" | grep Success
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
@@ -51,10 +52,13 @@ if grep -Fq 'Process: dev.neki,' crashes.txt; then
     exit 1
 fi
 
+echo "::notice::Neki: installed and opened $apk"
 if [[ -f app-debug-androidTest.apk ]]; then
     adb install app-debug-androidTest.apk | grep Success
-    timeout 90s adb shell am instrument -w -r dev.neki.test/androidx.test.runner.AndroidJUnitRunner > result.txt
-    if ! grep -Fq 'OK (1 test)' result.txt; then
+    echo "::notice::Neki: starting input and settings checks"
+    trap 'cat result.txt 2>/dev/null | head -c 1000 | sed "s|^|::error::|" || true; diagnose "$LINENO"' ERR
+    timeout 90s adb shell am instrument -w -r dev.neki.test/dev.neki.test.KeyboardCheck > result.txt
+    if ! grep -Fq 'Neki: OK, settings and live preview verified' result.txt; then
         python3 -c 'print("::error::"+open("result.txt").read()[-6000:].replace("%","%25").replace("\n","%0A"))'
         exit 1
     fi

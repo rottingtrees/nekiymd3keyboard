@@ -1,0 +1,298 @@
+package dev.neki.test;
+
+import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.AccessibilityServiceInfo;
+import android.app.Activity;
+import android.app.Instrumentation;
+import android.app.UiAutomation;
+import android.content.Context;
+import android.content.ContextWrapper;
+import android.content.Intent;
+import android.graphics.PointF;
+import android.graphics.Rect;
+import android.inputmethodservice.InputMethodService;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.os.SystemClock;
+import android.util.Log;
+import android.view.FrameMetrics;
+import android.view.InputDevice;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
+import android.view.inspector.WindowInspector;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+
+// A framework-only test APK can exercise both builds, including the actual R8
+// binary, without depending on symbols removed or renamed by the optimizer.
+public final class KeyboardCheck extends Instrumentation {
+    private UiAutomation ui;
+    private static final String ROW = "фывапролдж";
+    private final Map<Integer,Long> changes = new ConcurrentHashMap<>();
+    private final List<Long> commits = new ArrayList<>();
+    private final List<Long> frames = new ArrayList<>();
+    private int late, lostReports;
+    private Window keyboardWindow;
+
+    @Override public void onCreate(Bundle arguments) {
+        super.onCreate(arguments);
+        start();
+    }
+
+    @Override public void onStart() {
+        super.onStart();
+        Bundle result = new Bundle();
+        try {
+            ui = getUiAutomation();
+            AccessibilityServiceInfo info = ui.getServiceInfo();
+            info.flags |= AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
+            ui.setServiceInfo(info);
+            launch();
+            tap(center(waitFor("test editor", this::field)));
+            waitFor("IME window", this::keyboard);
+            SystemClock.sleep(700);
+            runBurst();
+            settings();
+            result.putString("stream","Neki: OK, settings and live preview verified\n");
+            finish(Activity.RESULT_OK,result);
+        } catch (Throwable error) {
+            result.putString("stream",Log.getStackTraceString(error));
+            finish(Activity.RESULT_CANCELED,result);
+        }
+    }
+
+    private void launch() {
+        startActivitySync(new Intent().setClassName(getTargetContext(),"dev.neki.MainActivity")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+    }
+
+    private static void require(boolean condition, String error) {
+        if (!condition) throw new AssertionError(error);
+    }
+
+    private static <T> T waitFor(String title, Supplier<T> lookup) {
+        for (int i = 0; i < 60; i++) {
+            T value = lookup.get();
+            if (value != null) return value;
+            SystemClock.sleep(100);
+        }
+        throw new AssertionError("Timed out waiting for " + title);
+    }
+
+    private AccessibilityNodeInfo find(AccessibilityNodeInfo node, Predicate<AccessibilityNodeInfo> test) {
+        if (node == null || test.test(node)) return node;
+        for (int i = 0; i < node.getChildCount(); i++) {
+            AccessibilityNodeInfo found = find(node.getChild(i),test);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    private AccessibilityNodeInfo field() {
+        return find(ui.getRootInActiveWindow(), n -> "android.widget.EditText".equals(n.getClassName()));
+    }
+
+    private AccessibilityNodeInfo text(String label) {
+        return find(ui.getRootInActiveWindow(), n -> n.getText() != null &&
+                n.getText().toString().contains(label));
+    }
+
+    private AccessibilityNodeInfo keyboard() {
+        for (AccessibilityWindowInfo win : ui.getWindows()) {
+            if (win.getType() == AccessibilityWindowInfo.TYPE_INPUT_METHOD) return win.getRoot();
+        }
+        return null;
+    }
+
+    private static PointF center(AccessibilityNodeInfo node) {
+        Rect rect = new Rect();
+        node.getBoundsInScreen(rect);
+        require(!rect.isEmpty(), "Empty bounds for " + node.getText());
+        return new PointF(rect.exactCenterX(),rect.exactCenterY());
+    }
+
+    private List<PointF> keyPositions() {
+        List<PointF> result = new ArrayList<>();
+        for (int i = 0; i < ROW.length(); i++) {
+            String letter = ROW.substring(i,i+1);
+            result.add(center(waitFor("key " + letter, () -> find(keyboard(),
+                    n -> n.getText() != null && letter.equalsIgnoreCase(n.getText().toString())))));
+        }
+        for (PointF p : result) {
+            require(Math.abs(p.y-result.get(0).y) <= 3f, "Misaligned letters " + result);
+        }
+        return result;
+    }
+
+    private void inject(long down, int action, PointF... points) {
+        MotionEvent.PointerProperties[] props = new MotionEvent.PointerProperties[points.length];
+        MotionEvent.PointerCoords[] coords = new MotionEvent.PointerCoords[points.length];
+        for (int i = 0; i < points.length; i++) {
+            props[i] = new MotionEvent.PointerProperties();
+            props[i].id = i;
+            props[i].toolType = MotionEvent.TOOL_TYPE_FINGER;
+            coords[i] = new MotionEvent.PointerCoords();
+            coords[i].x = points[i].x;
+            coords[i].y = points[i].y;
+            coords[i].pressure = 1;
+            coords[i].size = .1f;
+        }
+        MotionEvent event = MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,points.length,
+                props,coords,0,0,1,1,0,0,InputDevice.SOURCE_TOUCHSCREEN,0);
+        try {
+            require(ui.injectInputEvent(event,false),"Touch rejected");
+        } finally {
+            event.recycle();
+        }
+    }
+
+    private void tap(PointF point) {
+        long down = SystemClock.uptimeMillis();
+        inject(down,MotionEvent.ACTION_DOWN,point);
+        SystemClock.sleep(35);
+        inject(down,MotionEvent.ACTION_UP,point);
+    }
+
+    private void pair(PointF first, PointF second) {
+        long down = SystemClock.uptimeMillis();
+        int pointer = 1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT;
+        inject(down,MotionEvent.ACTION_DOWN,first);
+        SystemClock.sleep(40);
+        commits.add(SystemClock.uptimeMillis());
+        inject(down,MotionEvent.ACTION_POINTER_DOWN | pointer,first,second);
+        SystemClock.sleep(18);
+        // Lift the second thumb first. Ordering by release would reverse every pair.
+        commits.add(SystemClock.uptimeMillis());
+        inject(down,MotionEvent.ACTION_POINTER_UP | pointer,first,second);
+        SystemClock.sleep(12);
+        inject(down,MotionEvent.ACTION_UP,first);
+        SystemClock.sleep(25);
+    }
+
+    private Window imeWindow(View view) {
+        Context ctx = view.getContext();
+        for (int depth = 0; depth < 16 && ctx instanceof ContextWrapper; depth++) {
+            if (ctx instanceof InputMethodService) return ((InputMethodService)ctx).getWindow().getWindow();
+            ctx = ((ContextWrapper)ctx).getBaseContext();
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup)view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                Window found = imeWindow(group.getChildAt(i));
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private void runBurst() throws InterruptedException {
+        List<PointF> keys = keyPositions();
+        HandlerThread thread = new HandlerThread("frame-metrics");
+        thread.start();
+        Window.OnFrameMetricsAvailableListener listener = (window, frame, dropped) -> {
+            long duration = frame.getMetric(FrameMetrics.TOTAL_DURATION);
+            long deadline = frame.getMetric(FrameMetrics.DEADLINE);
+            frames.add(duration / 1_000_000);
+            if (deadline > 0 && duration > deadline) late++;
+            lostReports += dropped;
+        };
+        runOnMainSync(() -> {
+            for (View root : WindowInspector.getGlobalWindowViews()) {
+                keyboardWindow = imeWindow(root);
+                if (keyboardWindow != null) {
+                    keyboardWindow.addOnFrameMetricsAvailableListener(listener,new Handler(thread.getLooper()));
+                    break;
+                }
+            }
+        });
+        ui.setOnAccessibilityEventListener(event -> {
+            if (event.getEventType() == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED &&
+                    "android.widget.EditText".equals(event.getClassName()) && !event.getText().isEmpty()) {
+                CharSequence s = event.getText().get(0);
+                if (s != null) changes.putIfAbsent(s.length(),event.getEventTime());
+            }
+        });
+        StringBuilder sample = new StringBuilder();
+        try {
+            for (int i = 0; i < 8; i++) {
+                sample.append(ROW);
+                for (int j = 0; j < keys.size(); j += 2) pair(keys.get(j),keys.get(j+1));
+            }
+        } finally {
+            SystemClock.sleep(200);
+            ui.setOnAccessibilityEventListener(null);
+            if (keyboardWindow != null) {
+                runOnMainSync(() -> keyboardWindow.removeOnFrameMetricsAvailableListener(listener));
+            }
+            thread.quitSafely();
+            thread.join(2000);
+        }
+        long elapsed = commits.get(commits.size()-1) - commits.get(0);
+        String expected = sample.substring(0,1).toUpperCase(Locale.ROOT) + sample.substring(1);
+        String actual = "";
+        for (int i = 0; i < 30; i++) {
+            SystemClock.sleep(100);
+            AccessibilityNodeInfo node = field();
+            if (node != null && node.getText() != null) actual = node.getText().toString();
+            if (actual.length() >= expected.length()) break;
+        }
+        require(expected.equals(actual), "Editor mismatch, expected " + expected + ", found " + actual);
+        List<PointF> after = keyPositions();
+        for (int i = 0; i < keys.size(); i++) {
+            require(Math.abs(after.get(i).y - keys.get(i).y) <= 3f,"Row moved " + keys + " to " + after);
+        }
+        List<Long> times = new ArrayList<>();
+        for (int i = 0; i < commits.size(); i++) {
+            Long event = changes.get(i+1);
+            if (event != null && event >= commits.get(i)) times.add(event - commits.get(i));
+        }
+        Bundle data = new Bundle();
+        data.putString("stream","Neki: verified " + actual.length() + " characters in " + elapsed +
+                "ms, trigger to editor change " + stats(times) + ", IME frames " + stats(frames) +
+                ", missed deadlines=" + late + ", lost reports=" + lostReports + "\n");
+        sendStatus(0,data);
+    }
+
+    private static String stats(List<Long> data) {
+        if (data.isEmpty()) return "no samples";
+        Collections.sort(data);
+        int n = data.size();
+        return "n=" + n + ",p50=" + data.get((n-1)/2) + "ms,p95=" + data.get((n-1)*95/100) + "ms";
+    }
+
+    private void clickText(String title) {
+        tap(center(waitFor(title,() -> text(title))));
+        SystemClock.sleep(350);
+    }
+
+    private void settings() {
+        ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK);
+        SystemClock.sleep(600);
+        launch();
+        clickText("Нажатия");
+        waitFor("interactive preview",() -> text("Нажмите любую букву"));
+        waitFor("press controls",() -> text("Глубина"));
+        clickText("Проваливание клавиш");
+        waitFor("disabled press animation",() -> text("Глубина") == null ? Boolean.TRUE : null);
+        ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK);
+        waitFor("home",() -> text("Моя клавиатура"));
+        clickText("Нажатия");
+        waitFor("saved press preference",() -> text("Проваливание клавиш"));
+        require(text("Глубина") == null,"Disabled animation was not persisted");
+        clickText("Проваливание клавиш");
+        waitFor("restored motion",() -> text("Глубина"));
+    }
+}

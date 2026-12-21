@@ -169,16 +169,7 @@ private fun Home(editor: Editor, selected: Boolean, enabled: Boolean, open: (Pag
                 FilledTonalButton({ ctx.getSystemService(InputMethodManager::class.java)!!.showInputMethodPicker() },
                     Modifier.fillMaxWidth()) { Text("Выбрать способ ввода") }
             }
-            var test by remember { mutableStateOf("") }
-            OutlinedTextField(test,{ test = it }, Modifier.fillMaxWidth(),maxLines = 3,
-                shape = RoundedCornerShape(18.dp), placeholder = { Text("Попробуйте ввод") },
-                leadingIcon = { Glyph(R.drawable.ic_keyboard) },
-                trailingIcon = if (test.isEmpty()) null else ({
-                    IconButton({ test = "" }) { Glyph(R.drawable.ic_close,"Очистить") }
-                }),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = c.surface,unfocusedContainerColor = c.surface,
-                    unfocusedBorderColor = Color.Transparent))
+            TestEditor()
         }
         Text("Моя клавиатура",style = MaterialTheme.typography.titleLarge,fontWeight = FontWeight.SemiBold)
         for (pair in Page.entries.chunked(2)) {
@@ -214,6 +205,21 @@ private fun Home(editor: Editor, selected: Boolean, enabled: Boolean, open: (Pag
         OutlinedButton({ ctx.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) },
             Modifier.fillMaxWidth()) { Text("Системные настройки клавиатур") }
     }
+}
+
+@Composable
+private fun TestEditor() {
+    val c = MaterialTheme.colorScheme
+    var test by remember { mutableStateOf("") }
+    OutlinedTextField(test,{ test = it }, Modifier.fillMaxWidth(),maxLines = 3,
+        shape = RoundedCornerShape(18.dp), placeholder = { Text("Попробуйте ввод") },
+        leadingIcon = { Glyph(R.drawable.ic_keyboard) },
+        trailingIcon = if (test.isEmpty()) null else ({
+            IconButton({ test = "" }) { Glyph(R.drawable.ic_close,"Очистить") }
+        }),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = c.surface,unfocusedContainerColor = c.surface,
+            unfocusedBorderColor = Color.Transparent))
 }
 
 @Composable

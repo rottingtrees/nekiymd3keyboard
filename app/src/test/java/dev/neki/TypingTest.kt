@@ -131,4 +131,27 @@ class TypingTest {
         assertEquals(expected.takeLast(EditorBuffer.LIMIT),b.before)
         assertEquals(expected.length,b.cursor)
     }
+
+    @Test fun editsNearEitherEndOfAWord() {
+        val d = LocalDictionary(listOf("plane","буква","friend"))
+        // The word can only be found in the ending bucket after a leading edit.
+        for (word in listOf("lane","xplane","olane","plae","planex","planr")) {
+            assertTrue(word,"plane" in d.complete(word))
+            assertNull(word,d.correct(word))
+        }
+        assertEquals(listOf("Буква"), d.complete("Юуква"))
+        assertEquals(listOf("FRIEND"), d.complete("FRIEN"))
+        assertTrue(d.complete("xlanx").isEmpty())
+    }
+
+    @Test fun sharedWordIndexKeepsPersonalWordsSeparate() {
+        val index = WordIndex(listOf("привет","приз","природа","прибытие","мир"))
+        val first = LocalDictionary(index)
+        val second = LocalDictionary(index)
+        first.personal = setOf("Прибой","ПРЕВЕТ")
+        assertEquals(listOf("Прибой","привет","приз"),first.complete("при"))
+        assertEquals(listOf("привет","приз","природа"),second.complete("при"))
+        assertNull(first.correct("превет"))
+        assertEquals("привет",second.correct("превет"))
+    }
 }

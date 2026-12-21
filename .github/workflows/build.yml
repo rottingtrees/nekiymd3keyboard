@@ -56,6 +56,12 @@ jobs:
       - name: Check APK integrity and signature
         run: |
           test -s app/build/test-results/testDebugUnitTest/TEST-dev.neki.TypingTest.xml
+          test -s app/build/test-results/testDebugUnitTest/TEST-dev.neki.ThemeFilesTest.xml
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          suites = [ET.parse(p).getroot() for p in glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml")]
+          print("::notice::" + ", ".join(f"{s.get('name')} {s.get('tests')} tests" for s in suites))
+          PY
           test -s app/build/outputs/mapping/release/mapping.txt
           for variant in debug release; do
             apk=app/build/outputs/apk/$variant/app-$variant.apk

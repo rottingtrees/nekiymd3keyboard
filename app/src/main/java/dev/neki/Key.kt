@@ -6,15 +6,20 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.view.HapticFeedbackConstants
 import android.view.View
-import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -79,18 +84,26 @@ fun KeyHost(p: Preferences, session: Int = 0, content: @Composable () -> Unit) {
     }
 }
 
+// The preview stays mounted. A fast sequence of presses invalidates this
+// drawing layer only, without inserting, measuring or disposing any keys.
 @Composable
-private fun KeyPreview(host: KeySurface) {
-    val value = host.bubble ?: return
+private fun BoxScope.KeyPreview(host: KeySurface) {
     val c = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(16.dp)
-    Row(Modifier.offset { IntOffset(value.left,value.top) }.background(c.inverseSurface,shape)) {
-        value.text.forEachIndexed { i, ch ->
-            val chosen = i == value.selected
-            Box(Modifier.size(38.dp,44.dp).background(if (chosen) c.primary else Color.Transparent,shape),
-                contentAlignment = Alignment.Center) {
-                Text(ch.toString(), fontFamily = LocalKeyStyle.current.face, fontSize = 23.sp, color = if (chosen) c.onPrimary else c.inverseOnSurface)
-            }
+    val style = TextStyle(fontFamily = LocalKeyStyle.current.face, fontSize = 23.sp)
+    val measurer = rememberTextMeasurer(cacheSize = 64)
+    Canvas(Modifier.matchParentSize().graphicsLayer()) {
+        val bubble = host.bubble ?: return@Canvas
+        val start = Offset(bubble.left.toFloat(), bubble.top.toFloat())
+        val cell = Size(38.dp.roundToPx().toFloat(),44.dp.toPx())
+        val corner = CornerRadius(16.dp.toPx())
+        drawRoundRect(c.inverseSurface,start,Size(cell.width * bubble.text.length,cell.height),corner)
+        bubble.text.forEachIndexed { i, ch ->
+            val pos = Offset(start.x + i * cell.width,start.y)
+            val selected = i == bubble.selected
+            if (selected) drawRoundRect(c.primary,pos,cell,corner)
+            val glyph = measurer.measure(ch.toString(),style = style,softWrap = false,maxLines = 1)
+            drawText(glyph,color = if (selected) c.onPrimary else c.inverseOnSurface,
+                topLeft = pos + Offset((cell.width - glyph.size.width) * .5f,(cell.height - glyph.size.height) * .5f))
         }
     }
 }

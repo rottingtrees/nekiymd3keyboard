@@ -14,7 +14,7 @@ android {
         targetSdk = 35
         versionCode = 5
         versionName = "1.5"
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunner = "dev.neki.test.KeyboardCheck"
     }
     buildTypes {
         release {
@@ -35,8 +35,7 @@ android {
 
 dependencies {
     testImplementation("junit:junit:4.13.2")
-    androidTestImplementation("androidx.test:runner:1.6.2")
-    androidTestImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
     implementation("androidx.compose.animation:animation")
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.compose.material3:material3")
