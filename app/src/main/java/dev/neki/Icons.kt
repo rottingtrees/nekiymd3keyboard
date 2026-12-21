@@ -7,6 +7,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextGeometricTransform
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.unit.dp
 
@@ -34,10 +37,14 @@ private val icons = mapOf(
 )
 
 @Composable
-fun KeyLabel(label: String, tint: Color, size: androidx.compose.ui.unit.TextUnit = 21.sp) {
+fun KeyLabel(label: String, tint: Color, size: androidx.compose.ui.unit.TextUnit = 21.sp,
+             family: FontFamily = FontFamily.Default, transform: TextGeometricTransform? = null) {
     val icon = icons[label]
     if (icon == null) {
-        Text(label, color = tint, fontSize = if (label.length > 2) 13.sp else size, maxLines = 1)
+        val textSize = if (label.length > 2) 13.sp else size
+        Text(label, color = tint, maxLines = 1, softWrap = false,
+            style = TextStyle(fontFamily = family,fontSize = textSize,lineHeight = textSize * 1.12f,
+                textGeometricTransform = transform))
     } else {
         Icon(painterResource(icon.first), icon.second, Modifier.size(23.dp), tint)
     }

@@ -4,6 +4,8 @@ import android.content.*
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -28,33 +30,38 @@ private val english = listOf("qwertyuiop","asdfghjkl","zxcvbnm")
 val russian = listOf("йцукенгшщзх","фывапролджэ","ячсмитьбю")
 private val symbols = listOf("1234567890","@#₽%&-*+()", "!?/:;’\"")
 private val extra = listOf("~`|•√π÷×¶∆","£€$¢^°={}","\\<>[]_©")
-private val variants = mapOf('е' to "ё", 'ь' to "ъ", 'х' to "ъ", 'а' to "á", 'и' to "й",
+internal val variants = mapOf('е' to "ё", 'ь' to "ъ", 'х' to "ъ", 'а' to "á", 'и' to "й",
     'a' to "äáà", 's' to "ß", 'e' to "éèë", 'o' to "öó", 'u' to "üú",
     'n' to "ñ", '-' to "–—", '?' to "¿", '"' to "«»", 'л' to ":", 'д' to ";",
     'м' to "!", 'б' to "?", 'm' to "?", 'v' to "!")
 
 @Composable
 fun Board(ime: Keyboard, p: Preferences) {
-    KeyHost(p) { KeyboardBody(ime,p) }
+    KeyHost(p,ime.session) { KeyboardBody(ime,p) }
 }
 
 @Composable
 private fun KeyboardBody(ime: Keyboard, p: Preferences) {
-    var panel by remember { mutableStateOf("") }
-    var query by remember { mutableStateOf("") }
-    var hand by remember { mutableIntStateOf(0) }
-    var layer by remember { mutableIntStateOf(if (ime.numeric) 1 else 0) }
-    var shift by remember { mutableIntStateOf(0) }
-    var last by remember { mutableLongStateOf(0L) }
+    var panel by remember(ime.session) { mutableStateOf("") }
+    var query by remember(ime.session) { mutableStateOf("") }
+    var hand by remember(ime.session) { mutableIntStateOf(0) }
+    var layer by remember(ime.session) { mutableIntStateOf(if (ime.numeric) 1 else 0) }
+    var shift by remember(ime.session) { mutableIntStateOf(0) }
+    var last by remember(ime.session) { mutableLongStateOf(0L) }
     val search = panel == "search"
-    var suppressAuto by remember { mutableStateOf(false) }
+    var suppressAuto by remember(ime.session) { mutableStateOf(false) }
     fun upper() = layer == 0 && (shift > 0 ||
         (!search && p.enabled(8) && ime.capitalize && !suppressAuto))
     val displayShift = if (shift == 2) 2 else if (upper()) 1 else 0
+    val panelMs = p.profile().panelMs
     val transition = remember { Animatable(1f) }
-    LaunchedEffect(panel, layer, ime.russian) {
-        transition.snapTo(0f)
-        transition.animateTo(1f, tween(145))
+    var firstFrame by remember(ime.session) { mutableStateOf(true) }
+    LaunchedEffect(panel, layer, ime.russian, ime.session, panelMs) {
+        if (firstFrame || panelMs == 0) transition.snapTo(1f) else {
+            transition.snapTo(0f)
+            transition.animateTo(1f,tween(panelMs))
+        }
+        firstFrame = false
     }
     val rows = when (layer) {
         1 -> symbols
@@ -83,8 +90,8 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
         layer = 0
         shift = 0
     }
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(topStart = 22.dp,topEnd = 22.dp)) {
-        Box(Modifier.padding(top = 3.dp, bottom = bottom),
+    BoardBackground(p,Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 22.dp,topEnd = 22.dp))) {
+        Box(Modifier.padding(horizontal = (p[sideInset] ?: 2).dp).padding(top = 3.dp, bottom = bottom),
             contentAlignment = when (hand) {
                 1 -> Alignment.CenterEnd
                 2 -> Alignment.CenterStart
@@ -100,13 +107,17 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
                     }
                 }
                 val area = size * rowCount
-                Column(Modifier.fillMaxWidth().graphicsLayer {
+                Column(Modifier.fillMaxWidth().then(if (panelMs > 0) Modifier.graphicsLayer {
                     alpha = .45f + .55f * transition.value
-                    translationY = (1f - transition.value) * 9.dp.toPx()
-                }) {
+                    translationY = (1f - transition.value) * 6.dp.toPx()
+                } else Modifier)) {
                     when (panel) {
-                        "clips" -> Clips(ime,area,query,{ panel = "search" },{ query = "" })
-                        "unicode","emoji" -> key(panel) { Characters(ime,p,area,panel == "emoji") }
+                        "clips" -> Surface(shape = RoundedCornerShape(18.dp)) {
+                            Clips(ime,area,query,{ panel = "search" },{ query = "" })
+                        }
+                        "unicode","emoji" -> key(panel) {
+                            Surface(shape = RoundedCornerShape(18.dp)) { Characters(ime,p,area,panel == "emoji") }
+                        }
                         else -> {
                             if (digits) Row {
                                 "1234567890".forEach { Key(it.toString(),p,size,tap = ::type) }
@@ -200,43 +211,47 @@ private fun bottomInset(): Dp {
 
 @Composable
 private fun Toolbar(ime: Keyboard, panel: String, query: String, hand: Int, select: (String) -> Unit) {
-    val colors = MaterialTheme.colorScheme
+    val c = LocalKeyColors.current
+    val ink = c.board.ink()
     val hints = ime.hints
     val clip = ime.pastePreview
     val offerPaste = clip.isNotBlank() && (hints.nextWord || hints.words.isEmpty())
     val hasContent = panel.isEmpty() && (offerPaste || hints.words.isNotEmpty())
     var showTools by remember(panel,hasContent) { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().height(46.dp).padding(horizontal = 4.dp),
+    Row(Modifier.fillMaxWidth().height(46.dp).padding(horizontal = 5.dp,vertical = 3.dp)
+        .background(c.board.copy(alpha = .64f),RoundedCornerShape(50)),
         verticalAlignment = Alignment.CenterVertically) {
         when {
             panel == "search" -> {
-                IconButton({ select("clips") }) { KeyLabel("▤",colors.primary) }
-                Text(query.ifEmpty { "Поиск в буфере" }, Modifier.weight(1f).clickable { select("clips") },
+                IconButton({ select("clips") }) { KeyLabel("▤",ink) }
+                Text(query.ifEmpty { "Поиск в буфере" }, Modifier.weight(1f).clickable { select("clips") }, color = ink,
                     maxLines = 1,overflow = TextOverflow.Ellipsis)
-                IconButton({ select("clips") }) { KeyLabel("✓",colors.primary) }
+                IconButton({ select("clips") }) { KeyLabel("✓",ink) }
             }
             hasContent && !showTools -> {
-                FilledTonalIconButton({ showTools = true }, Modifier.size(38.dp)) {
+                FilledTonalIconButton({ showTools = true }, Modifier.size(38.dp),
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = c.action, contentColor = c.symbol)) {
                     KeyLabel("⋯",LocalContentColor.current)
                 }
                 if (offerPaste) {
                     Surface(onClick = ime::paste, modifier = Modifier.weight(1f).padding(start = 6.dp),
-                        shape = RoundedCornerShape(50), color = colors.primaryContainer) {
+                        shape = RoundedCornerShape(50), color = c.action, contentColor = c.symbol) {
                         Row(Modifier.padding(horizontal = 12.dp,vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             KeyLabel("▤",LocalContentColor.current)
                             Text(clip,Modifier.padding(start = 8.dp),maxLines = 1,overflow = TextOverflow.Ellipsis)
                         }
                     }
-                    IconButton(ime::dismissPaste) { KeyLabel("✕",LocalContentColor.current) }
+                    IconButton(ime::dismissPaste) { KeyLabel("✕",ink) }
                 } else {
                     hints.words.forEach { word ->
                         val highlight = hints.correction == word
-                        Box(Modifier.weight(1f).fillMaxHeight().clickable { ime.replace(word) }
+                        Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(50))
+                            .background(if (highlight) c.action else Color.Transparent).clickable { ime.replace(word) }
                             .padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
                             Text(word, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 style = if (highlight) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium,
-                                textAlign = TextAlign.Center, color = if (highlight) colors.primary else colors.onSurface)
+                                textAlign = TextAlign.Center, color = if (highlight) c.symbol else ink)
                         }
                     }
                 }
@@ -248,7 +263,8 @@ private fun Toolbar(ime: Keyboard, panel: String, query: String, hand: Int, sele
                         showTools = false
                         select(id)
                     }, modifier = Modifier.weight(1f).padding(2.dp), shape = RoundedCornerShape(50),
-                        color = if (panel == id) colors.primaryContainer else colors.surface) {
+                        color = if (panel == id) c.action else Color.Transparent,
+                        contentColor = if (panel == id) c.symbol else ink.copy(alpha=.85f)) {
                         Box(Modifier.height(38.dp),contentAlignment = Alignment.Center) {
                             KeyLabel(title,LocalContentColor.current)
                         }

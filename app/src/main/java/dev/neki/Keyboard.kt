@@ -13,6 +13,9 @@ import androidx.room.Room
 import androidx.savedstate.*
 
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import androidx.datastore.preferences.core.Preferences
 import android.os.SystemClock
 import kotlinx.coroutines.*
 import org.json.JSONObject
@@ -22,14 +25,20 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     override val viewModelStore = ViewModelStore()
     private val controller = SavedStateRegistryController.create(this)
     override val savedStateRegistry get() = controller.savedStateRegistry
-    private val db by lazy { Room.databaseBuilder(applicationContext, DatabaseFile::class.java, "history.db").build() }
+    private val database = lazy { Room.databaseBuilder(applicationContext, DatabaseFile::class.java, "history.db").build() }
+    private val db by database
     val history by lazy { db.history() }
     private val clipboard by lazy { getSystemService(ClipboardManager::class.java)!! }
     private val listener = ClipboardManager.OnPrimaryClipChangedListener { capture() }
     private var recording = false
     private var privateField = true
     private var dictionary = LocalDictionary(emptyList())
-    private var prefs by mutableStateOf<androidx.datastore.preferences.core.Preferences?>(null)
+    private var prefs by mutableStateOf<Preferences?>(null)
+    private var profile = Profile.NORMAL
+    private val handler = Handler(Looper.getMainLooper())
+    private val readContext = Runnable { reconcile() }
+    private val startLookup = Runnable { lookupWords() }
+    private var recordedAt = 0L
     private val buffer = EditorBuffer()
     private var contextRead: Job? = null
     private var lookup: Job? = null
@@ -59,13 +68,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         controller.performRestore(null)
         lifecycle.currentState = Lifecycle.State.CREATED
         lifecycleScope.launch {
-            val loaded = withContext(Dispatchers.IO) {
-                val data = JSONObject(assets.open("words.json").bufferedReader().use { it.readText() })
-                val priority = listOf("привет", "приветствую", "спасибо", "пожалуйста", "хорошо",
-                    "клавиатура", "сегодня", "завтра", "hello", "thanks", "please", "keyboard")
-                LocalDictionary((priority + data.getString("ru").split(' ') +
-                    data.getString("en").split(' ')).distinct())
-            }
+            val loaded = withContext(Dispatchers.Default) { LocalDictionary(wordIndex(applicationContext)) }
             loaded.personal = dictionary.personal
             dictionary = loaded
             updateHints()
@@ -73,8 +76,13 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         lifecycleScope.launch {
             store.data.collect { config ->
                 val changed = prefs?.enabled(10) != config.enabled(10) || recording != config.enabled(7)
+                if (prefs?.get(personalWords) != config[personalWords]) {
+                    dictionary.personal = config[personalWords].orEmpty()
+                }
                 prefs = config
-                dictionary.personal = config[personalWords].orEmpty()
+                val previous = profile
+                profile = config.profile()
+                if (previous != profile && active) requestRefreshRate()
                 if (recording != config.enabled(7)) {
                     recording = config.enabled(7)
                     if (recording) clipboard.addPrimaryClipChangedListener(listener)
@@ -101,9 +109,12 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         val data = safeClip() ?: return
         val text = clipText(data)
         if (text.isEmpty()) return
-        lifecycleScope.launch { history.save(text) }
-        if (!active || privateField || prefs?.enabled(10) != true) return
         val timestamp = data.description.timestamp
+        if (timestamp == 0L || timestamp != recordedAt) {
+            recordedAt = timestamp
+            lifecycleScope.launch { history.save(text) }
+        }
+        if (!active || privateField || prefs?.enabled(10) != true) return
         val age = System.currentTimeMillis() - timestamp
         if (age !in 0L..119999L || timestamp == dismissedTimestamp) return
         previewTimestamp = timestamp
@@ -134,11 +145,26 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
             setViewTreeSavedStateRegistryOwner(this@Keyboard)
         }
         return ComposeView(this).apply {
-            setContent { Neki { p -> key(session) { Board(this@Keyboard,p) } } }
+            setContent { prefs?.let { p -> NekiTheme(p) { Board(this@Keyboard,p) } } }
         }
     }
 
     override fun onEvaluateFullscreenMode() = false
+
+    @Suppress("DEPRECATION")
+    private fun requestRefreshRate() {
+        val target = window?.window ?: return
+        val attrs = target.attributes
+        val display = target.decorView.display ?: return
+        val current = display.mode
+        val requested = if (profile == Profile.FAST) display.supportedModes
+            .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
+            .maxOfOrNull { it.refreshRate } ?: 0f else 0f
+        if (attrs.preferredRefreshRate != requested) {
+            attrs.preferredRefreshRate = requested
+            target.attributes = attrs
+        }
+    }
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info,restarting)
@@ -161,6 +187,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
                 else -> "↵"
             }
         active = true
+        requestRefreshRate()
         val collapsed = info.initialSelStart == info.initialSelEnd
         val initial = when {
             !collapsed || privateField -> null
@@ -182,6 +209,8 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         pastePreview = ""
         previewExpiry?.cancel()
         resetEdits()
+        handler.removeCallbacks(readContext)
+        handler.removeCallbacks(startLookup)
         contextRead?.cancel()
         lookup?.cancel()
         buffer.reset(-1,null)
@@ -194,7 +223,8 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         clipboard.removePrimaryClipChangedListener(listener)
         lifecycle.currentState = Lifecycle.State.DESTROYED
         viewModelStore.clear()
-        db.close()
+        handler.removeCallbacksAndMessages(null)
+        if (database.isInitialized()) db.close()
         super.onDestroy()
     }
 
@@ -204,18 +234,25 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         resetEdits()
         buffer.reset(if (c == d) c else -1, if (c == 0 && d == 0) "" else null)
         updateHints()
-        if (c == d) syncContext(0) else contextRead?.cancel()
+        if (c == d) syncContext(0) else {
+            handler.removeCallbacks(readContext)
+            contextRead?.cancel()
+        }
     }
 
     // Remote editor reads can block for seconds. Reconcile after a burst of
     // typing, and discard a reply if the field or cursor changed meanwhile.
-    private fun syncContext(wait: Long = 240) {
+    private fun syncContext(wait: Long = profile.syncWait) {
+        handler.removeCallbacks(readContext)
+        if (active && !privateField) handler.postDelayed(readContext,wait)
+    }
+
+    private fun reconcile() {
         contextRead?.cancel()
         if (!active || privateField) return
         val ic = currentInputConnection ?: return
         val version = buffer.version
         contextRead = lifecycleScope.launch {
-            if (wait > 0) delay(wait)
             val text = withContext(Dispatchers.IO) {
                 ic.getTextBeforeCursor(EditorBuffer.LIMIT,0)?.toString()
             } ?: return@launch
@@ -229,6 +266,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     }
 
     private fun updateHints() {
+        handler.removeCallbacks(startLookup)
         lookup?.cancel()
         val text = buffer.before.takeIf { active && !privateField }
         capitalize = text != null && sentenceStart(text)
@@ -237,11 +275,16 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
             hints = Hints()
             return
         }
+        handler.postDelayed(startLookup, profile.hintWait)
+    }
+
+    private fun lookupWords() {
+        if (!active || privateField) return
+        val text = buffer.before ?: return
         val version = buffer.version
         val words = dictionary
-        val predict = config.enabled(13)
+        val predict = prefs?.enabled(13) == true
         lookup = lifecycleScope.launch {
-            delay(24)
             val result = withContext(Dispatchers.Default) { words.suggest(text,predict) }
             if (version == buffer.version && active && !privateField) {
                 hintVersion = version
@@ -346,6 +389,10 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     fun send(value: String) {
         val ic = currentInputConnection ?: return
         resetEdits()
+        if (value.length <= 32000) {
+            if (ic.commitText(value,1)) edited(0,value)
+            return
+        }
         var start = 0
         while (start < value.length) {
             var end = minOf(value.length, start + 32000)
@@ -367,5 +414,19 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         val kept = before.trimEnd().dropLastWhile { !it.isWhitespace() }
         val count = before.length - kept.length
         if (count > 0 && ic.deleteSurroundingText(count,0)) edited(count,"")
+    }
+
+    private companion object {
+        private var sharedIndex: WordIndex? = null
+
+        @Synchronized
+        fun wordIndex(ctx: Context): WordIndex {
+            sharedIndex?.let { return it }
+            val data = JSONObject(ctx.assets.open("words.json").bufferedReader().use { it.readText() })
+            val priority = listOf("привет","приветствую","спасибо","пожалуйста","хорошо",
+                "клавиатура","сегодня","завтра","hello","thanks","please","keyboard")
+            return WordIndex((priority + data.getString("ru").split(' ') +
+                data.getString("en").split(' ')).distinct()).also { sharedIndex = it }
+        }
     }
 }

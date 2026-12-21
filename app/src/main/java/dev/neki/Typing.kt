@@ -3,7 +3,7 @@ package dev.neki
 fun sentenceStart(before: String): Boolean {
     if (before.isEmpty() || before.endsWith('\n')) return true
     if (!before.last().isWhitespace()) return false
-    return before.trimEnd().lastOrNull() in listOf(null, '.', '!', '?', '…')
+    return before.trimEnd().lastOrNull()?.let { it in ".!?…" } ?: true
 }
 
 fun doubleSpace(before: String, elapsed: Long) =

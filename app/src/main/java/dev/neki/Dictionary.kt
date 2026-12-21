@@ -5,10 +5,17 @@ interface Dictionary {
     fun correct(word: String): String?
 }
 
-class LocalDictionary(words: List<String>) : Dictionary {
-    private val byInitial = words.groupBy { it.first() }
-    private val byPair = words.groupBy { it.take(2) }
-    private val rank = words.withIndex().associate { it.value to it.index }
+// Only the public word list is shared. Personal entries belong to the IME instance.
+class WordIndex(words: List<String>) {
+    val byInitial = words.groupBy { it.first() }
+    val byPair = words.groupBy { it.take(2) }
+    val byEnding = words.groupBy { it.takeLast(2) }
+    val rank = words.withIndex().associate { it.value to it.index }
+}
+
+class LocalDictionary(private val index: WordIndex) : Dictionary {
+    constructor(words: List<String>): this(WordIndex(words))
+    private val rank get() = index.rank
     @Volatile private var personalIndex = emptyMap<String,String>()
     var personal: Set<String>
         get() = personalIndex.values.toSet()
@@ -61,7 +68,7 @@ class LocalDictionary(words: List<String>) : Dictionary {
         val next = if (previous.isEmpty()) emptyList() else continuations(previous, stem)
         if (key.isEmpty()) return Hints(next.take(3), nextWord = next.isNotEmpty())
         val local = personalIndex
-        val common = if (key.length == 1) byInitial[key.first()] else byPair[key.take(2)]
+        val common = if (key.length == 1) index.byInitial[key.first()] else index.byPair[key.take(2)]
         val result = mutableListOf<String>()
         fun add(word: String) {
             if (result.size < 3 && !word.equals(prefix,true) && result.none { it.equals(word,true) }) {
@@ -80,36 +87,38 @@ class LocalDictionary(words: List<String>) : Dictionary {
         fill(next)
         // For unknown words consider one insertion, deletion or keyboard
         // neighbour. Ambiguous matches are suggestions only.
-        val similar = if (key.length in 4..18 && key !in rank && key !in local && correction == null)
-            neighbours(key, next) else emptyList()
-        if (common.orEmpty().none { it.startsWith(key) }) similar.firstOrNull()?.let(::add)
-        fill(common.orEmpty())
-        similar.forEach(::add)
+        val fuzzy = key.length in 4..18 && key !in rank && key !in local && correction == null
+        val noPrefix = fuzzy && result.size < 3 && common.orEmpty().none { it.startsWith(key) }
+        if (!noPrefix) fill(common.orEmpty())
+        if (fuzzy && result.size < 3) neighbours(key,next).forEach(::add)
         return Hints(result, correction = correction)
     }
 
+    // For one edit in a word of length >= 4 either its first or last pair
+    // survives. Compare those small buckets without building every spelling.
     private fun neighbours(key: String, next: List<String>): List<String> {
-        val alphabet = when {
-            key.all { it in 'a'..'z' } -> "abcdefghijklmnopqrstuvwxyz"
-            key.all { it in 'а'..'я' || it == 'ё' } -> "абвгдеёжзийклмнопрстуфхцчшщъыьэюя"
-            else -> return emptyList()
-        }
+        val left = key.take(2)
+        val right = key.takeLast(2)
         val matches = mutableMapOf<String,Int>()
-        fun consider(word: String, cost: Int) {
-            val position = rank[word] ?: return
-            val score = position + cost - if (word in next) rank.size else 0
-            if (score < (matches[word] ?: Int.MAX_VALUE)) matches[word] = score
-        }
-        for (i in 0..key.length) {
-            val left = key.substring(0,i)
-            val right = key.substring(i)
-            if (i < key.length) {
-                val tail = right.drop(1)
-                consider(left + tail, 500)
-                for (ch in adjacent[key[i]].orEmpty()) consider(left + ch + tail, 0)
+        fun consider(candidate: String) {
+            val delta = candidate.length - key.length
+            if (delta !in -1..1) return
+            var i = 0
+            val end = minOf(key.length,candidate.length)
+            while (i < end && key[i] == candidate[i]) i++
+            val valid = when (delta) {
+                -1 -> key.regionMatches(i+1,candidate,i,end-i)
+                1 -> candidate.regionMatches(i+1,key,i,end-i)
+                else -> i < end && candidate[i] in adjacent[key[i]].orEmpty() &&
+                    key.regionMatches(i+1,candidate,i+1,end-i-1)
             }
-            for (ch in alphabet) consider(left + ch + right, 500)
+            if (!valid) return
+            val editCost = if (delta == 0) 0 else 500
+            val boost = if (candidate in next) rank.size else 0
+            matches[candidate] = rank.getValue(candidate) + editCost - boost
         }
+        for (candidate in index.byPair[left].orEmpty()) consider(candidate)
+        for (candidate in index.byEnding[right].orEmpty()) if (!candidate.startsWith(left)) consider(candidate)
         return matches.keys.sortedBy { matches[it] }
     }
 

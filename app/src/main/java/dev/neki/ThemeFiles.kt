@@ -1,0 +1,182 @@
+package dev.neki
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
+import android.net.Uri
+import android.util.Base64
+import android.util.LruCache
+import androidx.datastore.preferences.core.*
+import androidx.datastore.preferences.preferencesDataStore
+import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.InputStream
+import java.security.MessageDigest
+
+val Context.savedThemes by preferencesDataStore("saved-themes")
+
+// Never accept a filename, a URI or arbitrary preference keys from an imported theme.
+private val digestId = Regex("[a-f0-9]{64}")
+
+internal fun InputStream.readBounded(limit: Int): ByteArray = use { stream ->
+    val out = ByteArrayOutputStream()
+    val block = ByteArray(16384)
+    while (true) {
+        val n = stream.read(block)
+        if (n < 0) break
+        require(out.size() + n <= limit) { "Файл слишком большой" }
+        out.write(block,0,n)
+    }
+    out.toByteArray()
+}
+
+internal fun Context.assetFile(id: String, type: String): File {
+    require(digestId.matches(id))
+    return File(filesDir, "$id.$type")
+}
+
+internal fun Context.putAsset(data: ByteArray, type: String, verify: (File) -> Unit): String {
+    val id = MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }
+    val destination = assetFile(id,type)
+    if (!destination.exists()) {
+        val tmp = File.createTempFile("neki", ".part",filesDir)
+        try {
+            tmp.writeBytes(data)
+            verify(tmp)
+            check(tmp.renameTo(destination))
+        } finally { tmp.delete() }
+    }
+    return id
+}
+
+object Pictures {
+    private val cache = LruCache<String,Bitmap>(2)
+
+    fun cached(id: String) = cache.get(id)
+    fun load(ctx: Context, id: String): Bitmap? {
+        if (!digestId.matches(id)) return null
+        return cached(id) ?: BitmapFactory.decodeFile(ctx.assetFile(id,"jpg").path)?.also { cache.put(id,it) }
+    }
+
+    fun save(ctx: Context, bytes: ByteArray): String {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes,0,bytes.size,bounds)
+        require(bounds.outWidth > 0 && bounds.outHeight > 0)
+        val options = BitmapFactory.Options()
+        var sample = 1
+        while (maxOf(bounds.outWidth,bounds.outHeight) / sample > 1920) sample *= 2
+        options.inSampleSize = sample
+        val bitmap = requireNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size,options))
+        val rotation = runCatching {
+            ExifInterface(ByteArrayInputStream(bytes)).getAttributeInt(ExifInterface.TAG_ORIENTATION,1)
+        }.getOrDefault(1)
+        val transform = Matrix().apply {
+            when (rotation) {
+                2 -> setScale(-1f,1f)
+                3 -> setRotate(180f)
+                4 -> setScale(1f,-1f)
+                5 -> { setRotate(90f); postScale(-1f,1f) }
+                6 -> setRotate(90f)
+                7 -> { setRotate(-90f); postScale(-1f,1f) }
+                8 -> setRotate(-90f)
+            }
+        }
+        val oriented = Bitmap.createBitmap(bitmap,0,0,bitmap.width,bitmap.height,transform,true)
+        val out = ByteArrayOutputStream()
+        check(oriented.compress(Bitmap.CompressFormat.JPEG,90,out))
+        val id = ctx.putAsset(out.toByteArray(),"jpg") { check(it.length() > 0) }
+        cache.put(id,oriented)
+        return id
+    }
+}
+
+object ThemeFiles {
+    private const val FORMAT = "neki-theme-1"
+    private val numbers = mapOf(
+        mode to 0..3, height to 40..68, radius to 0..50, spacing to 0..8,
+        shapeKey to 0..3, keyFont to 16..26, hintSize to 7..12, letterWeight to 100..900,
+        bottomSpace to 0..48, sideInset to 0..18, keyOpacity to 0..100, boardOpacity to 0..100,
+        pictureShade to 0..100, pressDepth to 0..18, pressSpeed to 0..100, bounce to 0..100
+    )
+    private val colors = listOf(seed) + PaintPart.entries.map { it.key }
+    private val switches = listOf(motion,pressLight,slanted) +
+        listOf(0,1,2,11).map { booleanPreferencesKey(flags[it]) }
+    private val strings = listOf(picture,mainFace,smallFace)
+
+    fun encode(p: Preferences): JSONObject {
+        val settings = JSONObject()
+        fun <T> write(k: Preferences.Key<T>) { p[k]?.let { settings.put(k.name,it) } }
+        numbers.keys.forEach { write(it) }
+        colors.forEach { write(it) }
+        switches.forEach { write(it) }
+        strings.forEach { write(it) }
+        return JSONObject().put("format",FORMAT).put("look",settings)
+    }
+
+    fun decode(json: JSONObject): Preferences {
+        require(json.getString("format") == FORMAT)
+        val look = json.getJSONObject("look")
+        val result = mutablePreferencesOf()
+        numbers.forEach { (key, range) ->
+            if (look.has(key.name)) {
+                val value = look.getInt(key.name)
+                require(value in range)
+                result[key] = value
+            }
+        }
+        colors.forEach { key ->
+            if (look.has(key.name)) result[key] = look.getInt(key.name) or 0xff000000.toInt()
+        }
+        switches.forEach { key ->
+            if (look.has(key.name)) result[key] = look.getBoolean(key.name)
+        }
+        strings.forEach { key ->
+            if (look.has(key.name)) {
+                val value = look.getString(key.name)
+                require(digestId.matches(value) || (key != picture && value in builtInFonts))
+                result[key] = value
+            }
+        }
+        return result
+    }
+
+    fun apply(target: MutablePreferences, look: Preferences) {
+        fun <T> replace(key: Preferences.Key<T>) {
+            val value = look[key]
+            if (value == null) target.remove(key) else target[key] = value
+        }
+        numbers.keys.forEach { replace(it) }
+        colors.forEach { replace(it) }
+        switches.forEach { replace(it) }
+        strings.forEach { replace(it) }
+    }
+
+    fun export(ctx: Context, uri: Uri, p: Preferences) {
+        val json = encode(p)
+        p[picture]?.let {
+            json.put("jpg", Base64.encodeToString(ctx.assetFile(it,"jpg").readBytes(),Base64.NO_WRAP))
+        }
+        requireNotNull(ctx.contentResolver.openOutputStream(uri,"wt")).bufferedWriter().use {
+            it.write(json.toString())
+        }
+    }
+
+    fun import(ctx: Context, uri: Uri): Preferences {
+        val raw = requireNotNull(ctx.contentResolver.openInputStream(uri)).readBounded(12*1024*1024)
+        val json = JSONObject(String(raw, Charsets.UTF_8))
+        val p = decode(json).toMutablePreferences()
+        if (json.has("jpg")) {
+            p[picture] = Pictures.save(ctx,Base64.decode(json.getString("jpg"),Base64.DEFAULT))
+        } else p.remove(picture)
+        for (key in listOf(mainFace,smallFace)) {
+            p[key]?.let { id ->
+                if (id !in builtInFonts && !ctx.assetFile(id,"font").isFile) p.remove(key)
+            }
+        }
+        return p
+    }
+}

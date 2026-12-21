@@ -25,54 +25,7 @@ fun Neki(content: @Composable (Preferences) -> Unit) {
     val ctx = LocalContext.current
     val prefs by ctx.store.data.collectAsState(initial = null)
     val p = prefs ?: return
-    val dark = when (p[mode]) {
-        1 -> false
-        2, 3 -> true
-        else -> isSystemInDarkTheme()
-    }
-    val base = p[seed] ?: 0xff6556ba.toInt()
-    val colors = if (Build.VERSION.SDK_INT >= 31 && p.enabled(0)) {
-        if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
-    } else remember(base, dark) {
-        val s = if (dark) Scheme.dark(base) else Scheme.light(base)
-        val defaults = if (dark) darkColorScheme() else lightColorScheme()
-        defaults.copy(
-            primary = Color(s.primary),
-            onPrimary = Color(s.onPrimary),
-            primaryContainer = Color(s.primaryContainer),
-            onPrimaryContainer = Color(s.onPrimaryContainer),
-            secondary = Color(s.secondary),
-            onSecondary = Color(s.onSecondary),
-            secondaryContainer = Color(s.secondaryContainer),
-            onSecondaryContainer = Color(s.onSecondaryContainer),
-            tertiary = Color(s.tertiary),
-            onTertiary = Color(s.onTertiary),
-            tertiaryContainer = Color(s.tertiaryContainer),
-            onTertiaryContainer = Color(s.onTertiaryContainer),
-            error = Color(s.error),
-            onError = Color(s.onError),
-            errorContainer = Color(s.errorContainer),
-            onErrorContainer = Color(s.onErrorContainer),
-            background = Color(s.background),
-            onBackground = Color(s.onBackground),
-            surface = Color(s.surface),
-            onSurface = Color(s.onSurface),
-            surfaceVariant = Color(s.surfaceVariant),
-            onSurfaceVariant = Color(s.onSurfaceVariant),
-            outline = Color(s.outline),
-            outlineVariant = Color(s.outlineVariant),
-            inversePrimary = Color(s.inversePrimary),
-            inverseSurface = Color(s.inverseSurface),
-            inverseOnSurface = Color(s.inverseOnSurface),
-            scrim = Color(s.scrim),
-            surfaceTint = Color(s.primary),
-            surfaceContainer = Color(s.surfaceVariant),
-            surfaceContainerHigh = Color(s.secondaryContainer),
-            surfaceContainerHighest = Color(s.surfaceVariant)
-        )
-    }
-    MaterialTheme(colorScheme = if (p[mode] == 3) colors.copy(
-        background = Color.Black, surface = Color.Black) else colors) { content(p) }
+    NekiTheme(p) { content(p) }
 }
 
 class MainActivity : ComponentActivity() {
@@ -94,7 +47,7 @@ class MainActivity : ComponentActivity() {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Text("Neki", Modifier.weight(1f), color = c.primary, style = MaterialTheme.typography.displaySmall)
-                    Text("1.4", color = c.onSurfaceVariant, style = MaterialTheme.typography.titleMedium)
+                    Text("1.5", color = c.onSurfaceVariant, style = MaterialTheme.typography.titleMedium)
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {

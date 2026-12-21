@@ -6,10 +6,7 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.view.HapticFeedbackConstants
 import android.view.View
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
@@ -18,12 +15,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -66,10 +61,17 @@ private val LocalKeys = staticCompositionLocalOf<KeySurface> { error("Key outsid
 
 // A single in-tree overlay. Showing a key never creates a WindowManager popup.
 @Composable
-fun KeyHost(p: Preferences, content: @Composable () -> Unit) {
+fun KeyHost(p: Preferences, session: Int = 0, content: @Composable () -> Unit) {
     val view = LocalView.current
-    val host = remember(view,p) { KeySurface(view,p) }
-    CompositionLocalProvider(LocalKeys provides host) {
+    val host = remember(view,p,session) { KeySurface(view,p) }
+    val weight = p[letterWeight] ?: 500
+    val family = p[mainFace] ?: "system"
+    val face = rememberFace(family,weight)
+    val small = p[smallFace]?.let { rememberFace(it,weight) } ?: face
+    val scheme = MaterialTheme.colorScheme
+    val colors = remember(p,scheme) { keyboardColors(p,scheme) }
+    val style = remember(p,colors,face,small) { KeyStyle(p,colors,face,small) }
+    CompositionLocalProvider(LocalKeys provides host, LocalKeyStyle provides style, LocalKeyColors provides colors) {
         Box(Modifier.fillMaxWidth().onGloballyPositioned { host.coordinates = it }) {
             content()
             KeyPreview(host)
@@ -87,7 +89,7 @@ private fun KeyPreview(host: KeySurface) {
             val chosen = i == value.selected
             Box(Modifier.size(38.dp,44.dp).background(if (chosen) c.primary else Color.Transparent,shape),
                 contentAlignment = Alignment.Center) {
-                Text(ch.toString(), fontSize = 23.sp, color = if (chosen) c.onPrimary else c.inverseOnSurface)
+                Text(ch.toString(), fontFamily = LocalKeyStyle.current.face, fontSize = 23.sp, color = if (chosen) c.onPrimary else c.inverseOnSurface)
             }
         }
     }
@@ -99,32 +101,17 @@ fun RowScope.Key(label: String, p: Preferences, size: Dp, width: Float = 1f,
     move: (Int) -> Unit = { error("Unexpected gesture") }, tap: (String) -> Unit) {
     val host = LocalKeys.current
     val anchor = remember { Anchor() }
-    val colors = MaterialTheme.colorScheme
     val currentLabel by rememberUpdatedState(label)
     val currentOptions by rememberUpdatedState(alternatives)
     val action by rememberUpdatedState(tap)
     val drag by rememberUpdatedState(move)
-    var down by remember { mutableStateOf(false) }
-    val scale = animateFloatAsState(if (down) .95f else 1f, spring(.64f,1000f), label = "pressure")
-    val rounding = (p[radius] ?: 32).coerceIn(0,50)
-    val shape = RoundedCornerShape(if (special) (rounding * 1.6f).roundToInt().coerceAtMost(50) else rounding)
-    val gap = (p[spacing] ?: 3) / 2f
-    val activeShift = label == "⬆" || label == "⇪"
-    val bg = when {
-        down -> colors.primary
-        gesture == "enter" || activeShift -> colors.primary
-        special -> colors.primaryContainer
-        else -> colors.surfaceVariant
-    }
-    val offsetY = (p[touchOffset] ?: 1).coerceIn(-2, 2)
-    val fontScale = LocalDensity.current.fontScale
-    val showHint = alternatives.isNotEmpty() && size.value - gap * 2 >= 39f
-    val maxLetter = ((size.value - gap * 2 - if (showHint) 17 else 6) / 1.2f).coerceAtLeast(13f)
-    val letterSize = minOf((p[keyFont] ?: 21).toFloat(), maxLetter / fontScale)
+    val scope = rememberCoroutineScope()
+    val style = LocalKeyStyle.current
+    val touch = remember(style) { KeyPress(scope,style) }
     Box(Modifier.weight(width).height(size)
         .onGloballyPositioned { anchor.coordinates = it }
         .semantics { onClick { host.order.settle(); action(label); true } }
-        .pointerInput(label.lowercase(), alternatives.lowercase(), host, gesture) {
+        .pointerInput(label.lowercase(), alternatives.lowercase(), host, gesture, touch) {
             awaitEachGesture {
                 var first = awaitFirstDown()
                 first.consume()
@@ -142,12 +129,12 @@ fun RowScope.Key(label: String, p: Preferences, size: Dp, width: Float = 1f,
                 }
                 fun press(): PressOrder.Press? {
                     host.order.settle()
-                    down = true
+                    touch.set(true)
                     val key = currentLabel
                     if (!special && p.enabled(11)) host.bubble = Bubble(owner,bubbleLeft(1),top,key,-1)
                     host.feedback()
                     return if (printable) host.order.begin {
-                        down = false
+                        touch.set(false)
                         host.hide(owner)
                         action(key)
                     } else null
@@ -233,25 +220,11 @@ fun RowScope.Key(label: String, p: Preferences, size: Dp, width: Float = 1f,
                     }
                 } finally {
                     ticket?.finish()
-                    down = false
+                    touch.set(false)
                     host.hide(owner)
                 }
             }
         }, contentAlignment = Alignment.Center) {
-        Box(Modifier.fillMaxSize()
-            .padding(start = gap.dp, end = gap.dp, top = (gap + .5f - offsetY).coerceAtLeast(0f).dp,
-                bottom = (gap + .5f + offsetY).coerceAtLeast(0f).dp)
-            .graphicsLayer { scaleX = scale.value; scaleY = scale.value }
-            .background(bg,shape)
-            .then(if (p.enabled(1)) Modifier.border(.65.dp,colors.outline.copy(alpha=.46f),shape) else Modifier),
-            contentAlignment = Alignment.Center) {
-            val tint = contentColorFor(bg)
-            Box(Modifier.offset(y = if (showHint) 4.dp else 0.dp)) {
-                KeyLabel(label, tint, if (special) 19.sp else letterSize.sp)
-            }
-            if (showHint) Text(alternatives.first().toString(),
-                Modifier.align(Alignment.TopCenter).padding(top = 3.dp),
-                fontSize = (9f / fontScale).sp, lineHeight = (10f / fontScale).sp, color = tint.copy(alpha=.78f))
-        }
+        KeyFace(label,alternatives,size,special,gesture,touch)
     }
 }

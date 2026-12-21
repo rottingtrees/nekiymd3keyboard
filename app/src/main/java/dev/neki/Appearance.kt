@@ -1,0 +1,122 @@
+package dev.neki
+
+import androidx.compose.material3.ColorScheme
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.datastore.preferences.core.*
+
+val shapeKey = intPreferencesKey("keyShape")
+val sideInset = intPreferencesKey("sideInset")
+val keyOpacity = intPreferencesKey("keyOpacity")
+val boardOpacity = intPreferencesKey("boardOpacity")
+val pictureShade = intPreferencesKey("pictureShade")
+val picture = stringPreferencesKey("picture")
+val mainFace = stringPreferencesKey("mainFace")
+val smallFace = stringPreferencesKey("smallFace")
+val letterWeight = intPreferencesKey("letterWeight")
+val slanted = booleanPreferencesKey("slanted")
+val hintSize = intPreferencesKey("hintSize")
+val motion = booleanPreferencesKey("motion")
+val pressLight = booleanPreferencesKey("pressLight")
+val pressDepth = intPreferencesKey("pressDepth")
+val pressSpeed = intPreferencesKey("pressSpeed")
+val bounce = intPreferencesKey("bounce")
+val powerMode = intPreferencesKey("powerMode")
+
+enum class Profile(val title: String, val hintWait: Long, val syncWait: Long, val panelMs: Int) {
+    SAVER("Экономичный", 115, 520, 0),
+    NORMAL("Сбалансированный", 42, 300, 125),
+    FAST("Максимальный", 70, 360, 0)
+}
+
+fun Preferences.profile() = Profile.entries.getOrNull(this[powerMode] ?: 1) ?: Profile.NORMAL
+
+enum class PaintPart(val title: String) {
+    BOARD("Фон"), KEY("Клавиши"), INK("Буквы"), HINT("Подсказки"),
+    ACTION("Служебные"), SYMBOL("Значки"), SPACE("Пробел"), ENTER("Ввод"),
+    ACTIVE("Нажатие"), EDGE("Кайма");
+    val key = intPreferencesKey("paint.$name")
+}
+
+fun Color.ink() = if (luminance() > .18f) Color(0xff121318) else Color.White
+
+@Immutable
+data class KeyColors(
+    val board: Color, val key: Color, val ink: Color, val hint: Color, val action: Color,
+    val symbol: Color, val space: Color, val enter: Color, val active: Color, val edge: Color
+) {
+    fun part(role: PaintPart) = when (role) {
+        PaintPart.BOARD -> board
+        PaintPart.KEY -> key
+        PaintPart.INK -> ink
+        PaintPart.HINT -> hint
+        PaintPart.ACTION -> action
+        PaintPart.SYMBOL -> symbol
+        PaintPart.SPACE -> space
+        PaintPart.ENTER -> enter
+        PaintPart.ACTIVE -> active
+        PaintPart.EDGE -> edge
+    }
+}
+
+fun keyboardColors(p: Preferences, c: ColorScheme): KeyColors {
+    fun pick(role: PaintPart, fallback: Color) = p[role.key]?.let { Color(it) } ?: fallback
+    val bg = pick(PaintPart.BOARD, c.surface)
+    val keys = pick(PaintPart.KEY, lerp(c.surfaceVariant, c.surface, .26f))
+    val clear = p[shapeKey] == 3
+    val ink = pick(PaintPart.INK, if (clear) bg.ink() else keys.ink())
+    val special = pick(PaintPart.ACTION, c.primaryContainer)
+    val symbol = pick(PaintPart.SYMBOL, if (clear) bg.ink() else special.ink())
+    return KeyColors(bg, keys, ink, pick(PaintPart.HINT, ink.copy(alpha = .72f)),
+        special, symbol, pick(PaintPart.SPACE, special), pick(PaintPart.ENTER, c.primary),
+        pick(PaintPart.ACTIVE, c.primary), pick(PaintPart.EDGE, ink.copy(alpha = .22f)))
+}
+
+val LocalKeyColors = staticCompositionLocalOf<KeyColors> { error("Missing keyboard colors") }
+
+data class Design(
+    val name: String, val dark: Boolean, val base: Long, val board: Long,
+    val key: Long, val action: Long, val enter: Long, val rounding: Int
+)
+
+val designs = listOf(
+    Design("Лаванда",false,0xff7251ba,0xffeae4f9,0xfffdfaff,0xffd9cbff,0xff6543ad,32),
+    Design("Фисташка",false,0xff466528,0xffe2edda,0xfff8fff3,0xffc4e9a0,0xff395d27,50),
+    Design("Персик",false,0xffad4636,0xffffe5d7,0xfffff9f5,0xffffc4b2,0xff9b392f,22),
+    Design("Черника",true,0xff7e8fff,0xff16172c,0xff30314d,0xff494982,0xffc1c5ff,28),
+    Design("Хвоя",true,0xff48c59b,0xff0d211c,0xff203933,0xff225c49,0xff73dfb8,45),
+    Design("Графит",true,0xff8591aa,0xff000000,0xff202125,0xff383a40,0xffdee1eb,16)
+)
+
+fun MutablePreferences.applyDesign(design: Design?) {
+    PaintPart.entries.forEach { remove(it.key) }
+    remove(picture)
+    remove(boardOpacity)
+    remove(keyOpacity)
+    this[booleanPreferencesKey(flags[0])] = design == null
+    if (design == null) {
+        remove(mode)
+        remove(seed)
+        return
+    }
+    this[seed] = design.base.toInt()
+    this[mode] = if (design.dark) 2 else 1
+    this[radius] = design.rounding
+    this[shapeKey] = 0
+    this[PaintPart.BOARD.key] = design.board.toInt()
+    this[PaintPart.KEY.key] = design.key.toInt()
+    this[PaintPart.ACTION.key] = design.action.toInt()
+    this[PaintPart.ENTER.key] = design.enter.toInt()
+}
+
+data class PressPreset(val name: String, val depth: Int, val speed: Int, val spring: Int)
+val pressPresets = listOf(
+    PressPreset("Статичный",0,100,0),
+    PressPreset("Мягкий",3,35,12),
+    PressPreset("Стандартный",5,55,45),
+    PressPreset("Выраженный",12,65,30),
+    PressPreset("Пружинный",9,48,85)
+)

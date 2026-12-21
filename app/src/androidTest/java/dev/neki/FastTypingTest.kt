@@ -137,6 +137,7 @@ class FastTypingTest {
             })
         }
         val keys = keyPositions()
+        assertTrue("Row is misaligned: $keys", keys.values.maxOf { it.y } - keys.values.minOf { it.y } <= 3f)
         val metricsThread = HandlerThread("frame-metrics").apply { start() }
         val frames = mutableListOf<Long>()
         var late = 0
