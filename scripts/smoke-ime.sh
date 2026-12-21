@@ -12,7 +12,9 @@ diagnose() {
     exit 1
 }
 trap 'diagnose "$LINENO"' ERR
-adb install app-debug.apk | grep Success
+apk=app-debug.apk
+if [[ -f app-release.apk ]]; then apk=app-release.apk; fi
+adb install "$apk" | grep Success
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 adb shell settings put secure show_ime_with_hard_keyboard 1
@@ -56,5 +58,5 @@ if [[ -f app-debug-androidTest.apk ]]; then
         python3 -c 'print("::error::"+open("result.txt").read()[-6000:].replace("%","%25").replace("\n","%0A"))'
         exit 1
     fi
-    grep 'Neki: verified' result.txt | cut -c1-160 | sed 's/^/::notice::/'
+    grep 'Neki: ' result.txt | cut -c1-490 | sed 's/^/::notice::/'
 fi

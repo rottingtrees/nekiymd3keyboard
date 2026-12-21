@@ -26,8 +26,16 @@ jobs:
         if: github.event_name == 'push'
         with:
           name: device-tests
+          path: optimized
       - name: Verify downloaded APK
         run: |
+          if [[ -d optimized ]]; then
+            cp optimized/androidTest/debug/app-debug-androidTest.apk .
+            cp optimized/release/app-release.apk .
+            unzip -tq app-release.apk
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app-release.apk
+            echo "::notice::R8 $(sha256sum app-release.apk)"
+          fi
           unzip -tq app-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app-debug.apk
           echo "::notice::$(stat -c%s app-debug.apk) bytes $(sha256sum app-debug.apk)"

@@ -1,4 +1,4 @@
-name: Android Debug
+name: Neki Android
 on: [push, workflow_dispatch]
 permissions:
   actions: read
@@ -39,10 +39,10 @@ jobs:
           else
             echo "::warning::NEKI_DEBUG_KEYSTORE missing. Using ephemeral debug signing."
           fi
-      - name: Build debug APK
+      - name: Build debug, optimized APK and tests
         run: |
           set -o pipefail
-          ./gradlew assembleDebug testDebugUnitTest assembleDebugAndroidTest 2>&1 | tee "$RUNNER_TEMP/build.log" || {
+          ./gradlew assembleDebug testDebugUnitTest assembleDebugAndroidTest assembleRelease --max-workers=2 2>&1 | tee "$RUNNER_TEMP/build.log" || {
             grep -Ev '^> Task|^w: |^$' "$RUNNER_TEMP/build.log" | tail -60 | while IFS= read -r line; do
               echo "$line"
             done
@@ -55,12 +55,20 @@ jobs:
           }
       - name: Check APK integrity and signature
         run: |
-          apk=app/build/outputs/apk/debug/app-debug.apk
-          test -s "$apk"
-          unzip -tq "$apk"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk"
           test -s app/build/test-results/testDebugUnitTest/TEST-dev.neki.TypingTest.xml
-          echo "::notice::$(stat -c%s "$apk") bytes $(sha256sum "$apk")"
+          test -s app/build/outputs/mapping/release/mapping.txt
+          for variant in debug release; do
+            apk=app/build/outputs/apk/$variant/app-$variant.apk
+            test -s "$apk"
+            unzip -tq "$apk"
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk"
+            echo "::notice::$(stat -c%s "$apk") bytes $(sha256sum "$apk")"
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          path: app/build/outputs/apk/release/app-release.apk
+          archive: false
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: neki-debug
@@ -70,7 +78,9 @@ jobs:
         if: contains(github.event.head_commit.message, '[device]')
         with:
           name: device-tests
-          path: app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          path: |
+            app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:

@@ -2,6 +2,17 @@ package dev.neki
 
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Intent
+import android.content.ContextWrapper
+import android.inputmethodservice.InputMethodService
+import android.os.Handler
+import android.os.HandlerThread
+import android.view.FrameMetrics
+import android.view.View
+import android.view.ViewGroup
+import android.view.Window
+import android.view.inspector.WindowInspector
+import android.view.accessibility.AccessibilityEvent
+import java.util.concurrent.ConcurrentHashMap
 import android.graphics.PointF
 import android.graphics.Rect
 import android.os.Bundle
@@ -76,14 +87,31 @@ class FastTypingTest {
         inject(start,MotionEvent.ACTION_UP,point)
     }
 
+    private fun imeWindow(view: View): Window? {
+        var context = view.context
+        while (context is ContextWrapper) {
+            if (context is InputMethodService) return context.window?.window
+            context = context.baseContext
+        }
+        if (view is ViewGroup) for (index in 0 until view.childCount) {
+            imeWindow(view.getChildAt(index))?.let { return it }
+        }
+        return null
+    }
+
+    private val commits = ArrayList<Long>()
+    private val changes = ConcurrentHashMap<Int,Long>()
+
     private fun pair(a: PointF,b: PointF) {
         val start = SystemClock.uptimeMillis()
         val second = 1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT
         inject(start,MotionEvent.ACTION_DOWN,a)
         SystemClock.sleep(40)
+        commits.add(SystemClock.uptimeMillis())
         inject(start,MotionEvent.ACTION_POINTER_DOWN or second,a,b)
         SystemClock.sleep(18)
         // Lift the second finger first. Release-order input would reverse each pair.
+        commits.add(SystemClock.uptimeMillis())
         inject(start,MotionEvent.ACTION_POINTER_UP or second,a,b)
         SystemClock.sleep(12)
         inject(start,MotionEvent.ACTION_UP,a)
@@ -109,9 +137,38 @@ class FastTypingTest {
             })
         }
         val keys = keyPositions()
-        val start = SystemClock.elapsedRealtime()
-        sample.chunked(2).forEach { pair(keys.getValue(it[0]),keys.getValue(it[1])) }
-        val elapsed = SystemClock.elapsedRealtime() - start
+        val metricsThread = HandlerThread("frame-metrics").apply { start() }
+        val frames = mutableListOf<Long>()
+        var late = 0
+        var lostReports = 0
+        val listener = Window.OnFrameMetricsAvailableListener { _, frame, dropped ->
+            val duration = frame.getMetric(FrameMetrics.TOTAL_DURATION)
+            val deadline = frame.getMetric(FrameMetrics.DEADLINE)
+            frames.add(duration / 1_000_000)
+            if (duration > deadline && deadline > 0) late++
+            lostReports += dropped
+        }
+        var window: Window? = null
+        runner.runOnMainSync {
+            window = WindowInspector.getGlobalWindowViews().firstNotNullOfOrNull { imeWindow(it) }
+            window?.addOnFrameMetricsAvailableListener(listener, Handler(metricsThread.looper))
+        }
+        ui.setOnAccessibilityEventListener { event ->
+            if (event.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED &&
+                event.className == "android.widget.EditText") {
+                event.text.firstOrNull()?.let { changes.putIfAbsent(it.length,event.eventTime) }
+            }
+        }
+        try {
+            sample.chunked(2).forEach { pair(keys.getValue(it[0]),keys.getValue(it[1])) }
+        } finally {
+            SystemClock.sleep(200)
+            ui.setOnAccessibilityEventListener(null)
+            runner.runOnMainSync { window?.removeOnFrameMetricsAvailableListener(listener) }
+            metricsThread.quitSafely()
+            metricsThread.join()
+        }
+        val elapsed = commits.last() - commits.first()
         val expected = sample.replaceFirstChar { it.uppercase() }
         var actual = ""
         for (attempt in 1..30) {
@@ -126,8 +183,17 @@ class FastTypingTest {
             val endPoint = finalKeys.getValue(key)
             assertEquals(points,startPoint.y,endPoint.y,3f)
         }
-        runner.sendStatus(0,Bundle().apply {
-            putString("stream","Neki: verified ${actual.length} characters, injection took $elapsed ms\n")
+        val latency = commits.mapIndexedNotNull { index,time -> changes[index+1]?.minus(time) }
+            .filter { it >= 0 }.sorted()
+        fun stats(data: List<Long>): String {
+            if (data.isEmpty()) return "no samples"
+            val ordered = data.sorted()
+            return "n=${ordered.size},p50=${ordered[(ordered.size-1)/2]}ms,p95=${ordered[(ordered.size-1)*95/100]}ms"
+        }
+        runner.sendStatus(0, Bundle().apply {
+            putString("stream", "Neki: verified ${actual.length} characters in ${elapsed}ms; " +
+                "trigger to editor change ${stats(latency)}; IME frames ${stats(frames)}, " +
+                "missed deadlines=$late, lost reports=$lostReports\n")
         })
     }
 }
