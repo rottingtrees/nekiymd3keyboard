@@ -1,13 +1,31 @@
 #!/usr/bin/env bash
 set -eo pipefail
-trap 'echo "::error::IME check failed at line $LINENO"; adb logcat -b crash -d | tail -30' ERR
+diagnose() {
+    trap - ERR
+    set +e
+    echo "::error::IME check failed at line $1"
+    {
+        adb shell ime list -a -s
+        adb shell dumpsys input_method | grep -E 'Shown=|mCurMethodId=|mShowInputRequested=|mInputViewStarted='
+        adb logcat -b crash -d | tail -25
+    } | python3 -c 'import sys; print("::error::"+sys.stdin.read().replace("%","%25").replace("\r","%0D").replace("\n","%0A"))'
+    exit 1
+}
+trap 'diagnose "$LINENO"' ERR
 adb install app-debug.apk | grep Success
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 adb shell settings put secure show_ime_with_hard_keyboard 1
-adb shell ime enable dev.neki/.Keyboard
-adb shell ime set dev.neki/.Keyboard
 adb shell am start -W dev.neki/.MainActivity
+# PackageManager delivers the IME registration asynchronously after installation.
+for attempt in {1..30}; do
+    component=$(adb shell ime list -a -s | tr -d '\r' | grep '^dev.neki/' | head -1 || true)
+    if [[ -n "$component" ]]; then break; fi
+    sleep 1
+done
+test -n "$component"
+adb shell ime enable --user 0 "$component"
+adb shell ime set --user 0 "$component"
 sleep 4
 adb shell pidof dev.neki
 adb shell uiautomator dump /sdcard/window.xml
@@ -21,9 +39,9 @@ PY
 )
 adb shell input tap "$x" "$y"
 sleep 4
-adb shell settings get secure default_input_method | grep -F dev.neki/.Keyboard
+adb shell settings get secure default_input_method | grep -F "$component"
 adb shell dumpsys input_method > ime.txt
-grep -E 'mInputShown=true|mIsInputViewShown=true|mShowInputRequested=true' ime.txt
+grep -E 'mInputShown=true|mIsInputViewShown=true|mInputViewStarted=true' ime.txt
 adb shell pidof dev.neki
 adb logcat -b crash -d > crashes.txt
 if grep -Fq 'Process: dev.neki,' crashes.txt; then
