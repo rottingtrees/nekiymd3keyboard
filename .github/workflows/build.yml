@@ -12,9 +12,27 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v3
-      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        id: sdk
+        continue-on-error: true
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - name: Verify Android SDK
+        run: |
+          if [[ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" || ! -x "$ANDROID_HOME/build-tools/35.0.0/aapt2" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          fi
+          test -s "$ANDROID_HOME/platforms/android-35/android.jar"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/aapt2"
       - run: chmod +x gradlew
-      - run: ./gradlew assembleDebug
+      - name: Build debug APK
+        run: |
+          set -o pipefail
+          ./gradlew assembleDebug 2>&1 | tee "$RUNNER_TEMP/build.log" || {
+            grep -E '^e: |^> |^Execution failed|^FAILURE|^Could not|^ERROR:' "$RUNNER_TEMP/build.log" | head -30 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          }
       - run: test -s app/build/outputs/apk/debug/app-debug.apk
       - uses: actions/upload-artifact@v4
         with:
