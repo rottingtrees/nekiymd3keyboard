@@ -1,125 +1,206 @@
 package dev.neki
 
-import android.content.*
+import android.media.AudioManager
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
-import androidx.compose.foundation.*
+import android.view.HapticFeedbackConstants
+import android.view.View
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.*
-import androidx.datastore.preferences.core.*
-
-import android.media.AudioManager
-import android.view.HapticFeedbackConstants
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.gestures.*
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.*
-import androidx.compose.ui.layout.*
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.semantics.*
-import androidx.compose.ui.window.*
-import kotlin.math.*
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.*
+import androidx.datastore.preferences.core.Preferences
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
-val LocalPressQueue = staticCompositionLocalOf<PressQueue?> { null }
+private data class Bubble(
+    val owner: Any, val left: Int, val top: Int, val text: String, val selected: Int
+)
 
-private class AboveKey(private val shift: Int) : PopupPositionProvider {
-    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize,
-        layoutDirection: LayoutDirection, popupContentSize: IntSize) =
-        IntOffset(anchorBounds.center.x + shift - popupContentSize.width / 2,
-            anchorBounds.top - popupContentSize.height)
+private class KeySurface(val view: View, p: Preferences) {
+    val order = PressOrder()
+    var coordinates: LayoutCoordinates? = null
+    var bubble by mutableStateOf<Bubble?>(null)
+    private val vibrator = if (p.enabled(3)) view.context.getSystemService(Vibrator::class.java) else null
+    private val audio = if (p.enabled(4)) view.context.getSystemService(AudioManager::class.java) else null
+    private val effect = vibrator?.takeIf { it.hasVibrator() }?.let {
+        val level = (p[strength] ?: 35).coerceIn(1,100)
+        val amplitude = if (it.hasAmplitudeControl()) 1 + level * 209 / 100 else VibrationEffect.DEFAULT_AMPLITUDE
+        VibrationEffect.createOneShot(4L + level / 12, amplitude)
+    }
+
+    fun feedback() {
+        if (vibrator != null && view.isHapticFeedbackEnabled) {
+            if (effect != null) vibrator.vibrate(effect)
+            else view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        }
+        audio?.playSoundEffect(AudioManager.FX_KEY_CLICK)
+    }
+
+    fun hide(owner: Any) {
+        if (bubble?.owner === owner) bubble = null
+    }
+}
+
+private class Anchor { var coordinates: LayoutCoordinates? = null }
+private val LocalKeys = staticCompositionLocalOf<KeySurface> { error("Key outside KeyHost") }
+
+// A single in-tree overlay. Showing a key never creates a WindowManager popup.
+@Composable
+fun KeyHost(p: Preferences, content: @Composable () -> Unit) {
+    val view = LocalView.current
+    val host = remember(view,p) { KeySurface(view,p) }
+    CompositionLocalProvider(LocalKeys provides host) {
+        Box(Modifier.fillMaxWidth().onGloballyPositioned { host.coordinates = it }) {
+            content()
+            KeyPreview(host)
+        }
+    }
+}
+
+@Composable
+private fun KeyPreview(host: KeySurface) {
+    val value = host.bubble ?: return
+    val c = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(16.dp)
+    Row(Modifier.offset { IntOffset(value.left,value.top) }.background(c.inverseSurface,shape)) {
+        value.text.forEachIndexed { i, ch ->
+            val chosen = i == value.selected
+            Box(Modifier.size(38.dp,44.dp).background(if (chosen) c.primary else Color.Transparent,shape),
+                contentAlignment = Alignment.Center) {
+                Text(ch.toString(), fontSize = 23.sp, color = if (chosen) c.onPrimary else c.inverseOnSurface)
+            }
+        }
+    }
 }
 
 @Composable
 fun RowScope.Key(label: String, p: Preferences, size: Dp, width: Float = 1f,
     special: Boolean = false, alternatives: String = "", gesture: String = "",
     move: (Int) -> Unit = { error("Unexpected gesture") }, tap: (String) -> Unit) {
-    val view = LocalView.current
+    val host = LocalKeys.current
+    val anchor = remember { Anchor() }
     val colors = MaterialTheme.colorScheme
-    val queue = LocalPressQueue.current
     val currentLabel by rememberUpdatedState(label)
     val currentOptions by rememberUpdatedState(alternatives)
-    val vibrator = remember(view) { view.context.getSystemService(Vibrator::class.java) }
     val action by rememberUpdatedState(tap)
     val drag by rememberUpdatedState(move)
     var down by remember { mutableStateOf(false) }
-    var choosing by remember { mutableStateOf(false) }
-    var index by remember { mutableIntStateOf(0) }
-    var center by remember { mutableFloatStateOf(0f) }
-    var offset by remember { mutableIntStateOf(0) }
-    val scale by animateFloatAsState(if (down) .94f else 1f, spring(.46f,650f), label = "pressure")
-    val rounding = p[radius] ?: 32
+    val scale = animateFloatAsState(if (down) .95f else 1f, spring(.64f,1000f), label = "pressure")
+    val rounding = (p[radius] ?: 32).coerceIn(0,50)
     val shape = RoundedCornerShape(if (special) (rounding * 1.6f).roundToInt().coerceAtMost(50) else rounding)
     val gap = (p[spacing] ?: 3) / 2f
     val activeShift = label == "⬆" || label == "⇪"
     val bg = when {
-        down -> colors.tertiary
+        down -> colors.primary
         gesture == "enter" || activeShift -> colors.primary
-        gesture == "space" -> colors.tertiaryContainer
         special -> colors.primaryContainer
         else -> colors.surfaceVariant
     }
-    // Adjacent cells meet halfway across the visible gap. Keep the entire
-    // cell interactive even while the key face shrinks under a finger.
     val offsetY = (p[touchOffset] ?: 1).coerceIn(-2, 2)
+    val fontScale = LocalDensity.current.fontScale
+    val showHint = alternatives.isNotEmpty() && size.value - gap * 2 >= 39f
+    val maxLetter = ((size.value - gap * 2 - if (showHint) 17 else 6) / 1.2f).coerceAtLeast(13f)
+    val letterSize = minOf((p[keyFont] ?: 21).toFloat(), maxLetter / fontScale)
     Box(Modifier.weight(width).height(size)
-        .onGloballyPositioned { center = it.positionInWindow().x + it.size.width / 2f }
-        .semantics { onClick { action(label); true } }
-        .pointerInput(label.lowercase(), alternatives.lowercase(), p, queue) {
+        .onGloballyPositioned { anchor.coordinates = it }
+        .semantics { onClick { host.order.settle(); action(label); true } }
+        .pointerInput(label.lowercase(), alternatives.lowercase(), host, gesture) {
             awaitEachGesture {
-                val first = awaitFirstDown()
+                var first = awaitFirstDown()
                 first.consume()
-                down = true
-                if (p.enabled(3) && view.isHapticFeedbackEnabled) {
-                    val level = p[strength] ?: 45
-                    if (vibrator != null && vibrator.hasVibrator()) {
-                        val amplitude = if (vibrator.hasAmplitudeControl()) (level * 255 / 100).coerceIn(1,255)
-                            else VibrationEffect.DEFAULT_AMPLITUDE
-                        vibrator.vibrate(VibrationEffect.createOneShot(5L + level / 8, amplitude))
-                    } else view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                val printable = !special || gesture == "space"
+                val owner = Any()
+                val cell = 38.dp.roundToPx()
+                val keyPosition = anchor.coordinates?.positionInRoot()
+                val origin = host.coordinates?.positionInRoot()
+                val left = (keyPosition?.x ?: 0f) - (origin?.x ?: 0f)
+                val center = left + this.size.width / 2f
+                val top = ((keyPosition?.y ?: 0f) - (origin?.y ?: 0f) - 44.dp.toPx()).roundToInt().coerceAtLeast(0)
+                fun bubbleLeft(length: Int): Int {
+                    val limit = (host.coordinates?.size?.width ?: 0) - length * cell
+                    return (center - length * cell / 2f).roundToInt().coerceIn(0,limit.coerceAtLeast(0))
                 }
-                if (p.enabled(4)) view.context.getSystemService(AudioManager::class.java)
-                    ?.playSoundEffect(AudioManager.FX_KEY_CLICK)
-                val ticket = if (!special || gesture == "space") queue?.reserve() else null
+                fun press(): PressOrder.Press? {
+                    host.order.settle()
+                    down = true
+                    val key = currentLabel
+                    if (!special && p.enabled(11)) host.bubble = Bubble(owner,bubbleLeft(1),top,key,-1)
+                    host.feedback()
+                    return if (printable) host.order.begin {
+                        down = false
+                        host.hide(owner)
+                        action(key)
+                    } else null
+                }
+                var ticket = press()
+                var choices = ""
+                var choice = -1
                 var repeats = 0
-                var deadline = first.uptimeMillis + (p[holdTime] ?: 370)
+                val hold = (p[holdTime] ?: 370).toLong()
+                var deadline = first.uptimeMillis + hold
                 var steps = 0
                 var moved = false
-                val cell = 38.dp.toPx()
                 try {
-                    while (true) {
-                        val timed = !choosing && !moved && (alternatives.isNotEmpty() || gesture == "delete")
+                    while (ticket?.open != false) {
+                        val timed = choices.isEmpty() && !moved && (alternatives.isNotEmpty() || gesture == "delete")
                         val event = if (timed) {
-                            val left = deadline - android.os.SystemClock.uptimeMillis()
-                            withTimeoutOrNull(left.coerceAtLeast(1L)) { awaitPointerEvent() }
+                            val leftMs = deadline - SystemClock.uptimeMillis()
+                            withTimeoutOrNull(leftMs.coerceAtLeast(1L)) { awaitPointerEvent() }
                         } else awaitPointerEvent()
+                        if (ticket?.open == false) break
                         if (event == null) {
                             if (gesture == "delete") {
                                 action(currentLabel)
-                                deadline = android.os.SystemClock.uptimeMillis() + repeatDelay(repeats++)
-                                continue
+                                deadline = SystemClock.uptimeMillis() + repeatDelay(repeats++,p[deleteSpeed] ?: 100)
+                            } else {
+                                ticket?.detach()
+                                choices = currentOptions
+                                val start = bubbleLeft(choices.length)
+                                choice = ((center - start) / cell).toInt().coerceIn(choices.indices)
+                                host.bubble = Bubble(owner,start,top,choices,choice)
                             }
-                            choosing = true
-                            val half = alternatives.length * cell / 2
-                            val max = (view.rootView.width - half).coerceAtLeast(half)
-                            offset = (center.coerceIn(half,max) - center).roundToInt()
-                            index = ((alternatives.length - 1) / 2f - offset / cell)
-                                .roundToInt().coerceIn(alternatives.indices)
+                            continue
+                        }
+                        // A second thumb can hit the same letter before the first lifts.
+                        val second = event.changes.firstOrNull { it.id != first.id && it.changedToDown() }
+                        if (second != null && printable && !moved && choices.isEmpty()) {
+                            second.consume()
+                            first = second
+                            ticket = press()
+                            deadline = first.uptimeMillis + hold
                             continue
                         }
                         val change = event.changes.firstOrNull { it.id == first.id } ?: break
                         if (change.isConsumed) break
                         val dx = change.position.x - first.position.x
-                        if (choosing) {
-                            index = ((alternatives.length - 1) / 2f + (dx - offset) / cell)
-                                .roundToInt().coerceIn(alternatives.indices)
+                        if (choices.isNotEmpty()) {
+                            val start = bubbleLeft(choices.length)
+                            choice = ((center + dx - start) / cell).toInt().coerceIn(choices.indices)
+                            host.bubble = Bubble(owner,start,top,choices,choice)
                         } else if (gesture == "space") {
                             if (change.uptimeMillis - first.uptimeMillis < 250 && !moved) {
                                 if (abs(dx) >= 38.dp.toPx()) {
+                                    ticket?.detach()
                                     drag(0)
                                     moved = true
                                     steps = Int.MAX_VALUE
@@ -127,12 +208,13 @@ fun RowScope.Key(label: String, p: Preferences, size: Dp, width: Float = 1f,
                             } else if (steps != Int.MAX_VALUE) {
                                 val target = (dx / 13.dp.toPx()).toInt()
                                 if (target != steps) {
+                                    ticket?.detach()
                                     drag(target - steps)
                                     moved = true
                                     steps = target
                                 }
                             }
-                        } else if (gesture == "delete") {
+                        } else if (gesture == "delete" && repeats == 0) {
                             while (-dx >= (steps + 1) * 36.dp.toPx()) {
                                 drag(-1)
                                 moved = true
@@ -142,50 +224,34 @@ fun RowScope.Key(label: String, p: Preferences, size: Dp, width: Float = 1f,
                         change.consume()
                         if (!change.pressed) {
                             if (!moved && repeats == 0) {
-                                val selected = if (choosing) index else -1
-                                val submit = {
-                                    action(if (selected >= 0) currentOptions[selected].toString() else currentLabel)
-                                }
-                                if (ticket == null) submit() else ticket(submit)
+                                val selected = if (choice >= 0) choices[choice].toString() else currentLabel
+                                val pending = ticket
+                                if (pending == null) action(selected) else pending.finish { action(selected) }
                             }
                             break
                         }
                     }
                 } finally {
-                    ticket?.invoke(null)
+                    ticket?.finish()
                     down = false
-                    choosing = false
+                    host.hide(owner)
                 }
             }
         }, contentAlignment = Alignment.Center) {
         Box(Modifier.fillMaxSize()
-            // A low tap needs the hit centre below the printed character.
             .padding(start = gap.dp, end = gap.dp, top = (gap + .5f - offsetY).coerceAtLeast(0f).dp,
                 bottom = (gap + .5f + offsetY).coerceAtLeast(0f).dp)
-            .scale(scale).background(bg,shape)
-            .then(if (p.enabled(1)) Modifier.border(1.dp,colors.outline,shape) else Modifier),
+            .graphicsLayer { scaleX = scale.value; scaleY = scale.value }
+            .background(bg,shape)
+            .then(if (p.enabled(1)) Modifier.border(.65.dp,colors.outline.copy(alpha=.46f),shape) else Modifier),
             contentAlignment = Alignment.Center) {
-            KeyLabel(label, contentColorFor(bg))
-            if (alternatives.isNotEmpty()) Text(alternatives.first().toString(),
-                Modifier.align(Alignment.TopEnd).padding(end = 4.dp), fontSize = 9.sp,
-                lineHeight = 10.sp, color = contentColorFor(bg))
-        }
-        if (down && (!special || choosing)) {
-            Popup(AboveKey(if (choosing) offset else 0),
-                properties = PopupProperties(focusable = false, clippingEnabled = false)) {
-                Row(Modifier.background(colors.inverseSurface,RoundedCornerShape(18.dp))) {
-                    val values = if (choosing) alternatives else label
-                    values.forEachIndexed { n, ch ->
-                        val chosen = choosing && n == index
-                        Box(Modifier.size(38.dp,52.dp).background(
-                            if (chosen) colors.primary else Color.Transparent, shape),
-                            contentAlignment = Alignment.Center) {
-                            Text(ch.toString(), fontSize = 24.sp,
-                                color = if (chosen) colors.onPrimary else colors.inverseOnSurface)
-                        }
-                    }
-                }
+            val tint = contentColorFor(bg)
+            Box(Modifier.offset(y = if (showHint) 4.dp else 0.dp)) {
+                KeyLabel(label, tint, if (special) 19.sp else letterSize.sp)
             }
+            if (showHint) Text(alternatives.first().toString(),
+                Modifier.align(Alignment.TopCenter).padding(top = 3.dp),
+                fontSize = (9f / fontScale).sp, lineHeight = (10f / fontScale).sp, color = tint.copy(alpha=.78f))
         }
     }
 }

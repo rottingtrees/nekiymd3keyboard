@@ -11,10 +11,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
+import android.os.Build
+import android.view.WindowInsets as AndroidInsets
 import androidx.compose.ui.unit.*
 import androidx.datastore.preferences.core.*
-import kotlinx.coroutines.launch
+
 import android.view.KeyEvent
 import android.os.SystemClock
 import androidx.compose.ui.platform.LocalConfiguration
@@ -31,8 +35,7 @@ private val variants = mapOf('е' to "ё", 'ь' to "ъ", 'х' to "ъ", 'а' to "
 
 @Composable
 fun Board(ime: Keyboard, p: Preferences) {
-    val queue = remember { PressQueue() }
-    CompositionLocalProvider(LocalPressQueue provides queue) { KeyboardBody(ime,p) }
+    KeyHost(p) { KeyboardBody(ime,p) }
 }
 
 @Composable
@@ -61,7 +64,9 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
     val digits = layer == 0 && p.enabled(2)
     val rowCount = if (digits) 5 else 4
     val screen = LocalConfiguration.current.screenHeightDp
-    val size = minOf(p[height] ?: DEFAULT_ROW_HEIGHT, ((screen * .78f - 80) / rowCount).toInt().coerceAtLeast(30)).dp
+    val bottom = bottomInset() + (p[bottomSpace] ?: 6).dp
+    val available = screen * .78f - 52 - bottom.value
+    val size = minOf(p[height] ?: DEFAULT_ROW_HEIGHT, (available / rowCount).toInt().coerceAtLeast(30)).dp
     fun type(text: String) {
         val value = if (layer != 0) text else if (upper()) text.uppercase() else text.lowercase()
         when {
@@ -79,33 +84,22 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
         shift = 0
     }
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(topStart = 22.dp,topEnd = 22.dp)) {
-        Box(Modifier.navigationBarsPadding().padding(vertical = 4.dp),
+        Box(Modifier.padding(top = 3.dp, bottom = bottom),
             contentAlignment = when (hand) {
                 1 -> Alignment.CenterEnd
                 2 -> Alignment.CenterStart
                 else -> Alignment.Center
             }) {
             Column(Modifier.fillMaxWidth(if (hand == 0) 1f else .82f)) {
-                Row(Modifier.fillMaxWidth().height(42.dp), verticalAlignment = Alignment.CenterVertically) {
-                    listOf("⌨" to "", "▤" to "clips", "☺" to "emoji", "Ω" to "unicode",
-                        listOf("◫","→","←")[hand] to "hand", "⚙" to "settings").forEach { (title,id) ->
-                        Surface(onClick = {
-                            when (id) {
-                                "hand" -> hand = (hand + 1) % 3
-                                "settings" -> ime.startActivity(Intent(ime,MainActivity::class.java)
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                                else -> panel = if (panel == id) "" else id
-                            }
-                        }, modifier = Modifier.weight(1f).padding(2.dp), shape = RoundedCornerShape(50),
-                            color = if (panel == id) MaterialTheme.colorScheme.secondaryContainer
-                                else MaterialTheme.colorScheme.surface) {
-                            Box(Modifier.height(38.dp), contentAlignment = Alignment.Center) {
-                                KeyLabel(title, LocalContentColor.current)
-                            }
-                        }
+                Toolbar(ime, panel, query, hand) { id ->
+                    when (id) {
+                        "hand" -> hand = (hand + 1) % 3
+                        "settings" -> ime.startActivity(Intent(ime,MainActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        else -> panel = if (panel == id) "" else id
                     }
                 }
-                val area = size * rowCount + 34.dp
+                val area = size * rowCount
                 Column(Modifier.fillMaxWidth().graphicsLayer {
                     alpha = .45f + .55f * transition.value
                     translationY = (1f - transition.value) * 9.dp.toPx()
@@ -114,28 +108,6 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
                         "clips" -> Clips(ime,area,query,{ panel = "search" },{ query = "" })
                         "unicode","emoji" -> key(panel) { Characters(ime,p,area,panel == "emoji") }
                         else -> {
-                            Row(Modifier.fillMaxWidth().height(34.dp), horizontalArrangement = Arrangement.SpaceEvenly,
-                                verticalAlignment = Alignment.CenterVertically) {
-                                if (search) Text("Поиск  ·  " + query.takeLast(24) + "│   ✓",
-                                    Modifier.clickable { panel = "clips" })
-                                else if (ime.suggestions.isEmpty() && ime.pastePreview.isNotBlank()) {
-                                    Surface(onClick = ime::paste, modifier = Modifier.weight(1f).padding(start = 10.dp),
-                                        shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.secondaryContainer) {
-                                        Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                                            verticalAlignment = Alignment.CenterVertically) {
-                                            KeyLabel("▤", LocalContentColor.current)
-                                            Text(ime.pastePreview, Modifier.padding(start = 8.dp),
-                                                maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        }
-                                    }
-                                    IconButton(ime::dismissPaste) { KeyLabel("✕", LocalContentColor.current) }
-                                } else ime.suggestions.forEach {
-                                    Text(it,Modifier.weight(1f).clickable { ime.replace(it) }.padding(horizontal = 5.dp),
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                        color = MaterialTheme.colorScheme.primary)
-                                }
-                            }
                             if (digits) Row {
                                 "1234567890".forEach { Key(it.toString(),p,size,tap = ::type) }
                             }
@@ -185,8 +157,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
                                     gesture = "space",move = { n ->
                                         if (n == 0) language()
                                         else if (!search) repeat(kotlin.math.abs(n)) {
-                                            ime.resetEdits()
-                                            ime.sendDownUpKeyEvents(if (n < 0) KeyEvent.KEYCODE_DPAD_LEFT
+                                            ime.moveCursor(if (n < 0) KeyEvent.KEYCODE_DPAD_LEFT
                                                 else KeyEvent.KEYCODE_DPAD_RIGHT)
                                         }
                                     }) { type(" ") }
@@ -200,6 +171,81 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// The IME decor on some Android versions consumes the navigation insets
+// before they reach Compose. Use the larger inset, never add both.
+@Composable
+private fun bottomInset(): Dp {
+    val view = LocalView.current
+    val density = LocalDensity.current
+    val root = view.rootWindowInsets
+    val raw = if (Build.VERSION.SDK_INT >= 30)
+        root?.getInsetsIgnoringVisibility(AndroidInsets.Type.navigationBars())?.bottom
+    else root?.stableInsetBottom
+    val local = WindowInsets.navigationBars.getBottom(density)
+    return with(density) { maxOf(raw ?: 0,local).toDp().coerceAtLeast(22.dp) }
+}
+
+@Composable
+private fun Toolbar(ime: Keyboard, panel: String, query: String, hand: Int, select: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val hints = ime.hints
+    val clip = ime.pastePreview
+    val offerPaste = clip.isNotBlank() && (hints.nextWord || hints.words.isEmpty())
+    val hasContent = panel.isEmpty() && (offerPaste || hints.words.isNotEmpty())
+    var showTools by remember(panel,hasContent) { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().height(46.dp).padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        when {
+            panel == "search" -> {
+                IconButton({ select("clips") }) { KeyLabel("▤",colors.primary) }
+                Text(query.ifEmpty { "Поиск в буфере" }, Modifier.weight(1f).clickable { select("clips") },
+                    maxLines = 1,overflow = TextOverflow.Ellipsis)
+                IconButton({ select("clips") }) { KeyLabel("✓",colors.primary) }
+            }
+            hasContent && !showTools -> {
+                FilledTonalIconButton({ showTools = true }, Modifier.size(38.dp)) {
+                    KeyLabel("⋯",LocalContentColor.current)
+                }
+                if (offerPaste) {
+                    Surface(onClick = ime::paste, modifier = Modifier.weight(1f).padding(start = 6.dp),
+                        shape = RoundedCornerShape(50), color = colors.primaryContainer) {
+                        Row(Modifier.padding(horizontal = 12.dp,vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            KeyLabel("▤",LocalContentColor.current)
+                            Text(clip,Modifier.padding(start = 8.dp),maxLines = 1,overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    IconButton(ime::dismissPaste) { KeyLabel("✕",LocalContentColor.current) }
+                } else {
+                    hints.words.forEach { word ->
+                        val highlight = hints.correction == word
+                        Box(Modifier.weight(1f).fillMaxHeight().clickable { ime.replace(word) }
+                            .padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+                            Text(word, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                style = if (highlight) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium,
+                                textAlign = TextAlign.Center, color = if (highlight) colors.primary else colors.onSurface)
+                        }
+                    }
+                }
+            }
+            else -> {
+                listOf("⌨" to "", "▤" to "clips", "☺" to "emoji", "Ω" to "unicode",
+                    listOf("◫","→","←")[hand] to "hand", "⚙" to "settings").forEach { (title,id) ->
+                    Surface(onClick = {
+                        showTools = false
+                        select(id)
+                    }, modifier = Modifier.weight(1f).padding(2.dp), shape = RoundedCornerShape(50),
+                        color = if (panel == id) colors.primaryContainer else colors.surface) {
+                        Box(Modifier.height(38.dp),contentAlignment = Alignment.Center) {
+                            KeyLabel(title,LocalContentColor.current)
                         }
                     }
                 }

@@ -94,7 +94,7 @@ class MainActivity : ComponentActivity() {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Text("Neki", Modifier.weight(1f), color = c.primary, style = MaterialTheme.typography.displaySmall)
-                    Text("1.2", color = c.onSurfaceVariant, style = MaterialTheme.typography.titleMedium)
+                    Text("1.4", color = c.onSurfaceVariant, style = MaterialTheme.typography.titleMedium)
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -141,7 +141,7 @@ class MainActivity : ComponentActivity() {
                             }
                             1 -> {
                                 var live by remember(p) { mutableStateOf(p) }
-                                Preview(live)
+                                KeyHost(live) { Preview(live) }
                                 @Composable
                                 fun adjust(title: String, k: Preferences.Key<Int>, default: Int, range: IntRange, unit: String) {
                                     SettingSlider(title, p[k] ?: default, range, unit, {
@@ -151,6 +151,9 @@ class MainActivity : ComponentActivity() {
                                 adjust("Высота ряда",height,DEFAULT_ROW_HEIGHT,40..68,"dp")
                                 adjust("Скругление",radius,32,0..50,"%")
                                 adjust("Расстояние",spacing,3,0..8,"dp")
+                                adjust("Размер букв",keyFont,21,16..26,"sp")
+                                adjust("Отступ над навигацией",bottomSpace,6,0..48,"dp")
+                                toggle(11)
                                 toggle(1)
                                 toggle(2)
                                 Heading("Палитра")
@@ -180,13 +183,20 @@ class MainActivity : ComponentActivity() {
                                 toggle(8)
                                 toggle(9)
                                 toggle(5)
+                                toggle(12)
+                                if (p.enabled(12)) {
+                                    toggle(13)
+                                    Text("Варианты продолжения зависят от предыдущих слов в этом поле. Введённые фразы не сохраняются.")
+                                }
                                 toggle(6)
+                                Text("Явные опечатки исправляются по пробелу. Другие варианты можно выбрать на панели.")
                                 Heading("Касания")
                                 SettingSlider("Удержание", p[holdTime] ?: 370, 200..800, "мс") { save(holdTime,it) }
+                                SettingSlider("Скорость удаления", p[deleteSpeed] ?: 100, 50..175, "%") { save(deleteSpeed,it) }
                                 SettingSlider("Центр касания", p[touchOffset] ?: 1, -2..2, "dp") { save(touchOffset,it) }
                                 Text("Палец ложится ниже буквы — сдвиньте вправо. Если выше — влево.")
                                 toggle(3)
-                                if (p.enabled(3)) SettingSlider("Сила вибрации",p[strength] ?: 45,1..100,"%") { save(strength,it) }
+                                if (p.enabled(3)) SettingSlider("Сила вибрации",p[strength] ?: 35,1..100,"%") { save(strength,it) }
                                 toggle(4)
                                 Heading("Буфер обмена")
                                 toggle(7)
@@ -255,13 +265,18 @@ private fun Preview(p: Preferences) {
     val size = (p[height] ?: DEFAULT_ROW_HEIGHT).dp
     fun type(value: String) { sample = (sample + value).takeLast(32) }
     Column(Modifier.fillMaxWidth()) {
-        Text(sample.ifEmpty { "Предпросмотр · нажмите клавишу" }, maxLines = 1, color = MaterialTheme.colorScheme.primary)
+        Box(Modifier.height(46.dp),contentAlignment = Alignment.CenterStart) {
+            Text(sample.ifEmpty { "Предпросмотр · нажмите клавишу" }, maxLines = 1, color = MaterialTheme.colorScheme.primary)
+        }
         if (p.enabled(2)) Row { "1234567890".forEach { Key(it.toString(),p,size,tap = ::type) } }
         var upper by remember { mutableStateOf(false) }
         russian.forEachIndexed { i, letters ->
             Row {
                 if (i == 2) Key(if (upper) "⬆" else "⇧",p,size,1.18f,true) { upper = !upper }
-                letters.forEach { Key(if (upper) it.uppercase() else it.toString(),p,size,tap = ::type) }
+                letters.forEachIndexed { j, ch ->
+                    Key(if (upper) ch.uppercase() else ch.toString(),p,size,
+                        alternatives = if (i == 0) "1234567890-"[j].toString() else "",tap = ::type)
+                }
                 if (i == 2) Key("⌫",p,size,1.18f,true) { sample = sample.dropLast(1) }
             }
         }

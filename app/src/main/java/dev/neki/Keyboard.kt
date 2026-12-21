@@ -12,6 +12,7 @@ import androidx.lifecycle.*
 import androidx.room.Room
 import androidx.savedstate.*
 
+import android.os.Build
 import android.os.SystemClock
 import kotlinx.coroutines.*
 import org.json.JSONObject
@@ -29,6 +30,11 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     private var privateField = true
     private var dictionary = LocalDictionary(emptyList())
     private var prefs by mutableStateOf<androidx.datastore.preferences.core.Preferences?>(null)
+    private val buffer = EditorBuffer()
+    private var contextRead: Job? = null
+    private var lookup: Job? = null
+    private var hintVersion = -1L
+    private var skipCorrection = false
     private var pending: Correction? = null
     private var lastSpace = -1000L
     private var active = false
@@ -39,7 +45,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         private set
     var capitalize by mutableStateOf(false)
         private set
-    var suggestions by mutableStateOf(emptyList<String>())
+    var hints by mutableStateOf(Hints())
         private set
     var session by mutableIntStateOf(0)
         private set
@@ -62,7 +68,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
             }
             loaded.personal = dictionary.personal
             dictionary = loaded
-            refresh()
+            updateHints()
         }
         lifecycleScope.launch {
             store.data.collect { config ->
@@ -75,7 +81,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
                     else clipboard.removePrimaryClipChangedListener(listener)
                 }
                 if (changed) capture()
-                refresh()
+                updateHints()
             }
         }
     }
@@ -155,9 +161,18 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
                 else -> "↵"
             }
         active = true
+        val collapsed = info.initialSelStart == info.initialSelEnd
+        val initial = when {
+            !collapsed || privateField -> null
+            info.initialSelStart == 0 -> ""
+            Build.VERSION.SDK_INT >= 30 -> info.getInitialTextBeforeCursor(EditorBuffer.LIMIT,0)?.toString()
+            else -> null
+        }
+        buffer.reset(if (collapsed) info.initialSelStart else -1, initial)
         resetEdits()
         session++
-        refresh()
+        updateHints()
+        syncContext(0)
         capture()
     }
 
@@ -167,7 +182,11 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         pastePreview = ""
         previewExpiry?.cancel()
         resetEdits()
-        suggestions = emptyList()
+        contextRead?.cancel()
+        lookup?.cancel()
+        buffer.reset(-1,null)
+        hints = Hints()
+        capitalize = false
         super.onFinishInputView(finishingInput)
     }
 
@@ -181,80 +200,146 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
 
     override fun onUpdateSelection(a: Int,b: Int,c: Int,d: Int,e: Int,f: Int) {
         super.onUpdateSelection(a,b,c,d,e,f)
-        refresh()
+        if (!active || privateField || buffer.acknowledge(c,d)) return
+        resetEdits()
+        buffer.reset(if (c == d) c else -1, if (c == 0 && d == 0) "" else null)
+        updateHints()
+        if (c == d) syncContext(0) else contextRead?.cancel()
     }
 
-    private fun contextBefore(): String? {
-        if (!active || privateField) return null
-        return currentInputConnection?.getTextBeforeCursor(96,0)?.toString()
+    // Remote editor reads can block for seconds. Reconcile after a burst of
+    // typing, and discard a reply if the field or cursor changed meanwhile.
+    private fun syncContext(wait: Long = 240) {
+        contextRead?.cancel()
+        if (!active || privateField) return
+        val ic = currentInputConnection ?: return
+        val version = buffer.version
+        contextRead = lifecycleScope.launch {
+            if (wait > 0) delay(wait)
+            val text = withContext(Dispatchers.IO) {
+                ic.getTextBeforeCursor(EditorBuffer.LIMIT,0)?.toString()
+            } ?: return@launch
+            if (version != buffer.version || !active || privateField || currentInputConnection !== ic) return@launch
+            if (text != buffer.before) {
+                buffer.reset(buffer.cursor, text)
+                if (pending?.matches(text) != true) pending = null
+                updateHints()
+            }
+        }
     }
 
-    private fun prefix(context: String) = context.takeLastWhile { it.isLetter() }
+    private fun updateHints() {
+        lookup?.cancel()
+        val text = buffer.before.takeIf { active && !privateField }
+        capitalize = text != null && sentenceStart(text)
+        val config = prefs
+        if (text.isNullOrEmpty() || config?.enabled(12) != true) {
+            hints = Hints()
+            return
+        }
+        val version = buffer.version
+        val words = dictionary
+        val predict = config.enabled(13)
+        lookup = lifecycleScope.launch {
+            delay(24)
+            val result = withContext(Dispatchers.Default) { words.suggest(text,predict) }
+            if (version == buffer.version && active && !privateField) {
+                hintVersion = version
+                hints = result
+            }
+        }
+    }
 
-    private fun refresh() {
-        val before = contextBefore()
-        capitalize = before != null && sentenceStart(before)
-        suggestions = if (before == null) emptyList() else dictionary.complete(prefix(before))
-        if (before == null || pending?.matches(before) != true) pending = null
+    private fun edited(removed: Int, inserted: String) {
+        if (privateField || !active) return
+        buffer.edit(removed,inserted)
+        updateHints()
+        syncContext()
     }
 
     fun resetEdits() {
         lastSpace = -1000L
         pending = null
+        skipCorrection = false
     }
 
-    private fun replaceSuffix(count: Int, value: String): Boolean {
+    fun moveCursor(direction: Int) {
+        resetEdits()
+        sendDownUpKeyEvents(direction)
+        if (!privateField) {
+            buffer.reset(-1,null)
+            updateHints()
+            syncContext(50)
+        }
+    }
+
+    // Only replacements need an immediate editor check. Never delete from a
+    // stale suggestion, a selection, or in the middle of a word.
+    private fun replaceSuffix(expected: String, value: String): Boolean {
+        if (privateField || !active) return false
         val ic = currentInputConnection ?: return false
+        if (Build.VERSION.SDK_INT >= 31) {
+            val around = ic.getSurroundingText(expected.length,1,0) ?: return false
+            if (around.selectionStart != around.selectionEnd ||
+                around.text.take(around.selectionStart).toString() != expected ||
+                around.text.getOrNull(around.selectionEnd)?.isLetterOrDigit() == true) return false
+        } else if (!ic.getSelectedText(0).isNullOrEmpty() ||
+            ic.getTextBeforeCursor(expected.length,0)?.toString() != expected ||
+            ic.getTextAfterCursor(1,0)?.firstOrNull()?.isLetterOrDigit() == true) return false
         ic.beginBatchEdit()
-        return try {
-            ic.deleteSurroundingText(count,0) && ic.commitText(value,1)
+        val success = try {
+            (expected.isEmpty() || ic.deleteSurroundingText(expected.length,0)) && ic.commitText(value,1)
         } finally { ic.endBatchEdit() }
+        if (success) edited(expected.length, value) else syncContext(0)
+        return success
     }
 
     fun replace(word: String) {
-        val before = contextBefore() ?: return
-        val current = prefix(before)
-        if (current.isEmpty() || word !in dictionary.complete(current)) return
+        val before = buffer.before ?: return
+        if (hintVersion != buffer.version || word !in hints.words) return
+        val prefix = before.takeLastWhile(Char::isLetter)
+        if (prefix.isEmpty() && !hints.nextWord) return
         resetEdits()
-        replaceSuffix(current.length, word + " ")
-        refresh()
+        replaceSuffix(prefix, word + " ")
     }
 
     fun backspace() {
         val undo = pending
         resetEdits()
-        if (undo != null && undo.matches(contextBefore().orEmpty()) &&
-            currentInputConnection?.getSelectedText(0).isNullOrEmpty()) {
-            replaceSuffix(undo.replacement.length + 1, undo.original)
-            refresh()
-        } else sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+        val before = buffer.before
+        if (undo != null && undo.matches(before.orEmpty()) &&
+            replaceSuffix(undo.replacement + " ", undo.original)) {
+            skipCorrection = true
+            return
+        }
+        sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+        if (!privateField) {
+            if (!before.isNullOrEmpty()) {
+                edited(Character.charCount(before.codePointBefore(before.length)), "")
+            } else {
+                buffer.reset(-1, null)
+                updateHints()
+                syncContext(50)
+            }
+        }
     }
 
     fun typeSpace() {
-        val before = contextBefore()
-        if (before == null || !currentInputConnection?.getSelectedText(0).isNullOrEmpty()) {
+        val before = buffer.before
+        if (before == null || privateField) {
             send(" ")
             return
         }
         val now = SystemClock.uptimeMillis()
         val elapsed = now - lastSpace
+        val current = before.takeLastWhile(Char::isLetter)
+        val fixed = if (!skipCorrection && prefs?.enabled(6) == true &&
+            canCorrect(before,current)) dictionary.correct(current) else null
         resetEdits()
-        val current = prefix(before)
-        val fixed = if (prefs?.enabled(6) == true) dictionary.correct(current) else null
-        when {
-            prefs?.enabled(9) == true && doubleSpace(before,elapsed) -> {
-                replaceSuffix(1,". ")
-                refresh()
-                return
-            }
-            fixed != null -> {
-                if (replaceSuffix(current.length,fixed + " ")) {
-                    pending = Correction(current, fixed, before.dropLast(current.length).takeLast(32))
-                }
-                refresh()
-            }
-            else -> send(" ")
-        }
+        if (prefs?.enabled(9) == true && doubleSpace(before,elapsed) && replaceSuffix(" ",". ")) return
+        if (fixed != null && replaceSuffix(current, fixed + " ")) {
+            pending = Correction(current, fixed, before.dropLast(current.length).takeLast(32))
+        } else send(" ")
         lastSpace = now
     }
 
@@ -268,19 +353,19 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
             if (!ic.commitText(value.substring(start,end),1)) break
             start = end
         }
-        refresh()
+        if (start > 0) edited(0, if (start == value.length) value else value.substring(0,start))
     }
 
     fun eraseWord() {
         resetEdits()
         val ic = currentInputConnection ?: return
         if (privateField || !ic.getSelectedText(0).isNullOrEmpty()) {
-            sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+            backspace()
             return
         }
         val before = ic.getTextBeforeCursor(4096,0)?.toString().orEmpty()
         val kept = before.trimEnd().dropLastWhile { !it.isWhitespace() }
-        ic.deleteSurroundingText(before.length - kept.length,0)
-        refresh()
+        val count = before.length - kept.length
+        if (count > 0 && ic.deleteSurroundingText(count,0)) edited(count,"")
     }
 }

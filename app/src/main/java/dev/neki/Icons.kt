@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.ui.unit.dp
 
 private val icons = mapOf(
+    "⋯" to (R.drawable.ic_tools to "Инструменты"),
     "⌨" to (R.drawable.ic_keyboard to "Клавиатура"),
     "▤" to (R.drawable.ic_clipboard to "Буфер обмена"),
     "☺" to (R.drawable.ic_emoji to "Эмодзи"),
@@ -33,10 +34,10 @@ private val icons = mapOf(
 )
 
 @Composable
-fun KeyLabel(label: String, tint: Color) {
+fun KeyLabel(label: String, tint: Color, size: androidx.compose.ui.unit.TextUnit = 21.sp) {
     val icon = icons[label]
     if (icon == null) {
-        Text(label, color = tint, fontSize = if (label.length > 2) 13.sp else 21.sp, maxLines = 1)
+        Text(label, color = tint, fontSize = if (label.length > 2) 13.sp else size, maxLines = 1)
     } else {
         Icon(painterResource(icon.first), icon.second, Modifier.size(23.dp), tint)
     }

@@ -17,11 +17,15 @@ val personalWords = stringSetPreferencesKey("personalWords")
 val radius = intPreferencesKey("radius")
 val spacing = intPreferencesKey("spacing")
 val holdTime = intPreferencesKey("holdTime")
+val keyFont = intPreferencesKey("keyFont")
+val deleteSpeed = intPreferencesKey("deleteSpeed")
+val bottomSpace = intPreferencesKey("bottomSpace")
 val strength = intPreferencesKey("strength")
 val flags = listOf("Цвета обоев", "Границы клавиш", "Ряд цифр", "Вибрация",
     "Звук", "Caps Lock двойным нажатием", "Автоисправление", "История буфера",
-    "Заглавные в начале предложения", "Точка двойным пробелом", "Предлагать вставку")
-private val defaultFlags = setOf(0,3,5,7,8,9,10)
+    "Заглавные в начале предложения", "Точка двойным пробелом", "Предлагать вставку",
+    "Превью при нажатии", "Подсказки слов", "Следующее слово")
+private val defaultFlags = setOf(0,3,5,7,8,9,10,11,12,13)
 fun Preferences.enabled(i: Int) = this[booleanPreferencesKey(flags[i])] ?: (i in defaultFlags)
 
 @Entity

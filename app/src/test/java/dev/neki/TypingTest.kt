@@ -36,32 +36,99 @@ class TypingTest {
         assertTrue(dictionary.complete("").isEmpty())
     }
 
-    @Test fun overlappingTapsCommitInOrder() {
-        val queue = PressQueue()
-        val first = queue.reserve()
-        val second = queue.reserve()
-        val third = queue.reserve()
+    @Test fun overlappingTapsSettleWithoutWaitingForRelease() {
+        val order = PressOrder()
         var text = ""
-        second { text += "б" }
-        second(null)
-        third { text += "в" }
-        assertEquals("",text)
-        first { text += "а" }
-        assertEquals("абв",text)
+        val first = order.begin { text += "а" }
+        val second = order.begin { text += "б" }
+        assertEquals("а",text)
+        second.finish { text += "б" }
+        first.finish { text += "а" }
+        assertEquals("аб",text)
     }
 
-    @Test fun cancelledTapDoesNotBlockNext() {
-        val queue = PressQueue()
-        val first = queue.reserve()
-        val second = queue.reserve()
+    @Test fun cancellationAndGesturesDoNotBlockLetters() {
+        val order = PressOrder()
+        val press = order.begin { fail("unexpected commit") }
+        press.detach()
+        order.begin { fail("cancelled") }.finish()
         var fired = false
-        second { fired = true }
-        first(null)
+        order.begin { fired = true }
+        order.settle()
         assertTrue(fired)
     }
 
     @Test fun repeatAcceleratesWithFloor() {
         assertTrue(repeatDelay(0) > repeatDelay(10))
         assertEquals(32L,repeatDelay(1000))
+        assertTrue(repeatDelay(10,175) < repeatDelay(10,50))
+        assertEquals(20L,repeatDelay(1000,175))
+    }
+
+    @Test fun contextContinuations() {
+        assertEquals("дела",dictionary.suggest("Привет, как ").words.first())
+        assertEquals("дела",dictionary.suggest("Как д").words.first())
+        assertEquals("you",dictionary.suggest("How are ").words.first())
+        assertTrue(dictionary.suggest("thank you ").nextWord)
+        assertEquals("точка",dictionary.suggest("моя точка моя ").words.first())
+        assertTrue(dictionary.suggest("как ",false).words.isEmpty())
+        assertTrue(dictionary.suggest("Как. ").words.isEmpty())
+    }
+
+    @Test fun conservativeCorrectionsAndFuzzyAlternatives() {
+        val d = LocalDictionary(listOf("здравствуйте","tomorrow","клавиатура","friend","word","world"))
+        assertEquals("Здравствуйте",d.correct("Здравствуйет"))
+        assertEquals("tomorrow",d.correct("tomorrrow"))
+        assertEquals("клавиатура",d.suggest("клавитура").words.first())
+        assertEquals("friend",d.suggest("fruend").words.first())
+        assertNull(d.correct("word"))
+        assertNull(d.correct("unknown"))
+        assertNull(d.correct("TomOrrow"))
+        assertFalse(canCorrect("mail@helo", "helo"))
+        assertFalse(canCorrect("https://teh", "teh"))
+        assertTrue(canCorrect("type teh","teh"))
+        d.personal = setOf("tomorrrow")
+        assertNull(d.correct("tomorrrow"))
+    }
+
+    @Test fun coalescedAndExternalSelections() {
+        val b = EditorBuffer()
+        b.reset(0,"")
+        b.edit(0,"а")
+        b.edit(0,"б")
+        val generation = b.version
+        b.edit(0,"🙂")
+        assertTrue(b.acknowledge(2,2))
+        assertTrue(b.acknowledge(4,4))
+        assertEquals("аб🙂",b.before)
+        assertNotEquals(generation,b.version)
+        assertFalse(b.acknowledge(1,2))
+        assertFalse(b.acknowledge(2,2))
+        b.edit(2,"в")
+        assertEquals("абв",b.before)
+        b.reset(-1,null)
+        assertNull(b.before)
+    }
+
+    @Test fun sustainedOverlappingInputIsBoundedAndOrdered() {
+        val order = PressOrder()
+        val b = EditorBuffer()
+        b.reset(0,"")
+        val expected = "быстро test ".repeat(1000)
+        var previous: PressOrder.Press? = null
+        val actual = StringBuilder()
+        expected.forEachIndexed { index, ch ->
+            val pressed = order.begin {
+                actual.append(ch)
+                b.edit(0,ch.toString())
+            }
+            previous?.finish { fail("duplicate") }
+            previous = pressed
+            if (index % 5 == 0) order.settle()
+        }
+        order.settle()
+        assertEquals(expected,actual.toString())
+        assertEquals(expected.takeLast(EditorBuffer.LIMIT),b.before)
+        assertEquals(expected.length,b.cursor)
     }
 }
