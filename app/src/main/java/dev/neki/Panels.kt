@@ -40,21 +40,31 @@ fun Clips(ime: Keyboard, area: Dp, query: String, search: () -> Unit, reset: () 
         if (entries.isEmpty()) Text(if (query.isEmpty()) "Буфер пуст" else "Совпадений нет",
             Modifier.padding(16.dp))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(entries,key = { it.first.id }) { (clip,text) ->
+            entries.forEach { (clip,text) ->
                 val open = expanded == clip.id
-                Card(shape = RoundedCornerShape(20.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(text.take(180),Modifier.weight(1f).clickable { ime.send(text) }.padding(12.dp),
-                            maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        TextButton({ expanded = if (open) -1 else clip.id }) { Text(if (open) "▲" else "▼") }
-                        TextButton({ ime.lifecycleScope.launch { dao.update(clip.copy(pinned = !clip.pinned)) } }) {
-                            Text(if (clip.pinned) "★" else "☆")
+                item(key = clip.id) {
+                    Card(shape = RoundedCornerShape(20.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(text.take(180),Modifier.weight(1f).clickable { ime.send(text) }.padding(12.dp),
+                                maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            TextButton({ expanded = if (open) -1 else clip.id }) { Text(if (open) "▲" else "▼") }
+                            TextButton({ ime.lifecycleScope.launch { dao.update(clip.copy(pinned = !clip.pinned)) } }) {
+                                Text(if (clip.pinned) "★" else "☆")
+                            }
+                            TextButton({ ime.lifecycleScope.launch { dao.delete(clip) } }) { Text("✕") }
                         }
-                        TextButton({ ime.lifecycleScope.launch { dao.delete(clip) } }) { Text("✕") }
                     }
                 }
                 if (open) {
-                    val blocks = remember(text) { text.chunked(2000) }
+                    val blocks = buildList {
+                        var start = 0
+                        while (start < text.length) {
+                            var end = minOf(start + 2000, text.length)
+                            if (end < text.length && text[end - 1].isHighSurrogate()) end--
+                            add(text.substring(start, end))
+                            start = end
+                        }
+                    }
                     items(blocks) { block ->
                         Text(block, Modifier.fillMaxWidth().clickable { ime.send(text) }.padding(horizontal = 12.dp))
                     }
