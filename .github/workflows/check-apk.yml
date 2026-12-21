@@ -22,6 +22,10 @@ jobs:
           github-token: ${{ github.token }}
           run-id: ${{ inputs.run_id || github.run_id }}
           name: neki-debug
+      - uses: actions/download-artifact@v5
+        if: github.event_name == 'push'
+        with:
+          name: device-tests
       - name: Verify downloaded APK
         run: |
           unzip -tq app-debug.apk

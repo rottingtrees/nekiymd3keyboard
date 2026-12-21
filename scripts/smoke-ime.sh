@@ -48,3 +48,13 @@ if grep -Fq 'Process: dev.neki,' crashes.txt; then
     echo "::error::Neki crashed"
     exit 1
 fi
+
+if [[ -f app-debug-androidTest.apk ]]; then
+    adb install app-debug-androidTest.apk | grep Success
+    adb shell am instrument -w -r dev.neki.test/androidx.test.runner.AndroidJUnitRunner > result.txt
+    if ! grep -Fq 'OK (1 test)' result.txt; then
+        python3 -c 'print("::error::"+open("result.txt").read()[-6000:].replace("%","%25").replace("\n","%0A"))'
+        exit 1
+    fi
+    grep 'Neki: verified' result.txt | cut -c1-160 | sed 's/^/::notice::/'
+fi
