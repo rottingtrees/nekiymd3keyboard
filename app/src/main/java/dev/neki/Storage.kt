@@ -40,11 +40,18 @@ data class Entry(@Embedded val clip: Clip,
     }
 }
 
+data class ClipPreview(@Embedded val clip: Clip, val preview: String)
+
 @Dao
 abstract class History {
+    @Query("""SELECT Clip.*, substr(CAST(Part.bytes AS TEXT), 1, 180) AS preview
+        FROM Clip JOIN Part ON Clip.id = Part.owner AND Part.position = 0
+        ORDER BY Clip.pinned DESC, Clip.id DESC""")
+    abstract fun observe(): Flow<List<ClipPreview>>
+
     @Transaction
-    @Query("SELECT * FROM Clip ORDER BY pinned DESC, id DESC")
-    abstract fun observe(): Flow<List<Entry>>
+    @Query("SELECT * FROM Clip WHERE id = :id")
+    abstract suspend fun read(id: Long): Entry?
 
     @Insert abstract suspend fun insert(clip: Clip): Long
     @Insert abstract suspend fun write(part: Part)

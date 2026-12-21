@@ -1,6 +1,7 @@
 name: Android Debug
 on: [push, workflow_dispatch]
 permissions:
+  actions: read
   contents: read
 jobs:
   build:
@@ -70,3 +71,10 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           archive: false
           if-no-files-found: error
+  device:
+    if: contains(github.event.head_commit.message, '[device]')
+    needs: build
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/check-apk.yml
