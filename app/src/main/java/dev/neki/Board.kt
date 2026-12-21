@@ -26,9 +26,9 @@ import android.os.SystemClock
 import androidx.compose.ui.platform.LocalConfiguration
 
 
-private val english = listOf("qwertyuiop","asdfghjkl","zxcvbnm")
+internal val english = listOf("qwertyuiop","asdfghjkl","zxcvbnm")
 val russian = listOf("йцукенгшщзх","фывапролджэ","ячсмитьбю")
-private val symbols = listOf("1234567890","@#₽%&-*+()", "!?/:;’\"")
+internal val symbols = listOf("1234567890","@#₽%&-*+()", "!?/:;’\"")
 private val extra = listOf("~`|•√π÷×¶∆","£€$¢^°={}","\\<>[]_©")
 internal val variants = mapOf('е' to "ё", 'ь' to "ъ", 'х' to "ъ", 'а' to "á", 'и' to "й",
     'a' to "äáà", 's' to "ß", 'e' to "éèë", 'o' to "öó", 'u' to "üú",

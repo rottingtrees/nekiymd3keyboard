@@ -7,7 +7,7 @@ diagnose() {
     {
         adb shell ime list -a -s
         adb shell dumpsys input_method | grep -E 'Shown=|mCurMethodId=|mShowInputRequested=|mInputViewStarted='
-        adb logcat -b crash -d | tail -25
+        adb logcat -d -b crash -b main -b system | grep -E "AndroidRuntime|dev.neki|Instrumentation" | tail -30
     } | python3 -c 'import sys; print("::error::"+sys.stdin.read().replace("%","%25").replace("\r","%0D").replace("\n","%0A"))'
     exit 1
 }
@@ -18,7 +18,7 @@ adb install "$apk" | grep Success
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 adb shell settings put secure show_ime_with_hard_keyboard 1
-adb shell am start -W dev.neki/.MainActivity
+timeout 60s adb shell am start -W dev.neki/.MainActivity
 # PackageManager delivers the IME registration asynchronously after installation.
 for attempt in {1..30}; do
     component=$(adb shell ime list -a -s | tr -d '\r' | grep '^dev.neki/' | head -1 || true)
@@ -30,7 +30,7 @@ adb shell ime enable --user 0 "$component"
 adb shell ime set --user 0 "$component"
 sleep 4
 adb shell pidof dev.neki
-adb shell uiautomator dump /sdcard/window.xml
+timeout 40s adb shell uiautomator dump /sdcard/window.xml
 adb exec-out cat /sdcard/window.xml > window.xml
 read -r x y < <(python3 - <<'PY'
 import re, xml.etree.ElementTree as ET
@@ -53,7 +53,7 @@ fi
 
 if [[ -f app-debug-androidTest.apk ]]; then
     adb install app-debug-androidTest.apk | grep Success
-    adb shell am instrument -w -r dev.neki.test/androidx.test.runner.AndroidJUnitRunner > result.txt
+    timeout 90s adb shell am instrument -w -r dev.neki.test/androidx.test.runner.AndroidJUnitRunner > result.txt
     if ! grep -Fq 'OK (1 test)' result.txt; then
         python3 -c 'print("::error::"+open("result.txt").read()[-6000:].replace("%","%25").replace("\n","%0A"))'
         exit 1
