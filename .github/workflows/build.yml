@@ -39,9 +39,20 @@ jobs:
           PY
             exit 1
           }
-      - run: test -s app/build/outputs/apk/debug/app-debug.apk
+      - name: Check APK integrity and signature
+        run: |
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          test -s "$apk"
+          unzip -tq "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
+          echo "::notice::$(stat -c%s "$apk") bytes $(sha256sum "$apk")"
       - uses: actions/upload-artifact@v4
         with:
           name: neki-debug
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          path: app/build/outputs/apk/debug/app-debug.apk
+          archive: false
           if-no-files-found: error

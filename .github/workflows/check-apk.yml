@@ -1,0 +1,52 @@
+name: Check published APK
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Android Debug run ID
+        required: true
+  push:
+    paths: ['.github/workflows/check-apk.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.run_id || '50874848443' }}
+          name: neki-debug
+      - name: Verify downloaded APK
+        run: |
+          unzip -tq app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app-debug.apk
+          echo "::notice::$(stat -c%s app-debug.apk) bytes $(sha256sum app-debug.apk)"
+      - uses: actions/upload-artifact@v7
+        with:
+          path: app-debug.apk
+          archive: false
+          if-no-files-found: error
+      - name: Install and open on Android 14
+        timeout-minutes: 10
+        run: |
+          set -eo pipefail
+          trap 'echo "::error::Failed at $BASH_COMMAND"; tail -15 emulator.log || true' ERR
+          sudo chown "$USER" /dev/kvm
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          image='system-images;android-34;google_apis;x86_64'
+          sdkmanager "emulator" "$image"
+          echo no | avdmanager create avd -n test -k "$image"
+          emulator -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect >emulator.log 2>&1 &
+          adb wait-for-device
+          until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done
+          adb install app-debug.apk | tee install.log
+          grep -q Success install.log
+          adb shell am start -W dev.neki/.MainActivity
+          sleep 4
+          adb shell pidof dev.neki
+          adb shell ime list -a -s | grep -F dev.neki/.Keyboard
+          adb emu kill
