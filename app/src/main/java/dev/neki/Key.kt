@@ -44,7 +44,7 @@ fun RowScope.Key(label: String, p: Preferences, size: Dp, width: Float = 1f,
     var index by remember { mutableIntStateOf(0) }
     var center by remember { mutableFloatStateOf(0f) }
     var offset by remember { mutableIntStateOf(0) }
-    val scale by animateFloatAsState(if (down) .85f else 1f, spring(.46f,650f), label = "pressure")
+    val scale by animateFloatAsState(if (down) .94f else 1f, spring(.46f,650f), label = "pressure")
     val shape = RoundedCornerShape(if (special) 50 else 32)
     val bg = when {
         down -> colors.tertiary
@@ -53,7 +53,10 @@ fun RowScope.Key(label: String, p: Preferences, size: Dp, width: Float = 1f,
         special -> colors.primaryContainer
         else -> colors.surfaceVariant
     }
-    Box(Modifier.weight(width).height(size).padding(2.dp)
+    // Adjacent cells meet halfway across the visible gap. Keep the entire
+    // cell interactive even while the key face shrinks under a finger.
+    val offsetY = (p[touchOffset] ?: 1).coerceIn(-2, 2)
+    Box(Modifier.weight(width).height(size)
         .onGloballyPositioned { center = it.positionInWindow().x + it.size.width / 2f }
         .semantics { onClick { action(label); true } }
         .pointerInput(label, alternatives, p) {
@@ -122,7 +125,10 @@ fun RowScope.Key(label: String, p: Preferences, size: Dp, width: Float = 1f,
                 }
             }
         }, contentAlignment = Alignment.Center) {
-        Box(Modifier.fillMaxSize().scale(scale).background(bg,shape)
+        Box(Modifier.fillMaxSize()
+            // A low tap needs the hit centre below the printed character.
+            .padding(start = 1.5.dp, end = 1.5.dp, top = (2 - offsetY).dp, bottom = (2 + offsetY).dp)
+            .scale(scale).background(bg,shape)
             .then(if (p.enabled(1)) Modifier.border(1.dp,colors.outline,shape) else Modifier),
             contentAlignment = Alignment.Center) {
             Text(label, color = contentColorFor(bg), fontSize = if (label.length > 2) 13.sp else 21.sp,

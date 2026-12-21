@@ -9,6 +9,8 @@ import kotlinx.coroutines.flow.Flow
 val Context.store by preferencesDataStore("neki")
 val seed = intPreferencesKey("seed")
 val mode = intPreferencesKey("mode")
+const val DEFAULT_ROW_HEIGHT = 58
+val touchOffset = intPreferencesKey("touchOffset")
 val height = intPreferencesKey("height")
 val recent = stringPreferencesKey("recent")
 val flags = listOf("Цвета обоев", "Границы клавиш", "Ряд цифр", "Вибрация",

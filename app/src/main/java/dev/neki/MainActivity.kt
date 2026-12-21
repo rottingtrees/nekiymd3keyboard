@@ -136,10 +136,22 @@ class MainActivity : ComponentActivity() {
                     }, label = { Text("Цвет · RRGGBB") })
                 }
             }
-            var size by remember { mutableFloatStateOf((p[height] ?: 52).toFloat()) }
+            var size by remember { mutableFloatStateOf((p[height] ?: DEFAULT_ROW_HEIGHT).toFloat()) }
             Text("Высота ряда · ${size.toInt()} dp", color = c.onBackground)
             Slider(size, { size = it }, valueRange = 40f..68f,
                 onValueChangeFinished = { save(height,size.toInt()) })
+            var offset by remember { mutableIntStateOf(p[touchOffset] ?: 1) }
+            val direction = when {
+                offset < 0 -> "выше на ${-offset} dp"
+                offset > 0 -> "ниже на $offset dp"
+                else -> "по центру"
+            }
+            Text("Центр касания · $direction", color = c.onBackground)
+            Text("Если палец ложится ниже буквы, сдвиньте ползунок вправо. Если выше — влево.",
+                style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+            Slider(offset.toFloat(), { offset = kotlin.math.round(it).toInt() },
+                valueRange = -2f..2f, steps = 3,
+                onValueChangeFinished = { save(touchOffset, offset) })
             Text("Смахните по пробелу для смены языка. Удерживайте и ведите для перемещения курсора. Смахните от ⌫ влево для удаления слов.", color = c.onBackground)
         }
     }

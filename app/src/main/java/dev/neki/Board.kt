@@ -18,10 +18,10 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 
 private val english = listOf("qwertyuiop","asdfghjkl","zxcvbnm")
-private val russian = listOf("йцукенгшщзхъ","фывапролджэ","ячсмитьбю")
+private val russian = listOf("йцукенгшщзх","фывапролджэ","ячсмитьбю")
 private val symbols = listOf("1234567890","@#₽%&-*+()", "!?/:;’\"")
 private val extra = listOf("~`|•√π÷×¶∆","£€$¢^°={}","\\<>[]_©")
-private val variants = mapOf('е' to "ё", 'ь' to "ъ", 'а' to "á", 'и' to "й",
+private val variants = mapOf('е' to "ё", 'ь' to "ъ", 'х' to "ъ", 'а' to "á", 'и' to "й",
     'a' to "äáà", 's' to "ß", 'e' to "éèë", 'o' to "öó", 'u' to "üú",
     'n' to "ñ", '-' to "–—", '?' to "¿", '"' to "«»", 'л' to ":", 'д' to ";",
     'м' to "!", 'б' to "?", 'm' to "?", 'v' to "!")
@@ -43,7 +43,7 @@ fun Board(ime: Keyboard, p: Preferences) {
     val digits = layer == 0 && p.enabled(2)
     val rowCount = if (digits) 5 else 4
     val screen = LocalConfiguration.current.screenHeightDp
-    val size = minOf(p[height] ?: 52, ((screen * .78f - 80) / rowCount).toInt().coerceAtLeast(30)).dp
+    val size = minOf(p[height] ?: DEFAULT_ROW_HEIGHT, ((screen * .78f - 80) / rowCount).toInt().coerceAtLeast(30)).dp
     fun type(text: String) {
         if (search) query += text else ime.send(text,p.enabled(6))
         if (shift == 1) shift = 0
@@ -54,7 +54,7 @@ fun Board(ime: Keyboard, p: Preferences) {
         shift = 0
     }
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(topStart = 22.dp,topEnd = 22.dp)) {
-        Box(Modifier.navigationBarsPadding().padding(horizontal = 3.dp, vertical = 4.dp),
+        Box(Modifier.navigationBarsPadding().padding(vertical = 4.dp),
             contentAlignment = when (hand) {
                 1 -> Alignment.CenterEnd
                 2 -> Alignment.CenterStart
@@ -98,11 +98,11 @@ fun Board(ime: Keyboard, p: Preferences) {
                             "1234567890".forEach { Key(it.toString(),p,size,tap = ::type) }
                         }
                         rows.forEachIndexed { i, row ->
-                            Row(Modifier.fillMaxWidth().padding(horizontal =
-                                if (i == 1 && layer == 0) 9.dp else 0.dp)) {
+                            val sideWeight = if (layer == 0 && ime.russian) 1.18f else 1.45f
+                            Row(Modifier.fillMaxWidth()) {
                                 if (i == 2) Key(if (layer > 0) {
                                     if (layer == 1) "=\\<" else "?123"
-                                } else listOf("⇧","⬆","⇪")[shift],p,size,1.42f,true) {
+                                } else listOf("⇧","⬆","⇪")[shift],p,size,sideWeight,true) {
                                     if (layer > 0) layer = 3 - layer
                                     else {
                                         val now = SystemClock.uptimeMillis()
@@ -121,7 +121,7 @@ fun Board(ime: Keyboard, p: Preferences) {
                                     Key(if (shift > 0) ch.uppercase() else ch.toString(),p,size,
                                         alternatives = if (shift > 0) options.uppercase() else options, tap = ::type)
                                 }
-                                if (i == 2) Key("⌫",p,size,1.45f,true,gesture = "delete",move = {
+                                if (i == 2) Key("⌫",p,size,sideWeight,true,gesture = "delete",move = {
                                     if (search) query = query.trimEnd().dropLastWhile { !it.isWhitespace() }
                                     else ime.eraseWord()
                                 }) {
