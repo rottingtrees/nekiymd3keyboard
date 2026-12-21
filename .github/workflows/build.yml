@@ -11,6 +11,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
       - uses: android-actions/setup-android@v3
         id: sdk
         continue-on-error: true
@@ -28,9 +29,14 @@ jobs:
         run: |
           set -o pipefail
           ./gradlew assembleDebug 2>&1 | tee "$RUNNER_TEMP/build.log" || {
-            grep -E '^e: |^> |^Execution failed|^FAILURE|^Could not|^ERROR:' "$RUNNER_TEMP/build.log" | head -30 | while IFS= read -r line; do
-              echo "::error::$line"
+            grep -Ev '^> Task|^w: |^$' "$RUNNER_TEMP/build.log" | tail -60 | while IFS= read -r line; do
+              echo "$line"
             done
+            python3 - <<'PY'
+          import os, pathlib
+          log = (pathlib.Path(os.environ["RUNNER_TEMP"]) / "build.log").read_text()
+          print("::error::" + log[-9000:].replace("%","%25").replace("\n","%0A").replace("\r","%0D"))
+          PY
             exit 1
           }
       - run: test -s app/build/outputs/apk/debug/app-debug.apk
