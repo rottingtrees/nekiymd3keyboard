@@ -11,29 +11,10 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.*
 import androidx.room.Room
 import androidx.savedstate.*
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
 
-interface Dictionary {
-    fun complete(prefix: String): List<String>
-    fun correct(word: String): String?
-}
-
-class LocalDictionary : Dictionary {
-    private val words = ("привет спасибо пожалуйста сегодня завтра хорошо пока когда почему " +
-        "как дела можно приветствую доброе утро день вечер отлично сейчас будет скоро " +
-        "hello help happy have how home good morning night thanks thank tomorrow today please world welcome").split(" ")
-    private val fixes = mapOf("превет" to "привет", "привте" to "привет", "спасбо" to "спасибо",
-        "севодня" to "сегодня", "teh" to "the", "helo" to "hello", "thnaks" to "thanks")
-    override fun correct(word: String) = fixes[word.lowercase()]?.let {
-        if (word.first().isUpperCase()) it.replaceFirstChar { ch -> ch.uppercase() } else it
-    }
-    override fun complete(prefix: String) = if (prefix.isEmpty()) emptyList() else
-        (listOfNotNull(correct(prefix)) + words.filter { it.startsWith(prefix, true) &&
-            !it.equals(prefix,true) }).distinct().take(3)
-}
+import android.os.SystemClock
+import kotlinx.coroutines.*
+import org.json.JSONObject
 
 class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, SavedStateRegistryOwner {
     override val lifecycle = LifecycleRegistry(this)
@@ -46,7 +27,18 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     private val listener = ClipboardManager.OnPrimaryClipChangedListener { capture() }
     private var recording = false
     private var privateField = true
-    private val dictionary: Dictionary = LocalDictionary()
+    private var dictionary = LocalDictionary(emptyList())
+    private var prefs by mutableStateOf<androidx.datastore.preferences.core.Preferences?>(null)
+    private var pending: Correction? = null
+    private var lastSpace = -1000L
+    private var active = false
+    private var previewExpiry: Job? = null
+    private var previewTimestamp = 0L
+    private var dismissedTimestamp = 0L
+    var pastePreview by mutableStateOf("")
+        private set
+    var capitalize by mutableStateOf(false)
+        private set
     var suggestions by mutableStateOf(emptyList<String>())
         private set
     var session by mutableIntStateOf(0)
@@ -61,22 +53,72 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         controller.performRestore(null)
         lifecycle.currentState = Lifecycle.State.CREATED
         lifecycleScope.launch {
-            store.data.map { it.enabled(7) }.distinctUntilChanged().collectLatest {
-                recording = it
-                if (it) {
-                    clipboard.addPrimaryClipChangedListener(listener)
-                    capture()
-                } else clipboard.removePrimaryClipChangedListener(listener)
+            val loaded = withContext(Dispatchers.IO) {
+                val data = JSONObject(assets.open("words.json").bufferedReader().use { it.readText() })
+                val priority = listOf("привет", "приветствую", "спасибо", "пожалуйста", "хорошо",
+                    "клавиатура", "сегодня", "завтра", "hello", "thanks", "please", "keyboard")
+                LocalDictionary((priority + data.getString("ru").split(' ') +
+                    data.getString("en").split(' ')).distinct())
+            }
+            loaded.personal = dictionary.personal
+            dictionary = loaded
+            refresh()
+        }
+        lifecycleScope.launch {
+            store.data.collect { config ->
+                val changed = prefs?.enabled(10) != config.enabled(10) || recording != config.enabled(7)
+                prefs = config
+                dictionary.personal = config[personalWords].orEmpty()
+                if (recording != config.enabled(7)) {
+                    recording = config.enabled(7)
+                    if (recording) clipboard.addPrimaryClipChangedListener(listener)
+                    else clipboard.removePrimaryClipChangedListener(listener)
+                }
+                if (changed) capture()
+                refresh()
             }
         }
     }
 
+    private fun safeClip(): ClipData? {
+        val data = runCatching { clipboard.primaryClip }.getOrNull() ?: return null
+        return data.takeUnless { it.description.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true }
+    }
+
+    private fun clipText(data: ClipData) =
+        (0 until data.itemCount).mapNotNull { data.getItemAt(it).text }.joinToString("\n")
+
     private fun capture() {
+        previewExpiry?.cancel()
+        pastePreview = ""
         if (!recording) return
-        val data = runCatching { clipboard.primaryClip }.getOrNull() ?: return
-        if (data.description.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true) return
-        val text = (0 until data.itemCount).mapNotNull { data.getItemAt(it).text }.joinToString("\n")
-        if (text.isNotEmpty()) lifecycleScope.launch { history.save(text) }
+        val data = safeClip() ?: return
+        val text = clipText(data)
+        if (text.isEmpty()) return
+        lifecycleScope.launch { history.save(text) }
+        if (!active || privateField || prefs?.enabled(10) != true) return
+        val timestamp = data.description.timestamp
+        val age = System.currentTimeMillis() - timestamp
+        if (age !in 0L..119999L || timestamp == dismissedTimestamp) return
+        previewTimestamp = timestamp
+        pastePreview = text.take(56).replace('\n', ' ')
+        previewExpiry = lifecycleScope.launch {
+            delay(120000L - age)
+            pastePreview = ""
+        }
+    }
+
+    fun dismissPaste() {
+        dismissedTimestamp = previewTimestamp
+        pastePreview = ""
+        previewExpiry?.cancel()
+    }
+
+    fun paste() {
+        dismissPaste()
+        if (privateField || !recording) return
+        val data = safeClip() ?: return
+        if (data.description.timestamp == previewTimestamp) send(clipText(data))
     }
 
     override fun onCreateInputView(): View {
@@ -98,7 +140,10 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         val kind = info.inputType and InputType.TYPE_MASK_CLASS
         numeric = kind == InputType.TYPE_CLASS_NUMBER || kind == InputType.TYPE_CLASS_PHONE
         privateField = kind != InputType.TYPE_CLASS_TEXT ||
-            (info.inputType and InputType.TYPE_MASK_VARIATION) in listOf(128,144,224) ||
+            (info.inputType and InputType.TYPE_MASK_VARIATION) in listOf(
+                InputType.TYPE_TEXT_VARIATION_PASSWORD, InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+                InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD, InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+                InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_URI) ||
             info.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0 ||
             info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
         actionLabel = if (info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0) "↵"
@@ -109,6 +154,8 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
                 EditorInfo.IME_ACTION_DONE -> "✓"
                 else -> "↵"
             }
+        active = true
+        resetEdits()
         session++
         refresh()
         capture()
@@ -116,6 +163,10 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
 
     override fun onFinishInputView(finishingInput: Boolean) {
         lifecycle.currentState = Lifecycle.State.CREATED
+        active = false
+        pastePreview = ""
+        previewExpiry?.cancel()
+        resetEdits()
         suggestions = emptyList()
         super.onFinishInputView(finishingInput)
     }
@@ -133,24 +184,83 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         refresh()
     }
 
-    private fun prefix() = if (privateField) "" else
-        currentInputConnection?.getTextBeforeCursor(80,0)?.toString().orEmpty().takeLastWhile { it.isLetter() }
+    private fun contextBefore(): String? {
+        if (!active || privateField) return null
+        return currentInputConnection?.getTextBeforeCursor(96,0)?.toString()
+    }
 
-    private fun refresh() { suggestions = dictionary.complete(prefix()) }
+    private fun prefix(context: String) = context.takeLastWhile { it.isLetter() }
+
+    private fun refresh() {
+        val before = contextBefore()
+        capitalize = before != null && sentenceStart(before)
+        suggestions = if (before == null) emptyList() else dictionary.complete(prefix(before))
+        if (before == null || pending?.matches(before) != true) pending = null
+    }
+
+    fun resetEdits() {
+        lastSpace = -1000L
+        pending = null
+    }
+
+    private fun replaceSuffix(count: Int, value: String): Boolean {
+        val ic = currentInputConnection ?: return false
+        ic.beginBatchEdit()
+        return try {
+            ic.deleteSurroundingText(count,0) && ic.commitText(value,1)
+        } finally { ic.endBatchEdit() }
+    }
 
     fun replace(word: String) {
-        val ic = currentInputConnection ?: return
-        ic.beginBatchEdit()
-        try {
-            ic.deleteSurroundingText(prefix().length,0)
-            ic.commitText(word + " ",1)
-        } finally { ic.endBatchEdit() }
+        val before = contextBefore() ?: return
+        val current = prefix(before)
+        if (current.isEmpty() || word !in dictionary.complete(current)) return
+        resetEdits()
+        replaceSuffix(current.length, word + " ")
         refresh()
     }
 
-    fun send(value: String, auto: Boolean = false) {
+    fun backspace() {
+        val undo = pending
+        resetEdits()
+        if (undo != null && undo.matches(contextBefore().orEmpty()) &&
+            currentInputConnection?.getSelectedText(0).isNullOrEmpty()) {
+            replaceSuffix(undo.replacement.length + 1, undo.original)
+            refresh()
+        } else sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+    }
+
+    fun typeSpace() {
+        val before = contextBefore()
+        if (before == null || !currentInputConnection?.getSelectedText(0).isNullOrEmpty()) {
+            send(" ")
+            return
+        }
+        val now = SystemClock.uptimeMillis()
+        val elapsed = now - lastSpace
+        resetEdits()
+        val current = prefix(before)
+        val fixed = if (prefs?.enabled(6) == true) dictionary.correct(current) else null
+        when {
+            prefs?.enabled(9) == true && doubleSpace(before,elapsed) -> {
+                replaceSuffix(1,". ")
+                refresh()
+                return
+            }
+            fixed != null -> {
+                if (replaceSuffix(current.length,fixed + " ")) {
+                    pending = Correction(current, fixed, before.dropLast(current.length).takeLast(32))
+                }
+                refresh()
+            }
+            else -> send(" ")
+        }
+        lastSpace = now
+    }
+
+    fun send(value: String) {
         val ic = currentInputConnection ?: return
-        if (auto && value == " ") dictionary.correct(prefix())?.let { replace(it); return }
+        resetEdits()
         var start = 0
         while (start < value.length) {
             var end = minOf(value.length, start + 32000)
@@ -162,6 +272,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     }
 
     fun eraseWord() {
+        resetEdits()
         val ic = currentInputConnection ?: return
         if (privateField || !ic.getSelectedText(0).isNullOrEmpty()) {
             sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)

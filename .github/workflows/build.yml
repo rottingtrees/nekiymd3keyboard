@@ -25,10 +25,23 @@ jobs:
           test -s "$ANDROID_HOME/platforms/android-35/android.jar"
           test -x "$ANDROID_HOME/build-tools/35.0.0/aapt2"
       - run: chmod +x gradlew
+      - name: Restore persistent debug signing identity
+        if: github.ref == 'refs/heads/work' || github.ref == 'refs/heads/main'
+        env:
+          SIGNING_KEY: ${{ secrets.NEKI_DEBUG_KEYSTORE }}
+        run: |
+          if [[ -n "$SIGNING_KEY" ]]; then
+            umask 077
+            mkdir -p "$HOME/.android"
+            printf '%s' "$SIGNING_KEY" | base64 --decode > "$HOME/.android/debug.keystore"
+            keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey
+          else
+            echo "::warning::NEKI_DEBUG_KEYSTORE missing. Using ephemeral debug signing."
+          fi
       - name: Build debug APK
         run: |
           set -o pipefail
-          ./gradlew assembleDebug 2>&1 | tee "$RUNNER_TEMP/build.log" || {
+          ./gradlew assembleDebug testDebugUnitTest 2>&1 | tee "$RUNNER_TEMP/build.log" || {
             grep -Ev '^> Task|^w: |^$' "$RUNNER_TEMP/build.log" | tail -60 | while IFS= read -r line; do
               echo "$line"
             done
@@ -44,7 +57,8 @@ jobs:
           apk=app/build/outputs/apk/debug/app-debug.apk
           test -s "$apk"
           unzip -tq "$apk"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk"
+          test -s app/build/test-results/testDebugUnitTest/TEST-dev.neki.TypingTest.xml
           echo "::notice::$(stat -c%s "$apk") bytes $(sha256sum "$apk")"
       - uses: actions/upload-artifact@v4
         with:

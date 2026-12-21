@@ -13,9 +13,16 @@ const val DEFAULT_ROW_HEIGHT = 58
 val touchOffset = intPreferencesKey("touchOffset")
 val height = intPreferencesKey("height")
 val recent = stringPreferencesKey("recent")
+val personalWords = stringSetPreferencesKey("personalWords")
+val radius = intPreferencesKey("radius")
+val spacing = intPreferencesKey("spacing")
+val holdTime = intPreferencesKey("holdTime")
+val strength = intPreferencesKey("strength")
 val flags = listOf("Цвета обоев", "Границы клавиш", "Ряд цифр", "Вибрация",
-    "Звук", "Caps Lock двойным нажатием", "Автоисправление", "История буфера")
-fun Preferences.enabled(i: Int) = this[booleanPreferencesKey(flags[i])] ?: (i in listOf(0,3,5,7))
+    "Звук", "Caps Lock двойным нажатием", "Автоисправление", "История буфера",
+    "Заглавные в начале предложения", "Точка двойным пробелом", "Предлагать вставку")
+private val defaultFlags = setOf(0,3,5,7,8,9,10)
+fun Preferences.enabled(i: Int) = this[booleanPreferencesKey(flags[i])] ?: (i in defaultFlags)
 
 @Entity
 data class Clip(@PrimaryKey(autoGenerate = true) val id: Long = 0, val pinned: Boolean = false)

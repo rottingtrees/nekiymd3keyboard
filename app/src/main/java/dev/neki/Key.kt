@@ -1,7 +1,8 @@
 package dev.neki
 
 import android.content.*
-import android.view.inputmethod.*
+import android.os.VibrationEffect
+import android.os.Vibrator
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -11,7 +12,7 @@ import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.*
 import androidx.datastore.preferences.core.*
-import kotlinx.coroutines.launch
+
 import android.media.AudioManager
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.*
@@ -23,6 +24,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.window.*
 import kotlin.math.*
+
+val LocalPressQueue = staticCompositionLocalOf<PressQueue?> { null }
 
 private class AboveKey(private val shift: Int) : PopupPositionProvider {
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize,
@@ -37,6 +40,10 @@ fun RowScope.Key(label: String, p: Preferences, size: Dp, width: Float = 1f,
     move: (Int) -> Unit = { error("Unexpected gesture") }, tap: (String) -> Unit) {
     val view = LocalView.current
     val colors = MaterialTheme.colorScheme
+    val queue = LocalPressQueue.current
+    val currentLabel by rememberUpdatedState(label)
+    val currentOptions by rememberUpdatedState(alternatives)
+    val vibrator = remember(view) { view.context.getSystemService(Vibrator::class.java) }
     val action by rememberUpdatedState(tap)
     val drag by rememberUpdatedState(move)
     var down by remember { mutableStateOf(false) }
@@ -45,10 +52,13 @@ fun RowScope.Key(label: String, p: Preferences, size: Dp, width: Float = 1f,
     var center by remember { mutableFloatStateOf(0f) }
     var offset by remember { mutableIntStateOf(0) }
     val scale by animateFloatAsState(if (down) .94f else 1f, spring(.46f,650f), label = "pressure")
-    val shape = RoundedCornerShape(if (special) 50 else 32)
+    val rounding = p[radius] ?: 32
+    val shape = RoundedCornerShape(if (special) (rounding * 1.6f).roundToInt().coerceAtMost(50) else rounding)
+    val gap = (p[spacing] ?: 3) / 2f
+    val activeShift = label == "⬆" || label == "⇪"
     val bg = when {
         down -> colors.tertiary
-        gesture == "enter" -> colors.primary
+        gesture == "enter" || activeShift -> colors.primary
         gesture == "space" -> colors.tertiaryContainer
         special -> colors.primaryContainer
         else -> colors.surfaceVariant
@@ -59,24 +69,40 @@ fun RowScope.Key(label: String, p: Preferences, size: Dp, width: Float = 1f,
     Box(Modifier.weight(width).height(size)
         .onGloballyPositioned { center = it.positionInWindow().x + it.size.width / 2f }
         .semantics { onClick { action(label); true } }
-        .pointerInput(label, alternatives, p) {
+        .pointerInput(label.lowercase(), alternatives.lowercase(), p, queue) {
             awaitEachGesture {
                 val first = awaitFirstDown()
                 first.consume()
                 down = true
-                if (p.enabled(3)) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                if (p.enabled(3) && view.isHapticFeedbackEnabled) {
+                    val level = p[strength] ?: 45
+                    if (vibrator != null && vibrator.hasVibrator()) {
+                        val amplitude = if (vibrator.hasAmplitudeControl()) (level * 255 / 100).coerceIn(1,255)
+                            else VibrationEffect.DEFAULT_AMPLITUDE
+                        vibrator.vibrate(VibrationEffect.createOneShot(5L + level / 8, amplitude))
+                    } else view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                }
                 if (p.enabled(4)) view.context.getSystemService(AudioManager::class.java)
                     ?.playSoundEffect(AudioManager.FX_KEY_CLICK)
+                val ticket = if (!special || gesture == "space") queue?.reserve() else null
+                var repeats = 0
+                var deadline = first.uptimeMillis + (p[holdTime] ?: 370)
                 var steps = 0
                 var moved = false
                 val cell = 38.dp.toPx()
                 try {
                     while (true) {
-                        val event = if (!choosing && alternatives.isNotEmpty()) {
-                            val left = 370L - (android.os.SystemClock.uptimeMillis() - first.uptimeMillis)
+                        val timed = !choosing && !moved && (alternatives.isNotEmpty() || gesture == "delete")
+                        val event = if (timed) {
+                            val left = deadline - android.os.SystemClock.uptimeMillis()
                             withTimeoutOrNull(left.coerceAtLeast(1L)) { awaitPointerEvent() }
                         } else awaitPointerEvent()
                         if (event == null) {
+                            if (gesture == "delete") {
+                                action(currentLabel)
+                                deadline = android.os.SystemClock.uptimeMillis() + repeatDelay(repeats++)
+                                continue
+                            }
                             choosing = true
                             val half = alternatives.length * cell / 2
                             val max = (view.rootView.width - half).coerceAtLeast(half)
@@ -115,11 +141,18 @@ fun RowScope.Key(label: String, p: Preferences, size: Dp, width: Float = 1f,
                         }
                         change.consume()
                         if (!change.pressed) {
-                            if (!moved) action(if (choosing) alternatives[index].toString() else label)
+                            if (!moved && repeats == 0) {
+                                val selected = if (choosing) index else -1
+                                val submit = {
+                                    action(if (selected >= 0) currentOptions[selected].toString() else currentLabel)
+                                }
+                                if (ticket == null) submit() else ticket(submit)
+                            }
                             break
                         }
                     }
                 } finally {
+                    ticket?.invoke(null)
                     down = false
                     choosing = false
                 }
@@ -127,12 +160,12 @@ fun RowScope.Key(label: String, p: Preferences, size: Dp, width: Float = 1f,
         }, contentAlignment = Alignment.Center) {
         Box(Modifier.fillMaxSize()
             // A low tap needs the hit centre below the printed character.
-            .padding(start = 1.5.dp, end = 1.5.dp, top = (2 - offsetY).dp, bottom = (2 + offsetY).dp)
+            .padding(start = gap.dp, end = gap.dp, top = (gap + .5f - offsetY).coerceAtLeast(0f).dp,
+                bottom = (gap + .5f + offsetY).coerceAtLeast(0f).dp)
             .scale(scale).background(bg,shape)
             .then(if (p.enabled(1)) Modifier.border(1.dp,colors.outline,shape) else Modifier),
             contentAlignment = Alignment.Center) {
-            Text(label, color = contentColorFor(bg), fontSize = if (label.length > 2) 13.sp else 21.sp,
-                maxLines = 1)
+            KeyLabel(label, contentColorFor(bg))
             if (alternatives.isNotEmpty()) Text(alternatives.first().toString(),
                 Modifier.align(Alignment.TopEnd).padding(end = 4.dp), fontSize = 9.sp,
                 lineHeight = 10.sp, color = contentColorFor(bg))
