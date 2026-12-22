@@ -38,6 +38,9 @@ private data class Bubble(
 
 private class KeySurface(val view: View, p: Preferences) {
     val order = PressOrder()
+    val preview = p.enabled(11)
+    val holdMillis = (p[holdTime] ?: 370).toLong()
+    val repeatSpeed = p[deleteSpeed] ?: 100
     var coordinates: LayoutCoordinates? = null
     var bubble by mutableStateOf<Bubble?>(null)
     private val vibrator = if (p.enabled(3)) view.context.getSystemService(Vibrator::class.java) else null
@@ -91,9 +94,15 @@ private fun BoxScope.KeyPreview(host: KeySurface) {
     val c = MaterialTheme.colorScheme
     val style = TextStyle(fontFamily = LocalKeyStyle.current.face, fontSize = 23.sp)
     val measurer = rememberTextMeasurer(cacheSize = 64)
-    Canvas(Modifier.matchParentSize().graphicsLayer()) {
+    // Bound damage to the popup instead of a transparent keyboard-sized
+    // layer. The longest alternate strip has four cells on either layout.
+    Canvas(Modifier.align(AbsoluteAlignment.TopLeft).size(152.dp,44.dp).graphicsLayer {
+        val bubble = host.bubble
+        translationX = bubble?.left?.toFloat() ?: 0f
+        translationY = bubble?.top?.toFloat() ?: 0f
+    }) {
         val bubble = host.bubble ?: return@Canvas
-        val start = Offset(bubble.left.toFloat(), bubble.top.toFloat())
+        val start = Offset.Zero
         val cell = Size(38.dp.roundToPx().toFloat(),44.dp.toPx())
         val corner = CornerRadius(16.dp.toPx())
         drawRoundRect(c.inverseSurface,start,Size(cell.width * bubble.text.length,cell.height),corner)
@@ -109,7 +118,7 @@ private fun BoxScope.KeyPreview(host: KeySurface) {
 }
 
 @Composable
-fun RowScope.Key(label: String, p: Preferences, size: Dp, width: Float = 1f,
+fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
     special: Boolean = false, alternatives: String = "", gesture: String = "",
     move: (Int) -> Unit = { error("Unexpected gesture") }, tap: (String) -> Unit) {
     val host = LocalKeys.current
@@ -144,7 +153,7 @@ fun RowScope.Key(label: String, p: Preferences, size: Dp, width: Float = 1f,
                     host.order.settle()
                     touch.set(true)
                     val key = currentLabel
-                    if (!special && p.enabled(11)) host.bubble = Bubble(owner,bubbleLeft(1),top,key,-1)
+                    if (!special && host.preview) host.bubble = Bubble(owner,bubbleLeft(1),top,key,-1)
                     host.feedback()
                     return if (printable) host.order.begin {
                         touch.set(false)
@@ -156,7 +165,7 @@ fun RowScope.Key(label: String, p: Preferences, size: Dp, width: Float = 1f,
                 var choices = ""
                 var choice = -1
                 var repeats = 0
-                val hold = (p[holdTime] ?: 370).toLong()
+                val hold = host.holdMillis
                 var deadline = first.uptimeMillis + hold
                 var steps = 0
                 var moved = false
@@ -171,7 +180,7 @@ fun RowScope.Key(label: String, p: Preferences, size: Dp, width: Float = 1f,
                         if (event == null) {
                             if (gesture == "delete") {
                                 action(currentLabel)
-                                deadline = SystemClock.uptimeMillis() + repeatDelay(repeats++,p[deleteSpeed] ?: 100)
+                                deadline = SystemClock.uptimeMillis() + repeatDelay(repeats++,host.repeatSpeed)
                             } else {
                                 ticket?.detach()
                                 choices = currentOptions

@@ -41,31 +41,31 @@ fun LivePreview(editor: Editor) {
                         }
                     }
                     if (p.enabled(2) && !numbers) Row {
-                        "1234567890".forEach { Key(it.toString(),p,size,tap = ::type) }
+                        "1234567890".forEach { Key(it.toString(),size,tap = ::type) }
                     }
                     rows.forEachIndexed { i,row ->
                         val side = if (latin || numbers) 1.45f else 1.18f
                         Row {
-                            if (i == 2) Key(if (upper) "⬆" else "⇧",p,size,side,true) { upper = !upper }
+                            if (i == 2) Key(if (upper) "⬆" else "⇧",size,side,true) { upper = !upper }
                             row.forEachIndexed { j,ch ->
                                 val options = (if (!numbers && i == 0) "1234567890-"[j].toString() else "") +
                                     variants[ch].orEmpty()
-                                Key(if (upper) ch.uppercase() else ch.toString(),p,size,
+                                Key(if (upper) ch.uppercase() else ch.toString(),size,
                                     alternatives = if (upper) options.uppercase() else options,tap = ::type)
                             }
-                            if (i == 2) Key("⌫",p,size,side,true,gesture = "delete",move = {
+                            if (i == 2) Key("⌫",size,side,true,gesture = "delete",move = {
                                 sample = sample.trimEnd().dropLastWhile { !it.isWhitespace() }
                             }) { sample = sample.dropLast(1) }
                         }
                     }
                     Row {
-                        Key(if (numbers) "ABC" else "?123",p,size,1.5f,true) { numbers = !numbers }
-                        Key("🌐",p,size,1.1f,true) { latin = !latin; numbers = false }
-                        Key(",",p,size,alternatives = ";:«»",tap = ::type)
-                        Key(if (latin) "English" else "Русский",p,size,4.5f,true,
+                        Key(if (numbers) "ABC" else "?123",size,1.5f,true) { numbers = !numbers }
+                        Key("🌐",size,1.1f,true) { latin = !latin; numbers = false }
+                        Key(",",size,alternatives = ";:«»",tap = ::type)
+                        Key(if (latin) "English" else "Русский",size,4.5f,true,
                             gesture = "space",move = { if (it == 0) latin = !latin }) { type(" ") }
-                        Key(".",p,size,alternatives = "!?…–",tap = ::type)
-                        Key("↵",p,size,1.6f,true,gesture = "enter") { sample = "" }
+                        Key(".",size,alternatives = "!?…–",tap = ::type)
+                        Key("↵",size,1.6f,true,gesture = "enter") { sample = "" }
                     }
                 }
             }

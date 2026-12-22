@@ -120,14 +120,14 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
                         }
                         else -> {
                             if (digits) Row {
-                                "1234567890".forEach { Key(it.toString(),p,size,tap = ::type) }
+                                "1234567890".forEach { Key(it.toString(),size,tap = ::type) }
                             }
                             rows.forEachIndexed { i, row ->
                                 val sideWeight = if (layer == 0 && ime.russian) 1.18f else 1.45f
                                 Row(Modifier.fillMaxWidth()) {
                                     if (i == 2) Key(if (layer > 0) {
                                         if (layer == 1) "=\\<" else "?123"
-                                    } else listOf("⇧","⬆","⇪")[displayShift],p,size,sideWeight,true) {
+                                    } else listOf("⇧","⬆","⇪")[displayShift],size,sideWeight,true) {
                                         if (layer > 0) layer = 3 - layer
                                         else {
                                             val now = SystemClock.uptimeMillis()
@@ -145,10 +145,10 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
                                         val options = (if (layer == 0 && i == 0)
                                             "1234567890-+".getOrNull(j)?.toString().orEmpty() else "") +
                                             variants[ch].orEmpty()
-                                        Key(if (displayShift > 0) ch.uppercase() else ch.toString(),p,size,
+                                        Key(if (displayShift > 0) ch.uppercase() else ch.toString(),size,
                                             alternatives = if (displayShift > 0) options.uppercase() else options, tap = ::type)
                                     }
-                                    if (i == 2) Key("⌫",p,size,sideWeight,true,gesture = "delete",move = {
+                                    if (i == 2) Key("⌫",size,sideWeight,true,gesture = "delete",move = {
                                         if (search) query = query.trimEnd().dropLastWhile { !it.isWhitespace() }
                                         else ime.eraseWord()
                                     }) {
@@ -158,13 +158,13 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
                                 }
                             }
                             Row {
-                                Key(if (layer == 0) "?123" else "ABC",p,size,1.5f,true) {
+                                Key(if (layer == 0) "?123" else "ABC",size,1.5f,true) {
                                     layer = if (layer == 0) 1 else 0
                                     shift = 0
                                 }
-                                Key("🌐",p,size,1.1f,true) { language() }
-                                Key(",",p,size,alternatives = ";:«»",tap = ::type)
-                                Key(if (ime.russian) "Русский" else "English",p,size,4.5f,true,
+                                Key("🌐",size,1.1f,true) { language() }
+                                Key(",",size,alternatives = ";:«»",tap = ::type)
+                                Key(if (ime.russian) "Русский" else "English",size,4.5f,true,
                                     gesture = "space",move = { n ->
                                         if (n == 0) language()
                                         else if (!search) repeat(kotlin.math.abs(n)) {
@@ -172,8 +172,8 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
                                                 else KeyEvent.KEYCODE_DPAD_RIGHT)
                                         }
                                     }) { type(" ") }
-                                Key(".",p,size,alternatives = "!?…–",tap = ::type)
-                                Key(if (search) "✓" else ime.actionLabel,p,size,1.6f,true,gesture = "enter") {
+                                Key(".",size,alternatives = "!?…–",tap = ::type)
+                                Key(if (search) "✓" else ime.actionLabel,size,1.6f,true,gesture = "enter") {
                                     if (search) panel = "clips"
                                     else {
                                         ime.resetEdits()

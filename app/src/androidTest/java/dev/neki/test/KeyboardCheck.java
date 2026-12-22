@@ -63,11 +63,16 @@ public final class KeyboardCheck extends Instrumentation {
             info.flags |= AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
             ui.setServiceInfo(info);
             launch();
-            tap(center(waitFor("test editor", this::field)));
-            waitFor("IME window", this::keyboard);
-            SystemClock.sleep(700);
-            runBurst();
+            runBurst("balanced");
             settings();
+            launch();
+            clickText("Скорость");
+            clickText("Максимальный");
+            SystemClock.sleep(500);
+            ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK);
+            waitFor("home",() -> text("Моя клавиатура"));
+            waitFor("active performance mode",() -> text("Максимальный"));
+            runBurst("fast");
             result.putString("stream","Neki: OK, settings and live preview verified\n");
             finish(Activity.RESULT_OK,result);
         } catch (Throwable error) {
@@ -203,7 +208,17 @@ public final class KeyboardCheck extends Instrumentation {
         return null;
     }
 
-    private void runBurst() throws InterruptedException {
+    private void runBurst(String mode) throws InterruptedException {
+        ui.clearCache();
+        tap(center(waitFor("test editor", this::field)));
+        waitFor("IME window", this::keyboard);
+        SystemClock.sleep(700);
+        changes.clear();
+        commits.clear();
+        frames.clear();
+        late = 0;
+        lostReports = 0;
+        keyboardWindow = null;
         List<PointF> keys = keyPositions();
         HandlerThread thread = new HandlerThread("frame-metrics");
         thread.start();
@@ -252,6 +267,7 @@ public final class KeyboardCheck extends Instrumentation {
         String actual = "";
         for (int i = 0; i < 30; i++) {
             SystemClock.sleep(100);
+            ui.clearCache();
             AccessibilityNodeInfo node = field();
             if (node != null && node.getText() != null) actual = node.getText().toString();
             if (actual.length() >= expected.length()) break;
@@ -267,7 +283,7 @@ public final class KeyboardCheck extends Instrumentation {
             if (event != null && event >= commits.get(i)) times.add(event - commits.get(i));
         }
         Bundle data = new Bundle();
-        data.putString("stream","Neki: verified " + actual.length() + " characters in " + elapsed +
+        data.putString("stream","Neki: " + mode + " verified " + actual.length() + " characters in " + elapsed +
                 "ms, trigger to editor change " + stats(times) + ", IME frames " + stats(frames) +
                 ", missed deadlines=" + late + ", lost reports=" + lostReports + "\n");
         sendStatus(0,data);
