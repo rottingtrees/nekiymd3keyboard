@@ -29,14 +29,20 @@ import androidx.compose.ui.platform.LocalConfiguration
 
 @Composable
 fun Board(ime: Keyboard, p: Preferences) {
-    KeyHost(p,ime.session) { KeyboardBody(ime,p) }
+    BoardFrame(ime,p) { keys,mode ->
+        KeyHost(p,ime.session) { KeyboardBody(ime,p,keys,mode) }
+    }
 }
 
 @Composable
-private fun KeyboardBody(ime: Keyboard, p: Preferences) {
+private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: Int) {
     var panel by remember(ime.session) { mutableStateOf("") }
     var query by remember(ime.session) { mutableStateOf("") }
-    var hand by remember(ime.session) { mutableIntStateOf(0) }
+    val floating = mode == 3
+    val hand = if (floating) 0 else mode
+    val handFraction = (p[keys.hand] ?: keys.defaultHand)/100f
+    val wide = keys.wide && p[wideCustom] == true
+    fun changeMode(next: Int) = ime.boardSetting(keys.mode,next)
     var style by remember(ime.session) { mutableStateOf<Int?>(null) }
     val layout = if (style == null) ime.layout else remember { LetterLayout(Language.EN) }
     val lang = layout.language
@@ -85,12 +91,22 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
         1,2 -> symbolRows(layer,lang)
         else -> layout.rows
     }
-    val digits = layer == 0 && p.enabled(2)
+    val digits = layer == 0 && (if (wide) p[wideDigits] == true else p.enabled(2))
     val rowCount = if (digits) 5 else 4
     val screen = LocalConfiguration.current.screenHeightDp
-    val bottom = bottomInset() + (p[bottomSpace] ?: 6).dp
-    val available = screen * .78f - 52 - bottom.value
-    val size = minOf(p[height] ?: DEFAULT_ROW_HEIGHT, (available / rowCount).toInt().coerceAtLeast(30)).dp
+    val bottom = if (floating) 4.dp else bottomInset() + (if (wide) p[wideBottom] ?: 0 else p[bottomSpace] ?: 6).dp
+    val inset = when {
+        floating -> 2
+        wide -> p[wideInset] ?: 12
+        else -> p[sideInset] ?: 2
+    }
+    val available = if (floating) screen*.90f - 98 - bottomInset().value else screen * .78f - 52 - bottom.value
+    val desired = when {
+        floating -> p[keys.row] ?: keys.defaultRow
+        wide -> p[wideHeight] ?: 39
+        else -> p[height] ?: DEFAULT_ROW_HEIGHT
+    }
+    val size = minOf(desired,(available/rowCount).toInt().coerceAtLeast(30)).dp
     // A local callable reference can compare equal across input sessions even
     // when it closes over a different Shift state. Share the current lambda.
     val type: (String) -> Unit = { text ->
@@ -113,7 +129,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
         shift = 0
     }
     BoardBackground(p,Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 22.dp,topEnd = 22.dp))) {
-        Box(Modifier.fillMaxWidth().padding(horizontal = (p[sideInset] ?: 2).dp).padding(top = 3.dp, bottom = bottom),
+        Box(Modifier.fillMaxWidth().padding(horizontal = inset.dp).padding(top = 3.dp, bottom = bottom),
             contentAlignment = when (hand) {
                 1 -> AbsoluteAlignment.CenterRight
                 2 -> AbsoluteAlignment.CenterLeft
@@ -123,20 +139,28 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
                 val right = hand == 1
                 Column(
                     Modifier.align(if (right) AbsoluteAlignment.CenterLeft else AbsoluteAlignment.CenterRight)
-                        .fillMaxWidth(.18f),
+                        .fillMaxWidth(1f-handFraction),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    FilledTonalIconButton({ hand = if (right) 2 else 1 }) {
+                    FilledTonalIconButton({ changeMode(if (right) 2 else 1) }) {
                         Glyph(if (right) R.drawable.ic_left else R.drawable.ic_right,
                             if (right) "Переместить влево" else "Переместить вправо")
                     }
-                    FilledTonalIconButton({ hand = 0 }) {
+                    for (delta in listOf(3,-3)) {
+                        val width = p[keys.hand] ?: keys.defaultHand
+                        FilledTonalIconButton({
+                            ime.boardSetting(keys.hand,(width+delta).coerceIn(keys.handRange))
+                        },modifier = Modifier.size(36.dp),enabled = width+delta.coerceIn(-1,1) in keys.handRange) {
+                            Text(if (delta > 0) "+" else "−",fontSize = 19.sp)
+                        }
+                    }
+                    FilledTonalIconButton({ changeMode(0) }) {
                         Glyph(R.drawable.ic_keyboard, "На всю ширину")
                     }
                 }
             }
-            Column(Modifier.fillMaxWidth(if (hand == 0) 1f else .82f)) {
+            Column(Modifier.fillMaxWidth(if (hand == 0) 1f else handFraction)) {
                 val activeStyle = style
                 if (activeStyle != null) {
                     Row(Modifier.fillMaxWidth().height(46.dp).padding(horizontal = 8.dp),
@@ -145,9 +169,10 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
                             color = LocalKeyColors.current.board.ink(),maxLines = 1)
                         FilledTonalButton({ style = null }) { Text("Обычный") }
                     }
-                } else Toolbar(ime, panel, query, target, hand, p[toolbarOrder]) { id ->
+                } else Toolbar(ime, panel, query, target, hand, p[toolbarOrder],p[quickCount] ?: 5) { id ->
                     when (id) {
-                        "hand" -> hand = (hand + 1) % 3
+                        "float" -> changeMode(if (floating) 0 else 3)
+                        "hand" -> changeMode((hand + 1) % 3)
                         "settings" -> ime.startActivity(Intent(ime,MainActivity::class.java)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                         "return" -> panel = target
@@ -170,11 +195,15 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
                     alpha = 1f - (kotlin.math.abs(shiftX.value) + kotlin.math.abs(shiftY.value)) * .021f
                 } else Modifier)) {
                     when (panel) {
+                        "edit" -> Surface(shape = RoundedCornerShape(20.dp)) {
+                            TextTools(ime,area) { panel = "" }
+                        }
                         "tools" -> Surface(shape = RoundedCornerShape(20.dp)) {
-                            ToolGrid(area,p[toolbarOrder]) { tool ->
+                            ToolGrid(area,p[toolbarOrder],p[quickCount] ?: 5,{ ime.boardSetting(toolbarOrder,it) }) { tool ->
                                 query = ""
                                 when (tool) {
-                                    Tool.HAND -> { hand = (hand + 1) % 3; panel = "" }
+                                    Tool.FLOAT -> { panel = ""; changeMode(if (floating) 0 else 3) }
+                                    Tool.HAND -> { changeMode((hand + 1) % 3); panel = "" }
                                     Tool.SETTINGS -> ime.startActivity(Intent(ime,MainActivity::class.java)
                                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                                     Tool.FAVORITES -> { group = "Избранное"; panel = "unicode" }
@@ -284,7 +313,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
 // three-button bar after the first keystroke. Resolve them once per view
 // and display configuration so that a typing burst cannot move the keys.
 @Composable
-private fun bottomInset(): Dp {
+internal fun bottomInset(): Dp {
     val view = LocalView.current
     val density = LocalDensity.current
     val config = LocalConfiguration.current
@@ -300,7 +329,7 @@ private fun bottomInset(): Dp {
 }
 
 @Composable
-private fun Toolbar(ime: Keyboard, panel: String, query: String, target: String, hand: Int, order: String?, select: (String) -> Unit) {
+private fun Toolbar(ime: Keyboard, panel: String, query: String, target: String, hand: Int, order: String?, count: Int, select: (String) -> Unit) {
     val c = LocalKeyColors.current
     val ink = c.board.ink()
     val hints = ime.hints
@@ -346,7 +375,14 @@ private fun Toolbar(ime: Keyboard, panel: String, query: String, target: String,
                 }
             }
             else -> {
-                remember(order) { toolSequence(order).take(5) }.forEach { tool ->
+                val pinned = remember(order,count) { toolSequence(order).take(count) }
+                val showBack = panel.isNotEmpty() && panel != "tools" && Tool.BOARD !in pinned
+                if (showBack) {
+                    FilledTonalIconButton({ select("") },Modifier.size(38.dp)) {
+                        KeyLabel("⌨",LocalContentColor.current)
+                    }
+                }
+                pinned.take(if (showBack) count-1 else count).forEach { tool ->
                     val id = tool.id
                     val title = tool.icon(hand)
                     val active = panel == id || (tool == Tool.HAND && hand != 0)
@@ -368,28 +404,6 @@ private fun Toolbar(ime: Keyboard, panel: String, query: String, target: String,
                     Modifier.padding(start = 4.dp).size(38.dp),
                     colors = IconButtonDefaults.filledIconButtonColors(containerColor = c.enter,contentColor = c.enter.ink())) {
                     KeyLabel(if (panel == "tools") "✕" else "⋯",LocalContentColor.current)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ToolGrid(area: Dp, order: String?, select: (Tool) -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth().height(area).verticalScroll(rememberScrollState()).padding(6.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        remember(order) { toolSequence(order).chunked(4) }.forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                row.forEach { tool ->
-                    Surface(onClick = { select(tool) },modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(18.dp),color = colors.surfaceContainerHigh) {
-                        Column(Modifier.heightIn(min = 72.dp).padding(5.dp),horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center) {
-                            KeyLabel(tool.glyph,colors.primary)
-                            Text(tool.title,style = MaterialTheme.typography.labelSmall,textAlign = TextAlign.Center,maxLines = 2)
-                        }
-                    }
                 }
             }
         }

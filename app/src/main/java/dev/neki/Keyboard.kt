@@ -212,6 +212,8 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     }
 
     override fun onCreateInputView(): View {
+        floatingBounds = null
+        window?.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
         window?.window?.decorView?.apply {
             setViewTreeLifecycleOwner(this@Keyboard)
             setViewTreeViewModelStoreOwner(this@Keyboard)
@@ -219,6 +221,73 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         }
         return ComposeView(this).apply {
             setContent { prefs?.let { p -> NekiTheme(p) { Board(this@Keyboard,p) } } }
+        }
+    }
+
+    private var floatingBounds: android.graphics.Rect? = null
+
+    internal fun setFloatingBounds(bounds: androidx.compose.ui.geometry.Rect?) {
+        val rect = bounds?.let { android.graphics.Rect(it.left.toInt(),it.top.toInt(),
+            kotlin.math.ceil(it.right).toInt(),kotlin.math.ceil(it.bottom).toInt()) }
+        if (rect == floatingBounds) return
+        floatingBounds = rect
+        window?.window?.decorView?.requestLayout()
+    }
+
+    override fun onComputeInsets(outInsets: Insets) {
+        super.onComputeInsets(outInsets)
+        val rect = floatingBounds ?: return
+        val decor = window?.window?.decorView ?: return
+        // A floating IME should neither resize the editor nor consume touches outside its bounds.
+        outInsets.contentTopInsets = decor.height
+        outInsets.visibleTopInsets = decor.height
+        outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
+        outInsets.touchableRegion.set(rect)
+    }
+
+    internal fun <T> boardSetting(key: Preferences.Key<T>,value: T) {
+        lifecycleScope.launch { store.edit { it[key] = value } }
+    }
+
+    internal fun savePosition(keys: BoardMode,position: androidx.compose.ui.geometry.Offset) {
+        lifecycleScope.launch {
+            store.edit {
+                it[keys.x] = (position.x*100+.5f).toInt()
+                it[keys.y] = (position.y*100+.5f).toInt()
+            }
+        }
+    }
+
+    internal fun resizeFloating(keys: BoardMode,direction: Int) {
+        lifecycleScope.launch {
+            store.edit {
+                it[keys.width] = ((it[keys.width] ?: keys.defaultWidth)+direction*5).coerceIn(keys.widthRange)
+                it[keys.row] = ((it[keys.row] ?: keys.defaultRow)+direction*3).coerceIn(30,64)
+            }
+        }
+    }
+
+    internal fun navigate(code: Int,selecting: Boolean) {
+        val ic = currentInputConnection ?: return
+        resetEdits()
+        if (!selecting) sendDownUpKeyEvents(code) else {
+            val now = SystemClock.uptimeMillis()
+            fun key(action: Int,key: Int,meta: Int) {
+                ic.sendKeyEvent(KeyEvent(now,SystemClock.uptimeMillis(),action,key,0,meta,
+                    android.view.KeyCharacterMap.VIRTUAL_KEYBOARD,0,KeyEvent.FLAG_SOFT_KEYBOARD))
+            }
+            val shift = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
+            key(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_SHIFT_LEFT,shift)
+            key(KeyEvent.ACTION_DOWN,code,shift)
+            key(KeyEvent.ACTION_UP,code,shift)
+            key(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_SHIFT_LEFT,0)
+        }
+    }
+
+    internal fun editorAction(id: Int) {
+        resetEdits()
+        if (currentInputConnection?.performContextMenuAction(id) != true) {
+            android.widget.Toast.makeText(this,"Действие недоступно в этом поле",android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 

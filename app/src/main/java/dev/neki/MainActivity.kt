@@ -88,7 +88,7 @@ enum class Page(val title: String, val icon: Int, val subtitle: String, val prev
     INPUT("Ввод", R.drawable.ic_settings, "Жесты и подсказки"),
     LANGUAGES("Языки", R.drawable.ic_globe, "Порядок и раскладки"),
     WORDS("Словарь", R.drawable.ic_words, "Слова и коллекции"),
-    TOOLS("Панель", R.drawable.ic_panel, "Порядок кнопок"),
+    TOOLS("Панель", R.drawable.ic_panel, "Инструменты и режимы"),
     BACKUP("Перенос", R.drawable.ic_backup, "Резервная копия"),
     DIAGNOSTICS("Диагностика", R.drawable.ic_diagnostics, "Журнал сбоев")
 }

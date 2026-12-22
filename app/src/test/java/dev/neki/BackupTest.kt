@@ -11,6 +11,23 @@ import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 
 class BackupTest {
+    @Test fun dockedAndFloatingSettingsRemainIndependent() {
+        val order = "BOARD,CLIPS,EMOJI,SIGNS,HAND,SETTINGS,FONTS,FAVORITES"
+        val source = mutablePreferencesOf(toolbarOrder to order,quickCount to 4,wideCustom to true,
+            wideDigits to false,wideHeight to 36,portraitMode.mode to 2,portraitMode.hand to 75,
+            landscapeMode.mode to 3,landscapeMode.width to 60,landscapeMode.x to 90,landscapeMode.y to 0)
+        val restored = Backup.decode(Backup.encode(source))
+        source.asMap().forEach { (key,value) -> assertEquals(value,restored.asMap()[key]) }
+        val tools = toolSequence(restored[toolbarOrder])
+        assertEquals(listOf(Tool.EDIT,Tool.FLOAT),tools.takeLast(2))
+        val moved = tools.moving(tools.lastIndex,1)
+        assertEquals(Tool.FLOAT,moved[1])
+        assertEquals(moved,toolSequence(moved.encoded()))
+        assertEquals(tools,moved.moving(1,tools.lastIndex))
+        source[landscapeMode.x] = 101
+        assertThrows(IllegalArgumentException::class.java) { Backup.decode(Backup.encode(source)) }
+    }
+
     @Test fun languagesAndCustomLayoutSurviveBackup() {
         val key = rowKeys.getValue(Language.EN)
         val p = mutablePreferencesOf(languageOrder to "fr,en",key to "qwertzuiop/asdfghjkl/yxcvbnm",

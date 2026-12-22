@@ -52,9 +52,10 @@ fun Editor.Gallery() {
 @Composable
 fun Editor.ToolbarEditor() {
     val sequence = toolSequence(p[toolbarOrder])
+    val count = p[quickCount] ?: 5
     val c = keyboardColors(p,MaterialTheme.colorScheme)
     Row(Modifier.fillMaxWidth().background(c.board,RoundedCornerShape(22.dp)).padding(6.dp)) {
-        sequence.take(5).forEach { tool ->
+        sequence.take(count).forEach { tool ->
             Box(Modifier.weight(1f).height(40.dp).background(
                 if (tool == Tool.BOARD) c.action else Color.Transparent,RoundedCornerShape(14.dp)),
                 contentAlignment = Alignment.Center) {
@@ -62,7 +63,12 @@ fun Editor.ToolbarEditor() {
             }
         }
     }
-    Note("Первые пять кнопок видны на клавиатуре. Остальные доступны в меню ⋯. Перемещайте их стрелками.")
+    Note("Перетащите карточку в меню ⋯ на клавиатуре или измените порядок стрелками здесь. Первые $count инструментов видны сразу.")
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Кнопок",Modifier.weight(1f))
+        Options(listOf("3","4","5","6"),count-3) { save(quickCount,it+3) }
+    }
+    TextButton({ change { remove(toolbarOrder); remove(quickCount) } }) { Text("Исходный порядок") }
     Group {
         sequence.forEachIndexed { i,tool ->
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -70,9 +76,7 @@ fun Editor.ToolbarEditor() {
                 Text(tool.title,Modifier.weight(1f).padding(start = 10.dp))
                 for (step in listOf(-1,1)) {
                     IconButton({
-                        val next = sequence.toMutableList()
-                        next.add(i+step,next.removeAt(i))
-                        save(toolbarOrder,next.joinToString(",") { it.name })
+                        save(toolbarOrder,sequence.moving(i,i+step).encoded())
                     },enabled = i+step in sequence.indices) {
                         Glyph(if (step < 0) R.drawable.ic_left else R.drawable.ic_right,
                             tool.title + if (step < 0) " влево" else " вправо")
@@ -81,7 +85,7 @@ fun Editor.ToolbarEditor() {
             }
         }
     }
-    OutlinedButton({ change { remove(toolbarOrder) } }) { Text("Исходный порядок") }
+    ModeSettings()
 }
 
 private val searchIndex = mapOf(
@@ -94,7 +98,7 @@ private val searchIndex = mapOf(
     Page.INPUT to "заглавные регистр запятая запятой автопробел точка точки двоеточие многоточие пунктуация знаки свайп след буфер обмена подсказки жесты язык удаление пробел курсор удержание автоисправление caps lock",
     Page.THEMES to "сохранить импорт экспорт JSON",
     Page.WORDS to "личные слова добавить обучение выученное",
-    Page.TOOLS to "инструменты порядок кнопок эмодзи символы",
+    Page.TOOLS to "инструменты порядок кнопок эмодзи символы плавающая размер одна рука правка текста горизонтально альбомная ориентация",
     Page.DIAGNOSTICS to "ошибки сбои журнал отчёты экспорт sentry",
     Page.BACKUP to "экспорт импорт резервная копия восстановление перенос архив"
 )

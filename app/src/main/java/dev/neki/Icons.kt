@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.ui.unit.dp
 
 private val icons = mapOf(
+    "✎" to (R.drawable.ic_text to "Правка текста"),
+    "▣" to (R.drawable.ic_picture to "Плавающая клавиатура"),
     "⋯" to (R.drawable.ic_tools to "Инструменты"),
     "⌨" to (R.drawable.ic_keyboard to "Клавиатура"),
     "▤" to (R.drawable.ic_clipboard to "Буфер обмена"),

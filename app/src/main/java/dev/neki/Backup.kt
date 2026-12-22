@@ -31,8 +31,8 @@ internal object Backup {
         holdTime to 200..800, deleteSpeed to 50..175, strength to 1..100, touchOffset to -2..2,
         powerMode to 0..2, cursorStep to 7..28, glideThreshold to 50..110, traceWidth to 2..12,
         toneKey to 0..6, traceColor to Int.MIN_VALUE..Int.MAX_VALUE
-    )
-    private val switches = listOf(fixLayout,supportedOnly,animations,panelMotion,themeMotion) + flags.map { booleanPreferencesKey(it) } +
+    ) + modeRanges
+    private val switches = listOf(wideCustom,wideDigits,fixLayout,supportedOnly,animations,panelMotion,themeMotion) + flags.map { booleanPreferencesKey(it) } +
         listOf(glideEnabled,traceVisible,spaceSwitch,spaceCursor,wordErase)
 
     fun encode(p: Preferences): JSONObject {
@@ -75,8 +75,9 @@ internal object Backup {
             val order = config.getString(toolbarOrder.name)
             val names = order.split(',')
             val known = Tool.entries.map { it.name }.toSet()
-            val legacy = known - setOf("FONTS","FAVORITES")
-            require(names.distinct().size == names.size && (names.toSet() == known || names.toSet() == legacy))
+            val prior = known - setOf("EDIT","FLOAT")
+            val legacy = prior - setOf("FONTS","FAVORITES")
+            require(names.distinct().size == names.size && (names.toSet() in listOf(known,prior,legacy)))
             result[toolbarOrder] = order
         }
         val words = root.getJSONArray("dictionary")

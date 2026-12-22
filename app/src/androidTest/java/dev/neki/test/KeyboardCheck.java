@@ -80,6 +80,7 @@ public final class KeyboardCheck extends Instrumentation {
             checkGlide();
             checkStudio();
             checkSymbols();
+            checkBoardModes();
             checkThemeLibrary();
             launch();
             clickText("Клавиши");
@@ -360,6 +361,48 @@ public final class KeyboardCheck extends Instrumentation {
         boardControl("?123");
         data.putString("stream","Neki: one-handed layout and decorative typing verified. Unicode and emoji inserted into editor\n");
         sendStatus(0,data);
+    }
+
+    private void checkBoardModes() {
+        launch();
+        openEditor("tool grid");
+        tap(boardControl("q"));
+        tap(boardControl("w"));
+        SystemClock.sleep(650);
+        tap(boardControl("Инструменты"));
+        SystemClock.sleep(400);
+        tap(boardControl("Правка текста"));
+        SystemClock.sleep(400);
+        tap(boardControl("Выбрать всё"));
+        waitFor("selection in editor",() -> {
+            ui.clearCache();
+            AccessibilityNodeInfo node = field();
+            return node != null && Math.abs(node.getTextSelectionEnd()-node.getTextSelectionStart()) == 2 ? node : null;
+        });
+        tap(boardControl("К буквам"));
+        SystemClock.sleep(400);
+        tap(boardControl("Инструменты"));
+        SystemClock.sleep(400);
+        tap(boardControl("Плавающая клавиатура"));
+        PointF handle = boardControl("Переместить клавиатуру");
+        SystemClock.sleep(600);
+        handle = boardControl("Переместить клавиатуру");
+        long down = SystemClock.uptimeMillis();
+        inject(down,MotionEvent.ACTION_DOWN,handle);
+        for (int i = 1; i <= 6; i++) {
+            SystemClock.sleep(50);
+            inject(down,MotionEvent.ACTION_MOVE,new PointF(handle.x,handle.y-32*i));
+        }
+        inject(down,MotionEvent.ACTION_UP,new PointF(handle.x,handle.y-192));
+        SystemClock.sleep(700);
+        require(boardControl("Переместить клавиатуру").y < handle.y-40,"Keyboard did not move");
+        tap(boardControl("Закрепить клавиатуру"));
+        waitFor("keyboard docked",() -> {
+            ui.clearCache();
+            AccessibilityNodeInfo root = keyboard();
+            return root != null && find(root,n -> "Закрепить клавиатуру".equals(n.getContentDescription())) == null ? root : null;
+        });
+        boardControl("Сменить язык");
     }
 
     private void checkStudio() {
@@ -774,7 +817,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("1.16");
+        clickText("1.17");
         waitFor("change log",() -> text("Что нового"));
         clickText("Закрыть");
         clickText("Оформление");
