@@ -3,7 +3,6 @@ package dev.neki
 import android.content.*
 import android.graphics.BitmapFactory
 import android.net.Uri
-import android.provider.DocumentsContract
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputContentInfo
 import androidx.compose.foundation.Image
@@ -18,8 +17,6 @@ import androidx.datastore.preferences.core.*
 import androidx.work.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -27,8 +24,7 @@ import java.util.concurrent.TimeUnit
 internal val clipImages = booleanPreferencesKey("clipImages")
 internal val clipPreviewSeconds = intPreferencesKey("clipPreviewSeconds")
 internal val clipExpiry = intPreferencesKey("clipExpiry")
-internal val shotFolder = stringPreferencesKey("shotFolder")
-internal val shotSince = longPreferencesKey("shotSince")
+internal val screenshotsSince = longPreferencesKey("screenshotsSince")
 internal val expiryHours = listOf(0,1,24,168,720)
 
 internal fun Context.clipFile(name: String) = File(filesDir,"clipboard/$name")
@@ -68,7 +64,7 @@ internal suspend fun Context.keepImage(uri: Uri,shot: Boolean): Clip? = withCont
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext null
         val config = store.data.first()
         if (!config.enabled(7) || (!shot && config[clipImages] != true) ||
-            (shot && config[shotFolder] == null)) return@withContext null
+            (shot && (config[screenshotsSince] == null || !canReadScreenshots()))) return@withContext null
         val file = clipFile("${temp.name}.$extension")
         if (!temp.renameTo(file)) return@withContext null
         output = file
@@ -120,44 +116,14 @@ internal fun ClipPhoto(name: String,modifier: Modifier,large: Boolean = false) {
     }
 }
 
-private val scanLock = Mutex()
-internal suspend fun Context.refreshClips(): Clip? = withContext(Dispatchers.IO) {
-    scanLock.withLock {
-        val config = store.data.first()
-        val hours = expiryHours[config[clipExpiry] ?: 0]
-        if (hours > 0) removeClips(before = System.currentTimeMillis()-hours*3600000L)
-        if (!config.enabled(7)) return@withLock null
-        val folder = config[shotFolder] ?: return@withLock null
-        val since = config[shotSince] ?: return@withLock null
-        val tree = Uri.parse(folder)
-        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree,DocumentsContract.getTreeDocumentId(tree))
-        val columns = arrayOf("document_id","last_modified","mime_type")
-        val now = System.currentTimeMillis()
-        val pending = mutableListOf<Pair<Long,String>>()
-        contentResolver.query(children,columns,null,null,null)?.use { cursor ->
-            while (cursor.moveToNext()) {
-                val time = cursor.getLong(1)
-                if (time > since && time <= now-1200 && cursor.getString(2) in formats)
-                    pending.add(time to cursor.getString(0))
-            }
-        }
-        var latest: Clip? = null
-        for ((time,items) in pending.groupBy { it.first }.toSortedMap()) {
-            ensureActive()
-            if (store.data.first()[shotFolder] != folder) break
-            for ((_,id) in items) {
-                val uri = DocumentsContract.buildDocumentUriUsingTree(tree,id)
-                keepImage(uri,true)?.let { latest = it }
-            }
-            store.edit { if (it[shotFolder] == folder) it[shotSince] = time }
-        }
-        latest
-    }
+internal suspend fun Context.expireClips() {
+    val hours = expiryHours[store.data.first()[clipExpiry] ?: 0]
+    if (hours > 0) removeClips(before = System.currentTimeMillis()-hours*3600000L)
 }
 
 class ClipWorker(ctx: Context,params: WorkerParameters): CoroutineWorker(ctx,params) {
     override suspend fun doWork(): Result = try {
-        applicationContext.refreshClips()
+        applicationContext.expireClips()
         Result.success()
     } catch (e: Exception) {
         if (e is CancellationException) throw e

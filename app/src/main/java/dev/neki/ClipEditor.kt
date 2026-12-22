@@ -1,7 +1,8 @@
 package dev.neki
 
 import android.content.Intent
-import android.net.Uri
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -78,20 +79,22 @@ class ClipEditor : ComponentActivity() {
 
 @Composable
 internal fun Editor.ClipboardSettings() {
-    val tree = p[shotFolder]
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) {
-            try {
-                ctx.contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                change {
-                    this[shotFolder] = uri.toString()
-                    this[shotSince] = System.currentTimeMillis()
-                }
-                if (tree != null && tree != uri.toString()) runCatching {
-                    ctx.contentResolver.releasePersistableUriPermission(Uri.parse(tree),Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-            } catch (_: SecurityException) { message("Не удалось получить доступ к папке") }
+    var allowed by remember { mutableStateOf(ctx.canReadScreenshots()) }
+    DisposableEffect(ctx) {
+        val lifecycle = (ctx as ComponentActivity).lifecycle
+        val observer = androidx.lifecycle.LifecycleEventObserver { _,event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) allowed = ctx.canReadScreenshots()
         }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    fun enableShots(enabled: Boolean) = change {
+        if (enabled) this[screenshotsSince] = System.currentTimeMillis() else remove(screenshotsSince)
+    }
+    val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        allowed = ctx.canReadScreenshots()
+        enableShots(allowed)
+        if (!allowed) message("Для автоматического показа нужен полный доступ к фото. Его можно выдать в настройках Android.")
     }
     Group {
         Row(Modifier.fillMaxWidth(),verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -99,7 +102,7 @@ internal fun Editor.ClipboardSettings() {
             Switch(p.enabled(7),{ enabled ->
                 change {
                     this[booleanPreferencesKey(flags[7])] = enabled
-                    if (tree != null) this[shotSince] = System.currentTimeMillis()
+                    if (this[screenshotsSince] != null) this[screenshotsSince] = System.currentTimeMillis()
                 }
             })
         }
@@ -107,15 +110,19 @@ internal fun Editor.ClipboardSettings() {
             Toggle(10)
             if (p.enabled(10)) Slide("Мини-превью",clipPreviewSeconds,1,1..15,"с")
             Toggle("Сохранять скопированные фото",clipImages,false)
-            Note("Снимки экрана · выберите только папку Screenshots. Все новые изображения в ней будут скопированы в историю, включая личные.")
-            TextButton({ picker.launch(null) }) { Text(if (tree == null) "Выбрать папку скриншотов" else "Сменить папку") }
-            if (tree != null) {
-                Text(Uri.parse(tree).lastPathSegment.orEmpty())
-                TextButton({
-                    change { remove(shotFolder); remove(shotSince) }
-                    runCatching { ctx.contentResolver.releasePersistableUriPermission(Uri.parse(tree),Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-                }) { Text("Отключить импорт") }
+            val enabled = allowed && p[screenshotsSince] != null
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(enabled,role = Role.Switch) {
+                if (it && !ctx.canReadScreenshots()) request.launch(photoPermissions)
+                else enableShots(it)
+            },verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text("Снимки экрана в клавиатуре",Modifier.weight(1f))
+                Switch(enabled,onCheckedChange = null)
             }
+            Note("Новые скриншоты, включая личные, сохраняются в буфере. Для поиска снимков Android требует доступ ко всем фото. Чтобы видеть их над клавишами, включите «Предлагать вставку».")
+            if (!allowed) TextButton({
+                ctx.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.parse("package:${ctx.packageName}")))
+            }) { Text("Разрешения Android") }
         }
         Text("Автоочистка истории")
         Options(listOf("Выкл.","Час","День","Неделя","30 дней"),p[clipExpiry] ?: 0) { save(clipExpiry,it) }

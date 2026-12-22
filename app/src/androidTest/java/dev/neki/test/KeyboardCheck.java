@@ -128,11 +128,51 @@ public final class KeyboardCheck extends Instrumentation {
             tap(boardControl("Буфер обмена"));
             tap(boardControl("Neki clipboard test"));
             expectEditor("Neki clipboard test");
+            checkScreenshot();
             result.putString("stream","Neki: OK, settings and live preview verified\n");
             finish(Activity.RESULT_OK,result);
         } catch (Throwable error) {
             result.putString("stream",Log.getStackTraceString(error));
             finish(Activity.RESULT_CANCELED,result);
+        }
+    }
+
+    private void checkScreenshot() throws Exception {
+        ui.grantRuntimePermission(getTargetContext().getPackageName(),android.Manifest.permission.READ_MEDIA_IMAGES);
+        launch();
+        searchSettings("скриншоты");
+        clickText("Ввод");
+        String label = "Снимки экрана в клавиатуре";
+        clickText(label);
+        waitFor("screenshot option",() -> {
+            AccessibilityNodeInfo toggle = control(label);
+            return toggle != null && toggle.isChecked() ? toggle : null;
+        });
+        launch();
+        openEditor("screenshot");
+        android.content.ContentResolver resolver = getTargetContext().getContentResolver();
+        android.content.ContentValues values = new android.content.ContentValues();
+        values.put("_display_name","Screenshot_neki_test.png");
+        values.put("relative_path","Pictures/Screenshots/");
+        values.put("mime_type","image/png");
+        values.put("is_pending",1);
+        android.net.Uri uri = resolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values);
+        try {
+            try (java.io.OutputStream out = resolver.openOutputStream(uri)) {
+                android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(100,200,android.graphics.Bitmap.Config.ARGB_8888);
+                bitmap.eraseColor(android.graphics.Color.GREEN);
+                bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out);
+                bitmap.recycle();
+            }
+            values.clear();
+            values.put("is_pending",0);
+            resolver.update(uri,values,null,null);
+            boardControl("Снимок экрана");
+            SystemClock.sleep(1500);
+            tap(boardControl("Буфер обмена"));
+            boardControl("Снимок экрана");
+        } finally {
+            resolver.delete(uri,null,null);
         }
     }
 
@@ -825,7 +865,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("1.18");
+        clickText("1.18.1");
         waitFor("change log",() -> text("Что нового"));
         clickText("Закрыть");
         clickText("Оформление");

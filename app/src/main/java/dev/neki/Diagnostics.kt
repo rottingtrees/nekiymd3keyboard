@@ -28,7 +28,8 @@ class NekiApp : Application() {
     override fun onCreate() {
         super.onCreate()
         CoroutineScope(Dispatchers.IO).launch {
-            store.data.map { (it[clipExpiry] ?: 0) > 0 || (it.enabled(7) && it[shotFolder] != null) }
+            releaseLegacyFolder()
+            store.data.map { (it[clipExpiry] ?: 0) > 0 }
                 .distinctUntilChanged().collect { scheduleClips(it) }
         }
         val previous = Thread.getDefaultUncaughtExceptionHandler() ?: return

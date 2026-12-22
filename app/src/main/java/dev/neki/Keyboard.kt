@@ -29,7 +29,14 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     override val savedStateRegistry get() = controller.savedStateRegistry
     val history by lazy { ClipStore.history(applicationContext) }
     private val stamps by lazy { getSharedPreferences("clipboard-state",MODE_PRIVATE) }
-    private var scan: Job? = null
+    private var pendingShot: Pair<Clip,Long>? = null
+    private var showingShot = false
+    private val shots by lazy {
+        ScreenshotWatcher(this,lifecycleScope) { clip,time ->
+            pendingShot = clip to time
+            offerShot()
+        }
+    }
     var previewImage by mutableStateOf("")
         private set
     private var copiedImage = ""
@@ -163,6 +170,12 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
                     if (recording) clipboard.addPrimaryClipChangedListener(listener)
                     else clipboard.removePrimaryClipChangedListener(listener)
                 }
+                if (old == null || old[screenshotsSince] != config[screenshotsSince] ||
+                    old.enabled(7) != recording) {
+                    pendingShot = null
+                    if (showingShot) dismissPaste()
+                    shots.update(config[screenshotsSince].takeIf { recording })
+                }
                 if (changed) capture()
                 updateHints()
             }
@@ -211,9 +224,18 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         else if (images.isNotEmpty() && copiedImage.isNotEmpty()) offerClip(timestamp,"Фото",copiedImage)
     }
 
-    private fun offerClip(timestamp: Long,label: String,image: String) {
+    private fun offerShot() {
+        val (clip,time) = pendingShot ?: return
+        if (!active || privateField || !recording || prefs?.get(screenshotsSince) == null) return
+        pendingShot = null
+        if (time < recordedAt || !canReadScreenshots()) return
+        offerClip(time,"Снимок экрана",clip.image,true)
+    }
+
+    private fun offerClip(timestamp: Long,label: String,image: String,shot: Boolean = false) {
         if (!active || privateField || !recording || prefs?.enabled(10) != true) return
         if (System.currentTimeMillis() - timestamp !in 0L..119999L || timestamp == dismissedTimestamp) return
+        showingShot = shot
         previewTimestamp = timestamp
         previewImage = image
         pastePreview = label
@@ -233,29 +255,17 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
 
     fun paste() {
         val image = previewImage
+        val shot = showingShot
         dismissPaste()
         if (privateField || !recording) return
+        if (shot) {
+            if (image.isNotEmpty()) insertImage(image)
+            return
+        }
         val data = safeClip() ?: return
         if (data.description.timestamp != previewTimestamp) return
         if (image.isNotEmpty()) insertImage(image) else send(clipText(data))
     }
-
-    private fun refreshHistory() {
-        scan?.cancel()
-        scan = lifecycleScope.launch {
-            if ((prefs?.get(clipExpiry) ?: 0) == 0 && prefs?.get(shotFolder) == null) return@launch
-            do {
-                try {
-                    refreshClips()
-                } catch (e: Exception) {
-                    if (e is CancellationException) throw e
-                    return@launch
-                }
-                delay(6000)
-            } while (active && recording && prefs?.get(shotFolder) != null)
-        }
-    }
-
 
     override fun onCreateInputView(): View {
         floatingBounds = null
@@ -391,13 +401,14 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         updateHints()
         syncContext(0)
         capture()
-        refreshHistory()
+        shots.update(prefs?.get(screenshotsSince).takeIf { recording })
+        offerShot()
+        if ((prefs?.get(clipExpiry) ?: 0) > 0) lifecycleScope.launch { expireClips() }
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
         lifecycle.currentState = Lifecycle.State.CREATED
         active = false
-        scan?.cancel()
         pastePreview = ""
         previewExpiry?.cancel()
         resetEdits()
@@ -412,6 +423,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     }
 
     override fun onDestroy() {
+        shots.stop()
         clipboard.removePrimaryClipChangedListener(listener)
         lifecycle.currentState = Lifecycle.State.DESTROYED
         viewModelStore.clear()
