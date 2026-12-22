@@ -170,21 +170,28 @@ internal class Burst(val prefs: Preferences) {
                 val width = radius*2f*(1f-.28f*t)
                 val alpha = opacity * min(1f,(1f-t)*2f)
                 val tint = colors[s.color%colors.size].copy(alpha = alpha)
-                translate(x,y) {
-                    rotate(s.spin*spinScale*t,Offset.Zero) {
-                        when {
-                            s.shape == 4 && image != null -> {
-                                val ratio = width / max(image.width,image.height)
-                                val w = (image.width*ratio).roundToInt().coerceAtLeast(1)
-                                val h = (image.height*ratio).roundToInt().coerceAtLeast(1)
-                                drawImage(image,dstOffset = IntOffset(-w/2,-h/2),dstSize = IntSize(w,h),alpha = alpha)
-                            }
-                            s.shape == 1 -> drawCircle(tint,width*.5f,Offset.Zero)
-                            s.shape == 2 -> drawRect(tint,Offset(-width*.5f,-width*.28f),
-                                androidx.compose.ui.geometry.Size(width,width*.56f))
-                            s.shape == 3 -> drawCircle(tint,width*.43f,Offset.Zero,style = Stroke(width*.14f))
-                            else -> scale(width,width,Offset.Zero) { drawPath(paths[s.shape],tint) }
+                // Circular shapes are invariant under rotation. Other shapes share one canvas save.
+                if (s.shape == 1 || s.shape == 3) {
+                    if (s.shape == 1) drawCircle(tint,width*.5f,Offset(x,y))
+                    else drawCircle(tint,width*.43f,Offset(x,y),style = Stroke(width*.14f))
+                    continue
+                }
+                val bitmap = if (s.shape == 4) image else null
+                withTransform({
+                    translate(x,y)
+                    if (spinScale != 0f) rotate(s.spin*spinScale*t,Offset.Zero)
+                    if (bitmap == null && s.shape != 2) scale(width,width,Offset.Zero)
+                }) {
+                    when {
+                        bitmap != null -> {
+                            val ratio = width / max(bitmap.width,bitmap.height)
+                            val w = (bitmap.width*ratio).roundToInt().coerceAtLeast(1)
+                            val h = (bitmap.height*ratio).roundToInt().coerceAtLeast(1)
+                            drawImage(bitmap,dstOffset = IntOffset(-w/2,-h/2),dstSize = IntSize(w,h),alpha = alpha)
                         }
+                        s.shape == 2 -> drawRect(tint,Offset(-width*.5f,-width*.28f),
+                            androidx.compose.ui.geometry.Size(width,width*.56f))
+                        else -> drawPath(paths[s.shape],tint)
                     }
                 }
             }

@@ -31,7 +31,6 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.*
 import androidx.datastore.preferences.core.Preferences
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private data class Bubble(
@@ -109,10 +108,12 @@ fun KeyHost(p: Preferences, session: Int = 0, content: @Composable () -> Unit) {
             if (p[glideEnabled] == true && host.showTrail) {
                 val ink = p[traceColor]?.let { Color(it) } ?: scheme.primary
                 val thickness = (p[traceWidth] ?: 5).dp
+                val stroke = with(androidx.compose.ui.platform.LocalDensity.current) {
+                    remember(thickness,density) { Stroke(thickness.toPx(),cap = StrokeCap.Round,join = StrokeJoin.Round) }
+                }
                 Canvas(Modifier.matchParentSize().graphicsLayer()) {
                     if (host.revision != 0 && host.tracing != null) {
-                        drawPath(host.trail,ink,alpha = .82f,style = Stroke(thickness.toPx(),
-                            cap = StrokeCap.Round,join = StrokeJoin.Round))
+                        drawPath(host.trail,ink,alpha = .82f,style = stroke)
                     }
                 }
             }
@@ -184,6 +185,9 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
         .semantics { onClick { host.order.settle(); action(label); true } }
         .pointerInput(label.lowercase(), alternatives.lowercase(), host, gesture, touch, swipe != null) {
             val direct = swipe == null && host.order.immediate(host.directEnabled,label,alternatives,special)
+            val cursorPitch = host.step.toPx()
+            val switchDistance = 38.dp.toPx()
+            val eraseDistance = 36.dp.toPx()
             val cell = 38.dp.roundToPx()
             val rise = 44.dp.toPx()
             // A second thumb may tap again before the first one lifts. Waiting
@@ -225,6 +229,8 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                     val w = this.size.width.toFloat()
                     val pitch = if (origin == null) 1f else Glide.pitch(currentLabel.first())
                     val h = this.size.height.toFloat()
+                    val threshold = host.threshold * minOf(w,h)
+                    val minSample = w*.08f
                     var path: MutableList<Knot>? = null
                     var previous = first.position
                     var choices = ""
@@ -272,9 +278,10 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                             val change = event.changes.firstOrNull { it.id == first.id } ?: break
                             if (change.isConsumed) break
                             val dx = change.position.x - first.position.x
-                            val dy = change.position.y - first.position.y
+                            // Coalesced events may already be back near the starting key.
                             if (origin != null && choices.isEmpty() && (moved ||
-                                dx*dx + dy*dy >= w*w*host.threshold*host.threshold)) {
+                                (change.position-first.position).getDistanceSquared() >= threshold*threshold ||
+                                change.historical.any { (it.position-first.position).getDistanceSquared() >= threshold*threshold })) {
                                 if (!moved) {
                                     ticket?.detach()
                                     host.hide(owner)
@@ -290,46 +297,45 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                                 }
                                 val samples = requireNotNull(path)
                                 fun appendPoint(at: Offset, finalPoint: Boolean) {
-                                    if (!finalPoint && (at - previous).getDistance() <= w*.08f) return
+                                    if (!finalPoint && (at - previous).getDistanceSquared() <= minSample*minSample) return
                                     val point = Knot(origin.x + (at.x/w-.5f)*pitch,origin.y + at.y/h-.5f)
-                                    if (samples.size < 384) samples.add(point) else samples[samples.lastIndex] = point
-                                    if (host.tracing === owner && samples.size < 384) {
+                                    Glide.append(samples,point)
+                                    if (host.tracing === owner) {
                                         val mid = (previous + at) * .5f + position
-                                        host.trail.quadraticBezierTo(position.x + previous.x,position.y + previous.y,mid.x,mid.y)
-                                        host.revision++
+                                        host.trail.quadraticTo(position.x + previous.x,position.y + previous.y,mid.x,mid.y)
                                     }
                                     previous = at
                                 }
                                 // Android can deliver several turns in one motion event.
                                 for (past in change.historical) appendPoint(past.position,false)
                                 appendPoint(change.position,!change.pressed)
+                                if (host.tracing === owner) host.revision++
                                 if (!change.pressed && glide?.invoke(samples) != true) action(currentLabel)
                             } else if (choices.isNotEmpty()) {
                                 val start = bubbleLeft(choices.length)
                                 choice = ((center + dx - start) / cell).toInt().coerceIn(choices.indices)
                                 host.bubble = Bubble(owner,start,top,choices,choice)
-                            } else if (gesture == "space") {
-                                if (change.uptimeMillis - first.uptimeMillis < 250 && !moved) {
-                                    if (host.switchLanguage && abs(dx) >= 38.dp.toPx()) {
-                                        ticket?.detach()
-                                        drag(0)
-                                        moved = true
-                                        steps = Int.MAX_VALUE
-                                    }
-                                } else if (host.moveCursor && steps != Int.MAX_VALUE) {
-                                    val target = (dx / host.step.toPx()).toInt()
-                                    if (target != steps) {
-                                        ticket?.detach()
-                                        drag(target - steps)
-                                        moved = true
-                                        steps = target
-                                    }
-                                }
-                            } else if (gesture == "delete" && host.eraseWords && repeats == 0) {
-                                while (-dx >= (steps + 1) * 36.dp.toPx()) {
-                                    drag(-1)
+                            } else if (gesture == "space" && steps != SWITCH_LANGUAGE) {
+                                fun track(x: Float, time: Long, released: Boolean) {
+                                    if (steps == SWITCH_LANGUAGE) return
+                                    val target = spaceTarget(x-first.position.x,time-first.uptimeMillis,
+                                        released,moved,host.switchLanguage,host.moveCursor,switchDistance,cursorPitch)
+                                    if (target == steps) return
+                                    ticket?.detach()
                                     moved = true
-                                    steps++
+                                    drag(if (target == SWITCH_LANGUAGE) 0 else target-steps)
+                                    steps = target
+                                }
+                                for (past in change.historical) track(past.position.x,past.uptimeMillis,false)
+                                track(change.position.x,change.uptimeMillis,!change.pressed)
+                            } else if (gesture == "delete" && host.eraseWords && repeats == 0) {
+                                var distance = -dx
+                                for (past in change.historical) distance = maxOf(distance,first.position.x-past.position.x)
+                                val target = (distance / eraseDistance).toInt()
+                                if (target > steps) {
+                                    drag(steps-target)
+                                    moved = true
+                                    steps = target
                                 }
                             }
                             change.consume()

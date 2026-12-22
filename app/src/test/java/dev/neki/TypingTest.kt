@@ -4,6 +4,28 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TypingTest {
+    @Test fun spaceGesturesRespectTogglesAndCursorLock() {
+        fun target(dx: Int,ms: Long = 70,up: Boolean = false,tracking: Boolean = false,
+                   language: Boolean = true,cursor: Boolean = true) =
+            spaceTarget(dx.toFloat(),ms,up,tracking,language,cursor,38f,13f)
+        assertEquals(0,target(9,up = true))
+        assertEquals(0,target(20))
+        assertEquals(-1,target(-20,up = true))
+        assertEquals(1,target(20,language = false))
+        assertEquals(SWITCH_LANGUAGE,target(-48))
+        assertEquals(SWITCH_LANGUAGE,target(48,500,cursor = false))
+        assertEquals(3,target(48,300))
+        assertEquals(-3,target(-48,tracking = true))
+        assertEquals(0,target(48,language = false,cursor = false))
+    }
+
+    @Test fun deleteDragBatchesOnlyCrossedWords() {
+        val input = "один  два three   "
+        assertEquals("один  ",input.dropLast(wordEraseLength(input,2)))
+        assertEquals(input.length,wordEraseLength(input,4))
+        assertEquals(0,wordEraseLength("",2))
+    }
+
     private val dictionary = LocalDictionary(listOf("привет", "приветствую", "приз", "пригласить", "hello"))
 
     @Test fun disabledCapitalizationRespectsManualShift() {

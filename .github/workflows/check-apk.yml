@@ -48,6 +48,13 @@ jobs:
           run-id: 51113928379
           name: device-tests
           path: baseline-113
+      - uses: actions/download-artifact@v5
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[compare-1.14.1]')
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51129956285
+          name: device-tests
+          path: baseline-141
       - name: Verify downloaded APK
         run: |
           if [[ -d optimized ]]; then

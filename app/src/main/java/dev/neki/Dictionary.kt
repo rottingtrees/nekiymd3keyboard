@@ -46,6 +46,9 @@ class LocalDictionary(private val index: WordIndex) : Dictionary {
         get() = personalIndex.values.toSet()
         set(value) { personalIndex = value.associateBy { it.lowercase() } }
     @Volatile var learned: Set<String> = emptySet()
+    fun publicGlide(trace: List<Knot>, ru: Boolean) =
+        Glide.decode(trace,ru,index,emptySet()).firstOrNull()
+
     fun glide(trace: List<Knot>, ru: Boolean, before: String): List<String> {
         val context = before.trimEnd()
         val previous = context.takeLastWhile(Char::isLetter).lowercase()

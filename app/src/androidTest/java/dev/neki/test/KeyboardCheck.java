@@ -509,14 +509,43 @@ public final class KeyboardCheck extends Instrumentation {
         launch();
         openEditor("glide");
         swipeWord("привет","Привет");
-        ui.clearCache();
-        tap(center(waitFor("language key",() -> find(keyboard(), n ->
-                "Сменить язык".equals(n.getContentDescription())))));
+        dragKey("Русский",54);
+        boardControl("English");
         SystemClock.sleep(700);
         swipeWord("hello","Привет hello");
+        dragKey("English",-19);
+        waitFor("short space swipe",() -> {
+            ui.clearCache();
+            AccessibilityNodeInfo node = field();
+            return node != null && node.getTextSelectionStart() == 11 ? node : null;
+        });
+        dragKey("English",19);
+        waitFor("return to end",() -> {
+            ui.clearCache();
+            AccessibilityNodeInfo node = field();
+            return node != null && node.getTextSelectionStart() == 12 ? node : null;
+        });
+        dragKey("Удалить",-48);
+        waitFor("delete swipe",() -> {
+            ui.clearCache();
+            AccessibilityNodeInfo node = field();
+            return node != null && "Привет ".equals(String.valueOf(node.getText())) ? node : null;
+        });
         Bundle data = new Bundle();
         data.putString("stream","Neki: Russian and English swipe input verified\n");
         sendStatus(0,data);
+    }
+
+    private void dragKey(String label, float dxDp) {
+        PointF start = boardControl(label);
+        float density = getTargetContext().getResources().getDisplayMetrics().density;
+        PointF end = new PointF(start.x+dxDp*density,start.y);
+        long down = SystemClock.uptimeMillis();
+        inject(down,MotionEvent.ACTION_DOWN,start);
+        SystemClock.sleep(55);
+        inject(down,MotionEvent.ACTION_MOVE,end);
+        SystemClock.sleep(40);
+        inject(down,MotionEvent.ACTION_UP,end);
     }
 
     private void swipeWord(String word, String expected) {
@@ -714,7 +743,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("1.14.1");
+        clickText("1.14.2");
         waitFor("change log",() -> text("Что нового"));
         clickText("Закрыть");
         clickText("Оформление");

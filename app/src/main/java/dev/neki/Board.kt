@@ -243,9 +243,9 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
                                                 }
                                             } else null, tap = type)
                                     }
-                                    if (i == 2) Key("⌫",size,sideWeight,true,gesture = "delete",move = {
-                                        if (search) query = query.trimEnd().dropLastWhile { !it.isWhitespace() }
-                                        else ime.eraseWord()
+                                    if (i == 2) Key("⌫",size,sideWeight,true,gesture = "delete",move = { delta ->
+                                        if (search) repeat(-delta) { query = query.trimEnd().dropLastWhile { !it.isWhitespace() } }
+                                        else ime.eraseWord(-delta)
                                     }) {
                                         if (search) query = query.dropLast(1)
                                         else ime.backspace()
@@ -262,10 +262,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
                                 Key(if (useRussian) "Русский" else "English",size,4.5f,true,
                                     gesture = "space",move = { n ->
                                         if (n == 0) language()
-                                        else if (!search) repeat(kotlin.math.abs(n)) {
-                                            ime.moveCursor(if (n < 0) KeyEvent.KEYCODE_DPAD_LEFT
-                                                else KeyEvent.KEYCODE_DPAD_RIGHT)
-                                        }
+                                        else if (!search) ime.moveCursor(n)
                                     }) { type(" ") }
                                 Key(".",size,alternatives = "!?…–",tap = type)
                                 Key(if (search) "✓" else ime.actionLabel,size,1.6f,true,gesture = "enter") {

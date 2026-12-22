@@ -7,6 +7,25 @@ class GlideTest {
     private val index = WordIndex(listOf("привет","пример","привезти","пока","hello","help","held","world","word"))
     private fun path(word: String) = word.map { requireNotNull(Glide.center(it)) }
 
+    @Test fun longTraceKeepsLateTurns() {
+        val trace = mutableListOf<Knot>()
+        repeat(1200) { Glide.append(trace,Knot(it.toFloat(),0f)) }
+        assertTrue(trace.size <= 384)
+        assertEquals(0f,trace.first().x,0f)
+        assertEquals(1198f,trace[trace.lastIndex-1].x,0f)
+        assertEquals(1199f,trace.last().x,0f)
+    }
+
+    @Test fun nonPersonalizedSwipeUsesOnlyPublicWords() {
+        val dict = LocalDictionary(listOf("hello"))
+        dict.personal = setOf("неки")
+        dict.learned = setOf("пример")
+        assertEquals("неки",dict.glide(path("неки"),true,"").first())
+        assertNull(dict.publicGlide(path("неки"),true))
+        assertNull(dict.publicGlide(path("пример"),true))
+        assertEquals("hello",dict.publicGlide(path("hello"),false))
+    }
+
     @Test fun bothLanguagesAndNoisyCurves() {
         for (word in listOf("привет","пример","hello","world","пока")) {
             val noisy = path(word).map { Knot(it.x+.13f,it.y-.1f) }

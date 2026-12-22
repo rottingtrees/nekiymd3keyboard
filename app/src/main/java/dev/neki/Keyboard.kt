@@ -36,7 +36,8 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     private var privateField = true
     private var dictionary by mutableStateOf(LocalDictionary(emptyList()))
     val allowHistory get() = active && !privateField
-    val canGlide get() = !privateField && dictionary.ready
+    private var glideField = false
+    val canGlide get() = glideField && dictionary.ready
     private var prefs by mutableStateOf<Preferences?>(null)
     private var profile = Profile.NORMAL
     private val handler = Handler(Looper.getMainLooper())
@@ -189,13 +190,14 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         lifecycle.currentState = Lifecycle.State.RESUMED
         val kind = info.inputType and InputType.TYPE_MASK_CLASS
         numeric = kind == InputType.TYPE_CLASS_NUMBER || kind == InputType.TYPE_CLASS_PHONE
-        privateField = kind != InputType.TYPE_CLASS_TEXT ||
+        val restricted = kind != InputType.TYPE_CLASS_TEXT ||
             (info.inputType and InputType.TYPE_MASK_VARIATION) in listOf(
                 InputType.TYPE_TEXT_VARIATION_PASSWORD, InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
                 InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD, InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
                 InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_URI) ||
-            info.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0 ||
-            info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
+            info.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0
+        glideField = !restricted
+        privateField = restricted || info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
         actionLabel = if (info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0) "↵"
             else when (info.imeOptions and EditorInfo.IME_MASK_ACTION) {
                 EditorInfo.IME_ACTION_SEARCH -> "⌕"
@@ -294,7 +296,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         capitalize = autoCapital(text,config?.enabled(8) == true)
         if (text.isNullOrEmpty() || config?.enabled(12) != true) {
             startLookup.cancel()
-            hints = Hints()
+            if (hints.words.isNotEmpty() || hints.nextWord) hints = Hints()
             return
         }
         // The dictionary ignores prefixes over 64 letters. Avoid dispatching work
@@ -342,9 +344,10 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         skipCorrection = false
     }
 
-    fun moveCursor(direction: Int) {
+    fun moveCursor(steps: Int) {
         resetEdits()
-        sendDownUpKeyEvents(direction)
+        val direction = if (steps < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
+        repeat(kotlin.math.abs(steps)) { sendDownUpKeyEvents(direction) }
         if (!privateField) {
             buffer.reset(-1,null)
             updateHints()
@@ -375,6 +378,11 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
 
     fun glide(trace: List<Knot>, capital: Boolean, caps: Boolean): Boolean {
         if (!active || !canGlide) return false
+        // No-personalization editors get only the built-in word list, without context or history.
+        if (privateField) {
+            val word = dictionary.publicGlide(trace,russian) ?: return false
+            return send(glideCase(word,capital,caps,false))
+        }
         val choices = dictionary.glide(trace,russian,buffer.before.orEmpty()).map { word ->
             glideCase(word,capital,caps,prefs?.enabled(8) == true)
         }
@@ -519,7 +527,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         return start == value.length
     }
 
-    fun eraseWord() {
+    fun eraseWord(words: Int) {
         resetEdits()
         val ic = currentInputConnection ?: return
         if (privateField || !ic.getSelectedText(0).isNullOrEmpty()) {
@@ -527,8 +535,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
             return
         }
         val before = ic.getTextBeforeCursor(4096,0)?.toString().orEmpty()
-        val kept = before.trimEnd().dropLastWhile { !it.isWhitespace() }
-        val count = before.length - kept.length
+        val count = wordEraseLength(before,words)
         if (count > 0 && ic.deleteSurroundingText(count,0)) edited(count,"")
     }
 

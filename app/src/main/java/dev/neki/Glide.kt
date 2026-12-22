@@ -37,6 +37,15 @@ object Glide {
     fun center(c: Char) = centers.getOrNull(c.lowercaseChar().code)
     fun pitch(c: Char) = pitches.getOrNull(c.lowercaseChar().code)?.takeIf { it > 0f } ?: 1f
 
+    // Decimate old samples instead of dropping every subsequent bend on high-rate screens.
+    internal fun append(samples: MutableList<Knot>, point: Knot) {
+        if (samples.size == 384) {
+            for (i in 1..191) samples[i] = samples[i*2]
+            samples.subList(192,384).clear()
+        }
+        samples.add(point)
+    }
+
     internal fun pathLength(word: String): Float {
         var last = center(word.first()) ?: return 0f
         var total = 0f

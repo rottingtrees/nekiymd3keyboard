@@ -157,3 +157,23 @@ fun canCorrect(before: String, word: String): Boolean {
     val delimiter = before[start - 1]
     return delimiter.isWhitespace() || delimiter in "«“(\""
 }
+
+// Zero means no action. Once cursor tracking begins, never reinterpret it as a language switch.
+internal const val SWITCH_LANGUAGE = Int.MAX_VALUE
+internal fun spaceTarget(dx: Float, elapsed: Long, released: Boolean, tracking: Boolean,
+                         language: Boolean, cursor: Boolean, switchDistance: Float, step: Float): Int {
+    if (!tracking && language && (elapsed < 250 || !cursor)) {
+        if (kotlin.math.abs(dx) >= switchDistance) return SWITCH_LANGUAGE
+        if (!released) return 0
+    }
+    return if (cursor) (dx / step).toInt() else 0
+}
+
+internal fun wordEraseLength(before: String, words: Int): Int {
+    var end = before.length
+    repeat(words) {
+        while (end > 0 && before[end-1].isWhitespace()) end--
+        while (end > 0 && !before[end-1].isWhitespace()) end--
+    }
+    return before.length-end
+}

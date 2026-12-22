@@ -82,8 +82,8 @@ private fun PreviewBoard(p: androidx.datastore.preferences.core.Preferences) {
                                 Key(if (upper) ch.uppercase() else ch.toString(),size,
                                     alternatives = if (upper) options.uppercase() else options,tap = ::type)
                             }
-                            if (i == 2) Key("⌫",size,side,true,gesture = "delete",move = {
-                                sample = sample.trimEnd().dropLastWhile { !it.isWhitespace() }
+                            if (i == 2) Key("⌫",size,side,true,gesture = "delete",move = { delta ->
+                                repeat(-delta) { sample = sample.trimEnd().dropLastWhile { !it.isWhitespace() } }
                             }) { sample = sample.dropLast(1) }
                         }
                     }
@@ -295,7 +295,7 @@ fun Editor.InputPage() {
         if (p[spaceCursor] != false) Slide("Шаг курсора",cursorStep,13,7..28)
         Toggle("Удалять слова свайпом",wordErase,true)
     }
-    Note("Смахните по пробелу для смены языка. Удерживайте и ведите для перемещения курсора. Смахните влево от удаления, чтобы стереть несколько слов.")
+    Note("Быстрый длинный свайп по пробелу меняет язык. Для движения курсора проведите коротко или удерживайте пробел и ведите в сторону. Смахните влево от удаления, чтобы стереть несколько слов.")
 }
 
 @Composable
