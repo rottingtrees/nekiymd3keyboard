@@ -99,7 +99,9 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
     val bottom = bottomInset() + (p[bottomSpace] ?: 6).dp
     val available = screen * .78f - 52 - bottom.value
     val size = minOf(p[height] ?: DEFAULT_ROW_HEIGHT, (available / rowCount).toInt().coerceAtLeast(30)).dp
-    fun type(text: String) {
+    // A local callable reference can compare equal across input sessions even
+    // when it closes over a different Shift state. Share the current lambda.
+    val type: (String) -> Unit = { text ->
         val value = if (layer != 0) text else if (upper()) text.uppercase() else text.lowercase()
         when {
             search -> if (target == "clips" || query.length < 256) query += value
@@ -210,7 +212,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
                         }
                         else -> {
                             if (digits) Row {
-                                "1234567890".forEach { Key(it.toString(),size,tap = ::type) }
+                                "1234567890".forEach { Key(it.toString(),size,tap = type) }
                             }
                             rows.forEachIndexed { i, row ->
                                 val sideWeight = if (layer == 0 && useRussian) 1.18f else 1.45f
@@ -247,7 +249,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
                                                     }
                                                     accepted
                                                 }
-                                            } else null, tap = ::type)
+                                            } else null, tap = type)
                                     }
                                     if (i == 2) Key("⌫",size,sideWeight,true,gesture = "delete",move = {
                                         if (search) query = query.trimEnd().dropLastWhile { !it.isWhitespace() }
@@ -264,7 +266,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
                                     shift = 0
                                 }
                                 Key("🌐",size,1.1f,true) { language() }
-                                Key(",",size,alternatives = ";:«»",tap = ::type)
+                                Key(",",size,alternatives = ";:«»",tap = type)
                                 Key(if (useRussian) "Русский" else "English",size,4.5f,true,
                                     gesture = "space",move = { n ->
                                         if (n == 0) language()
@@ -273,7 +275,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
                                                 else KeyEvent.KEYCODE_DPAD_RIGHT)
                                         }
                                     }) { type(" ") }
-                                Key(".",size,alternatives = "!?…–",tap = ::type)
+                                Key(".",size,alternatives = "!?…–",tap = type)
                                 Key(if (search) "✓" else ime.actionLabel,size,1.6f,true,gesture = "enter") {
                                     if (search) panel = target
                                     else {

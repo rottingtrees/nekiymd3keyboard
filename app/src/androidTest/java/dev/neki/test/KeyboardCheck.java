@@ -439,6 +439,9 @@ public final class KeyboardCheck extends Instrumentation {
             return find(keyboard(),n -> "E".equals(String.valueOf(n.getText())));
         })));
         expectEditor("ф, ы. а. q, wE");
+        boardControl("Заглавные");
+        tap(boardControl("r"));
+        expectEditor("ф, ы. а. q, wEr");
         tap(boardControl("Сменить язык"));
         boardControl("Русский");
         setAutoCaps(true);
