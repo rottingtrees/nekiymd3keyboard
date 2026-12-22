@@ -82,8 +82,10 @@ public final class KeyboardCheck extends Instrumentation {
     }
 
     private void launch() {
-        startActivitySync(new Intent().setClassName(getTargetContext(),"dev.neki.MainActivity")
+        Activity home = startActivitySync(new Intent().setClassName(getTargetContext(),"dev.neki.MainActivity")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+        waitFor("focused settings window",() -> home.hasWindowFocus() ? home : null);
+        waitFor("home controls",() -> text("Моя клавиатура"));
     }
 
     private static void require(boolean condition, String error) {
@@ -209,9 +211,24 @@ public final class KeyboardCheck extends Instrumentation {
     }
 
     private void runBurst(String mode) throws InterruptedException {
-        ui.clearCache();
-        tap(center(waitFor("test editor", this::field)));
-        waitFor("IME window", this::keyboard);
+        // Android reconnects the active IME when instrumentation restarts
+        // the target process. Do not use a cached pre-restart window list.
+        for (int attempt = 0; attempt < 4; attempt++) {
+            ui.clearCache();
+            AccessibilityNodeInfo editor = waitFor("test editor", this::field);
+            if (editor.isFocused() && keyboard() != null) break;
+            tap(center(editor));
+            for (int i = 0; i < 20; i++) {
+                SystemClock.sleep(120);
+                ui.clearCache();
+                if (keyboard() != null) break;
+            }
+            if (keyboard() != null) break;
+        }
+        waitFor(mode + " IME window",() -> {
+            ui.clearCache();
+            return keyboard();
+        });
         SystemClock.sleep(700);
         changes.clear();
         commits.clear();
