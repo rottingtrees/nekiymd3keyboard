@@ -14,6 +14,24 @@ fun repeatDelay(count: Int, speed: Int = 100): Long {
     return (base * 100 / speed.coerceIn(50, 175)).coerceAtLeast(20L)
 }
 
+// Defer dictionary work while a continuous burst is in progress.
+class TypingCadence {
+    private var previous = -1L
+    private var consecutive = 0
+
+    fun reset() {
+        previous = -1L
+        consecutive = 0
+    }
+
+    fun record(now: Long) {
+        consecutive = if (previous >= 0 && now - previous in 0L..105L) consecutive + 1 else 1
+        previous = now
+    }
+
+    fun hintDelay(normal: Long) = if (consecutive >= 3) maxOf(120L,normal) else normal
+}
+
 data class Correction(val original: String, val replacement: String, val before: String) {
     fun matches(context: String) = context.endsWith(before + replacement + " ")
 }
@@ -21,6 +39,10 @@ data class Correction(val original: String, val replacement: String, val before:
 // No unbounded wait for a previous finger. A second press settles the earlier
 // ordinary tap. The original release is then ignored, even after cancellation.
 class PressOrder {
+    // Commit on down only when no long-press choice or drag can take over.
+    fun immediate(fast: Boolean, label: String, alternatives: String, special: Boolean) =
+        fast && !special && alternatives.isEmpty() && label.singleOrNull()?.isLetter() == true
+
     private var pending: Press? = null
 
     inner class Press(private val onOverlap: () -> Unit) {

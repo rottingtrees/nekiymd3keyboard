@@ -181,13 +181,13 @@ public final class KeyboardCheck extends Instrumentation {
     private void pair(PointF first, PointF second) {
         long down = SystemClock.uptimeMillis();
         int pointer = 1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT;
+        commits.add(down);
         inject(down,MotionEvent.ACTION_DOWN,first);
         SystemClock.sleep(40);
         commits.add(SystemClock.uptimeMillis());
         inject(down,MotionEvent.ACTION_POINTER_DOWN | pointer,first,second);
         SystemClock.sleep(18);
         // Lift the second thumb first. Ordering by release would reverse every pair.
-        commits.add(SystemClock.uptimeMillis());
         inject(down,MotionEvent.ACTION_POINTER_UP | pointer,first,second);
         SystemClock.sleep(12);
         inject(down,MotionEvent.ACTION_UP,first);
@@ -301,8 +301,30 @@ public final class KeyboardCheck extends Instrumentation {
         }
         Bundle data = new Bundle();
         data.putString("stream","Neki: " + mode + " verified " + actual.length() + " characters in " + elapsed +
-                "ms, trigger to editor change " + stats(times) + ", IME frames " + stats(frames) +
+                "ms, down to editor change " + stats(times) + ", IME frames " + stats(frames) +
                 ", missed deadlines=" + late + ", lost reports=" + lostReports + "\n");
+        sendStatus(0,data);
+        if (mode.equals("fast")) verifyDirectPress(keys.get(0),expected + "ф");
+    }
+
+    private void verifyDirectPress(PointF key, String expected) {
+        long down = SystemClock.uptimeMillis();
+        inject(down,MotionEvent.ACTION_DOWN,key);
+        try {
+            waitFor("input before finger release",() -> {
+                ui.clearCache();
+                AccessibilityNodeInfo editor = field();
+                return editor != null && expected.equals(String.valueOf(editor.getText())) ? editor : null;
+            });
+        } finally {
+            inject(down,MotionEvent.ACTION_UP,key);
+        }
+        waitForIdleSync();
+        SystemClock.sleep(350);
+        ui.clearCache();
+        require(expected.equals(String.valueOf(field().getText())),"Duplicate letter on release");
+        Bundle data = new Bundle();
+        data.putString("stream","Neki: immediate key committed exactly once before release\n");
         sendStatus(0,data);
     }
 

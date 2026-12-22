@@ -26,7 +26,8 @@ val flags = listOf("Цвета обоев", "Границы клавиш", "Ря
     "Заглавные в начале предложения", "Точка двойным пробелом", "Предлагать вставку",
     "Превью при нажатии", "Подсказки слов", "Следующее слово")
 private val defaultFlags = setOf(0,3,5,7,8,9,10,11,12,13)
-fun Preferences.enabled(i: Int) = this[booleanPreferencesKey(flags[i])] ?: (i in defaultFlags)
+private val flagKeys = flags.map { booleanPreferencesKey(it) }
+fun Preferences.enabled(i: Int) = this[flagKeys[i]] ?: (i in defaultFlags)
 
 @Entity
 data class Clip(@PrimaryKey(autoGenerate = true) val id: Long = 0, val pinned: Boolean = false)

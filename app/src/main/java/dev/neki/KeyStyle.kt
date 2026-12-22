@@ -60,6 +60,13 @@ internal class KeyPress(private val scope: CoroutineScope, private val style: Ke
         private set
     private var job: Job? = null
 
+    fun finishReturn() {
+        if (pressed) return
+        job?.cancel()
+        job = null
+        scale = 1f
+    }
+
     fun set(value: Boolean) {
         if (value == pressed) return
         pressed = value
@@ -102,7 +109,7 @@ internal fun KeyFace(label: String, alternatives: String, size: Dp, special: Boo
     val band = if (hintBand) smallSize + 3f else 0f
     val letterSize = minOf(style.size, ((usable - band - 3f) / (1.16f * fontScale)).coerceAtLeast(12f))
     Box(Modifier.fillMaxSize().padding(style.pads)
-        .then(if (style.depth > 0f) Modifier.graphicsLayer {
+        .then(if (style.depth > 0f || style.glow) Modifier.graphicsLayer {
             scaleX = touch.scale
             scaleY = touch.scale
         } else Modifier)

@@ -40,6 +40,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     private val startLookup = Runnable { lookupWords() }
     private var recordedAt = 0L
     private val buffer = EditorBuffer()
+    private val cadence = TypingCadence()
     private var contextRead: Job? = null
     private var lookup: Job? = null
     private var hintVersion = -1L
@@ -186,6 +187,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
                 EditorInfo.IME_ACTION_DONE -> "✓"
                 else -> "↵"
             }
+        cadence.reset()
         active = true
         requestRefreshRate()
         val collapsed = info.initialSelStart == info.initialSelEnd
@@ -232,6 +234,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         super.onUpdateSelection(a,b,c,d,e,f)
         if (!active || privateField || buffer.acknowledge(c,d)) return
         resetEdits()
+        cadence.reset()
         buffer.reset(if (c == d) c else -1, if (c == 0 && d == 0) "" else null)
         updateHints()
         if (c == d) syncContext(0) else {
@@ -265,7 +268,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         }
     }
 
-    private fun updateHints() {
+    private fun updateHints(wait: Long = profile.hintWait) {
         handler.removeCallbacks(startLookup)
         lookup?.cancel()
         val text = buffer.before.takeIf { active && !privateField }
@@ -275,7 +278,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
             hints = Hints()
             return
         }
-        handler.postDelayed(startLookup, profile.hintWait)
+        handler.postDelayed(startLookup, wait)
     }
 
     private fun lookupWords() {
@@ -296,7 +299,10 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     private fun edited(removed: Int, inserted: String) {
         if (privateField || !active) return
         buffer.edit(removed,inserted)
-        updateHints()
+        if (removed == 0 && inserted.length == 1 && inserted[0].isLetter()) {
+            cadence.record(SystemClock.uptimeMillis())
+        } else cadence.reset()
+        updateHints(cadence.hintDelay(profile.hintWait))
         syncContext()
     }
 

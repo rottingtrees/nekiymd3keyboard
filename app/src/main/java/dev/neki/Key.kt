@@ -23,7 +23,6 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -38,6 +37,21 @@ private data class Bubble(
 
 private class KeySurface(val view: View, p: Preferences) {
     val order = PressOrder()
+    val fast = p.profile() == Profile.FAST
+    private var returning: KeyPress? = null
+
+    fun startPress(touch: KeyPress) {
+        returning?.finishReturn()
+        returning = null
+        touch.set(true)
+    }
+
+    fun release(touch: KeyPress) {
+        if (!touch.pressed) return
+        returning?.finishReturn()
+        touch.set(false)
+        returning = touch
+    }
     val preview = p.enabled(11)
     val holdMillis = (p[holdTime] ?: 370).toLong()
     val repeatSpeed = p[deleteSpeed] ?: 100
@@ -134,29 +148,34 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
         .onGloballyPositioned { anchor.coordinates = it }
         .semantics { onClick { host.order.settle(); action(label); true } }
         .pointerInput(label.lowercase(), alternatives.lowercase(), host, gesture, touch) {
+            val direct = host.order.immediate(host.fast,label,alternatives,special)
+            val cell = 38.dp.roundToPx()
+            val rise = 44.dp.toPx()
             awaitEachGesture {
                 var first = awaitFirstDown()
                 first.consume()
                 val printable = !special || gesture == "space"
                 val owner = Any()
-                val cell = 38.dp.roundToPx()
-                val keyPosition = anchor.coordinates?.positionInRoot()
-                val origin = host.coordinates?.positionInRoot()
-                val left = (keyPosition?.x ?: 0f) - (origin?.x ?: 0f)
-                val center = left + this.size.width / 2f
-                val top = ((keyPosition?.y ?: 0f) - (origin?.y ?: 0f) - 44.dp.toPx()).roundToInt().coerceAtLeast(0)
+                val position = if (!special && (host.preview || alternatives.isNotEmpty())) {
+                    val parent = host.coordinates
+                    val key = anchor.coordinates
+                    if (parent != null && key != null) parent.localPositionOf(key,Offset.Zero) else Offset.Zero
+                } else Offset.Zero
+                val center = position.x + this.size.width / 2f
+                val top = (position.y - rise).roundToInt().coerceAtLeast(0)
                 fun bubbleLeft(length: Int): Int {
                     val limit = (host.coordinates?.size?.width ?: 0) - length * cell
                     return (center - length * cell / 2f).roundToInt().coerceIn(0,limit.coerceAtLeast(0))
                 }
                 fun press(): PressOrder.Press? {
                     host.order.settle()
-                    touch.set(true)
+                    host.startPress(touch)
                     val key = currentLabel
+                    if (direct) action(key)
                     if (!special && host.preview) host.bubble = Bubble(owner,bubbleLeft(1),top,key,-1)
                     host.feedback()
-                    return if (printable) host.order.begin {
-                        touch.set(false)
+                    return if (printable && !direct) host.order.begin {
+                        host.release(touch)
                         host.hide(owner)
                         action(key)
                     } else null
@@ -232,7 +251,7 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                         }
                         change.consume()
                         if (!change.pressed) {
-                            if (!moved && repeats == 0) {
+                            if (!direct && !moved && repeats == 0) {
                                 val selected = if (choice >= 0) choices[choice].toString() else currentLabel
                                 val pending = ticket
                                 if (pending == null) action(selected) else pending.finish { action(selected) }
@@ -242,7 +261,7 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                     }
                 } finally {
                     ticket?.finish()
-                    touch.set(false)
+                    host.release(touch)
                     host.hide(owner)
                 }
             }

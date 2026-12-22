@@ -154,4 +154,31 @@ class TypingTest {
         assertNull(first.correct("превет"))
         assertEquals("привет",second.correct("превет"))
     }
+
+    @Test fun fastPressOnlyAppliesToUnambiguousLetters() {
+        val order = PressOrder()
+        assertTrue(order.immediate(true,"Ф","",false))
+        assertTrue(order.immediate(true,"b","",false))
+        assertFalse(order.immediate(false,"ф","",false))
+        assertFalse(order.immediate(true,"е","6ё",false))
+        assertFalse(order.immediate(true,"ь","ъ",false))
+        assertFalse(order.immediate(true,"A","",true))
+        assertFalse(order.immediate(true," ","",false))
+    }
+
+    @Test fun rapidEditsCoalesceHintsAndResetAtPauses() {
+        val cadence = TypingCadence()
+        cadence.record(0)
+        cadence.record(75)
+        assertEquals(42L,cadence.hintDelay(42))
+        cadence.record(155)
+        assertEquals(120L,cadence.hintDelay(42))
+        assertEquals(160L,cadence.hintDelay(160))
+        cadence.record(400)
+        assertEquals(42L,cadence.hintDelay(42))
+        cadence.record(450)
+        cadence.record(500)
+        cadence.reset()
+        assertEquals(70L,cadence.hintDelay(70))
+    }
 }
