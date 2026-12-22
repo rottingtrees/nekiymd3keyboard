@@ -120,3 +120,13 @@ val pressPresets = listOf(
     PressPreset("Выраженный",12,65,30),
     PressPreset("Пружинный",9,48,85)
 )
+
+val glideEnabled = booleanPreferencesKey("glide")
+val traceVisible = booleanPreferencesKey("traceVisible")
+val traceWidth = intPreferencesKey("traceWidth")
+val traceColor = intPreferencesKey("traceColor")
+val glideThreshold = intPreferencesKey("glideThreshold")
+val spaceSwitch = booleanPreferencesKey("spaceSwitch")
+val spaceCursor = booleanPreferencesKey("spaceCursor")
+val wordErase = booleanPreferencesKey("wordErase")
+val cursorStep = intPreferencesKey("cursorStep")

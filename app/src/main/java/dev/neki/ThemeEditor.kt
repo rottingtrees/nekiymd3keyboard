@@ -44,7 +44,7 @@ fun Editor.DesignRow() {
 }
 
 @Composable
-private fun ColorDialog(title: String, initial: Color, cancel: () -> Unit, apply: (Int?) -> Unit) {
+fun ColorDialog(title: String, initial: Color, cancel: () -> Unit, apply: (Int?) -> Unit) {
     fun hex(code: Int) = "%06X".format(code and 0xffffff)
     fun components(code: Int) = FloatArray(3).also { android.graphics.Color.colorToHSV(code,it) }
     var hsv by remember { mutableStateOf(components(initial.toArgb())) }

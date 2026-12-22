@@ -32,7 +32,8 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     private val listener = ClipboardManager.OnPrimaryClipChangedListener { capture() }
     private var recording = false
     private var privateField = true
-    private var dictionary = LocalDictionary(emptyList())
+    private var dictionary by mutableStateOf(LocalDictionary(emptyList()))
+    val canGlide get() = !privateField && dictionary.ready
     private var prefs by mutableStateOf<Preferences?>(null)
     private var profile = Profile.NORMAL
     private val handler = Handler(Looper.getMainLooper())
@@ -341,6 +342,29 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         } finally { ic.endBatchEdit() }
         if (success) edited(expected.length, value) else syncContext(0)
         return success
+    }
+
+    fun glide(trace: List<Knot>, capital: Boolean, caps: Boolean): Boolean {
+        if (!active || !canGlide) return false
+        val choices = dictionary.glide(trace,russian).map { word ->
+            when {
+                caps -> word.uppercase()
+                capital || word == "i" -> word.replaceFirstChar { it.uppercase() }
+                else -> word
+            }
+        }
+        val word = choices.firstOrNull() ?: return false
+        val last = buffer.before?.lastOrNull()
+        val space = last != null && (last.isLetterOrDigit() || last in ".,!?;:»)")
+        val version = buffer.version
+        send(if (space) " $word" else word)
+        if (version == buffer.version) return false
+        if (prefs?.enabled(12) == true && choices.size > 1) {
+            handler.removeCallbacks(startLookup)
+            hintVersion = buffer.version
+            hints = Hints(choices)
+        }
+        return true
     }
 
     fun replace(word: String) {

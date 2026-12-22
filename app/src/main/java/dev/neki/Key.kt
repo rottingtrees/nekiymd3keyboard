@@ -17,6 +17,11 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -37,6 +42,15 @@ private data class Bubble(
 
 private class KeySurface(val view: View, p: Preferences) {
     val order = PressOrder()
+    val switchLanguage = p[spaceSwitch] != false
+    val moveCursor = p[spaceCursor] != false
+    val eraseWords = p[wordErase] != false
+    val step = (p[cursorStep] ?: 13).dp
+    val threshold = (p[glideThreshold] ?: 70) / 100f
+    val trail = Path()
+    var revision by mutableIntStateOf(0)
+    var tracing: Any? = null
+    val showTrail = p[traceVisible] != false
     val fast = p.profile() == Profile.FAST
     private var returning: KeyPress? = null
 
@@ -96,6 +110,16 @@ fun KeyHost(p: Preferences, session: Int = 0, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalKeys provides host, LocalKeyStyle provides style, LocalKeyColors provides colors) {
         Box(Modifier.fillMaxWidth().onGloballyPositioned { host.coordinates = it }) {
             content()
+            if (p[glideEnabled] == true && host.showTrail) {
+                val ink = p[traceColor]?.let { Color(it) } ?: scheme.primary
+                val thickness = (p[traceWidth] ?: 5).dp
+                Canvas(Modifier.matchParentSize().graphicsLayer()) {
+                    if (host.revision != 0 && host.tracing != null) {
+                        drawPath(host.trail,ink,alpha = .82f,style = Stroke(thickness.toPx(),
+                            cap = StrokeCap.Round,join = StrokeJoin.Round))
+                    }
+                }
+            }
             KeyPreview(host)
         }
     }
@@ -134,11 +158,13 @@ private fun BoxScope.KeyPreview(host: KeySurface) {
 @Composable
 fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
     special: Boolean = false, alternatives: String = "", gesture: String = "",
+    swipe: ((List<Knot>) -> Boolean)? = null,
     move: (Int) -> Unit = { error("Unexpected gesture") }, tap: (String) -> Unit) {
     val host = LocalKeys.current
     val anchor = remember { Anchor() }
     val currentLabel by rememberUpdatedState(label)
     val currentOptions by rememberUpdatedState(alternatives)
+    val glide by rememberUpdatedState(swipe)
     val action by rememberUpdatedState(tap)
     val drag by rememberUpdatedState(move)
     val scope = rememberCoroutineScope()
@@ -147,8 +173,8 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
     Box(Modifier.weight(width).height(size)
         .onGloballyPositioned { anchor.coordinates = it }
         .semantics { onClick { host.order.settle(); action(label); true } }
-        .pointerInput(label.lowercase(), alternatives.lowercase(), host, gesture, touch) {
-            val direct = host.order.immediate(host.fast,label,alternatives,special)
+        .pointerInput(label.lowercase(), alternatives.lowercase(), host, gesture, touch, swipe != null) {
+            val direct = swipe == null && host.order.immediate(host.fast,label,alternatives,special)
             val cell = 38.dp.roundToPx()
             val rise = 44.dp.toPx()
             awaitEachGesture {
@@ -156,7 +182,7 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                 first.consume()
                 val printable = !special || gesture == "space"
                 val owner = Any()
-                val position = if (!special && (host.preview || alternatives.isNotEmpty())) {
+                val position = if (!special && (host.preview || alternatives.isNotEmpty() || swipe != null)) {
                     val parent = host.coordinates
                     val key = anchor.coordinates
                     if (parent != null && key != null) parent.localPositionOf(key,Offset.Zero) else Offset.Zero
@@ -181,6 +207,11 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                     } else null
                 }
                 var ticket = press()
+                val origin = if (swipe != null) Glide.center(currentLabel.first()) else null
+                val w = this.size.width.toFloat()
+                val h = this.size.height.toFloat()
+                var path: MutableList<Knot>? = null
+                var previous = first.position
                 var choices = ""
                 var choice = -1
                 var repeats = 0
@@ -221,20 +252,49 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                         val change = event.changes.firstOrNull { it.id == first.id } ?: break
                         if (change.isConsumed) break
                         val dx = change.position.x - first.position.x
-                        if (choices.isNotEmpty()) {
+                        val dy = change.position.y - first.position.y
+                        if (origin != null && choices.isEmpty() && (moved ||
+                            dx*dx + dy*dy >= w*w*host.threshold*host.threshold)) {
+                            if (!moved) {
+                                ticket?.detach()
+                                host.hide(owner)
+                                host.release(touch)
+                                moved = true
+                                path = arrayListOf(origin)
+                                previous = first.position
+                                if (host.showTrail) {
+                                    host.tracing = owner
+                                    host.trail.reset()
+                                    host.trail.moveTo(position.x + previous.x,position.y + previous.y)
+                                }
+                            }
+                            val samples = requireNotNull(path)
+                            if ((change.position - previous).getDistance() > w*.08f || !change.pressed) {
+                                val point = Knot(origin.x + (change.position.x/w-.5f)*(if (currentLabel.first().lowercaseChar() in 'a'..'z') 1.1f else 1f),
+                                    origin.y + change.position.y/h-.5f)
+                                if (samples.size < 384) samples.add(point) else samples[samples.lastIndex] = point
+                                if (host.tracing === owner && samples.size < 384) {
+                                    val mid = (previous + change.position) * .5f + position
+                                    host.trail.quadraticBezierTo(position.x + previous.x,position.y + previous.y,mid.x,mid.y)
+                                    host.revision++
+                                }
+                                previous = change.position
+                            }
+                            if (!change.pressed && glide?.invoke(samples) != true) action(currentLabel)
+                        } else if (choices.isNotEmpty()) {
                             val start = bubbleLeft(choices.length)
                             choice = ((center + dx - start) / cell).toInt().coerceIn(choices.indices)
                             host.bubble = Bubble(owner,start,top,choices,choice)
                         } else if (gesture == "space") {
                             if (change.uptimeMillis - first.uptimeMillis < 250 && !moved) {
-                                if (abs(dx) >= 38.dp.toPx()) {
+                                if (host.switchLanguage && abs(dx) >= 38.dp.toPx()) {
                                     ticket?.detach()
                                     drag(0)
                                     moved = true
                                     steps = Int.MAX_VALUE
                                 }
-                            } else if (steps != Int.MAX_VALUE) {
-                                val target = (dx / 13.dp.toPx()).toInt()
+                            } else if (host.moveCursor && steps != Int.MAX_VALUE) {
+                                val target = (dx / host.step.toPx()).toInt()
                                 if (target != steps) {
                                     ticket?.detach()
                                     drag(target - steps)
@@ -242,7 +302,7 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                                     steps = target
                                 }
                             }
-                        } else if (gesture == "delete" && repeats == 0) {
+                        } else if (gesture == "delete" && host.eraseWords && repeats == 0) {
                             while (-dx >= (steps + 1) * 36.dp.toPx()) {
                                 drag(-1)
                                 moved = true
@@ -260,6 +320,11 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                         }
                     }
                 } finally {
+                    if (host.tracing === owner) {
+                        host.tracing = null
+                        host.trail.reset()
+                        host.revision++
+                    }
                     ticket?.finish()
                     host.release(touch)
                     host.hide(owner)

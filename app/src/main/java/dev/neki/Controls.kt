@@ -174,6 +174,28 @@ fun Editor.PerformancePage() {
 
 @Composable
 fun Editor.InputPage() {
+    SectionTitle("Свайп-ввод")
+    Group {
+        Toggle("Вводить слова свайпом",glideEnabled,false)
+        if (p[glideEnabled] == true) {
+            Slide("Порог движения",glideThreshold,70,50..110,"% ширины",5)
+            Toggle("Показывать след",traceVisible,true)
+            if (p[traceVisible] != false) {
+                Slide("Толщина следа",traceWidth,5,2..12)
+                var editing by remember { mutableStateOf(false) }
+                val tint = p[traceColor]?.let { Color(it) } ?: MaterialTheme.colorScheme.primary
+                TextButton({ editing = true }) {
+                    Box(Modifier.size(22.dp).background(tint,RoundedCornerShape(50)))
+                    Text("  Цвет следа")
+                }
+                if (editing) ColorDialog("Цвет следа",tint,{ editing = false }) { color ->
+                    change { if (color == null) remove(traceColor) else this[traceColor] = color }
+                    editing = false
+                }
+            }
+        }
+    }
+    Note("Ведите по буквам и отпустите палец. Между словами появится пробел. Для выбора другого варианта включите подсказки. При свайп-вводе обычная буква подтверждается при отпускании или следующем касании.")
     SectionTitle("Печать")
     Group {
         Toggle(8)
@@ -198,6 +220,12 @@ fun Editor.InputPage() {
     }
     Note("История хранится на устройстве до удаления. Подсказка доступна две минуты. Копии с системной меткой конфиденциальности пропускаются.")
     SectionTitle("Жесты")
+    Group {
+        Toggle("Смена языка по пробелу",spaceSwitch,true)
+        Toggle("Курсор по пробелу",spaceCursor,true)
+        if (p[spaceCursor] != false) Slide("Шаг курсора",cursorStep,13,7..28)
+        Toggle("Удалять слова свайпом",wordErase,true)
+    }
     Note("Смахните по пробелу для смены языка. Удерживайте и ведите для перемещения курсора. Смахните влево от удаления, чтобы стереть несколько слов.")
 }
 
@@ -222,5 +250,5 @@ fun Editor.WordPage() {
         }
     }
     HorizontalDivider()
-    Note("Частотные словари · Robyn Speer, wordfreq 3.1.1 · CC BY-SA 4.0. По 10 000 слов на язык. Источники и лицензия в assets/words.json.")
+    Note("Частотные словари · Robyn Speer, wordfreq 3.1.1 · CC BY-SA 4.0. По 20 000 слов на язык. Источники и лицензия в assets/words.json.")
 }

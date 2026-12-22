@@ -73,6 +73,7 @@ public final class KeyboardCheck extends Instrumentation {
             waitFor("home",() -> text("Моя клавиатура"));
             waitFor("active performance mode",() -> text("Максимальный"));
             runBurst("fast");
+            checkGlide();
             result.putString("stream","Neki: OK, settings and live preview verified\n");
             finish(Activity.RESULT_OK,result);
         } catch (Throwable error) {
@@ -210,7 +211,7 @@ public final class KeyboardCheck extends Instrumentation {
         return null;
     }
 
-    private void runBurst(String mode) throws InterruptedException {
+    private void openEditor(String mode) {
         // Android reconnects the active IME when instrumentation restarts
         // the target process. Do not use a cached pre-restart window list.
         for (int attempt = 0; attempt < 4; attempt++) {
@@ -230,6 +231,63 @@ public final class KeyboardCheck extends Instrumentation {
             return keyboard();
         });
         SystemClock.sleep(700);
+    }
+
+    private void checkGlide() {
+        ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK);
+        SystemClock.sleep(600);
+        launch();
+        if (control("Жесты и подсказки") == null) {
+            AccessibilityNodeInfo list = find(ui.getRootInActiveWindow(), AccessibilityNodeInfo::isScrollable);
+            if (list != null) list.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
+            SystemClock.sleep(600);
+        }
+        clickText("Жесты и подсказки");
+        clickText("Вводить слова свайпом");
+        waitFor("glide preferences",() -> text("Порог движения"));
+        launch();
+        openEditor("glide");
+        swipeWord("привет","Привет");
+        ui.clearCache();
+        tap(center(waitFor("language key",() -> find(keyboard(), n ->
+                "Сменить язык".equals(n.getContentDescription())))));
+        SystemClock.sleep(700);
+        swipeWord("hello","Привет hello");
+        Bundle data = new Bundle();
+        data.putString("stream","Neki: Russian and English swipe input verified\n");
+        sendStatus(0,data);
+    }
+
+    private void swipeWord(String word, String expected) {
+        List<PointF> points = new ArrayList<>();
+        for (int i = 0; i < word.length(); i++) {
+            String letter = word.substring(i,i+1);
+            points.add(center(waitFor("letter " + letter, () -> {
+                ui.clearCache();
+                return find(keyboard(), n -> n.getText() != null && letter.equalsIgnoreCase(n.getText().toString()));
+            })));
+        }
+        long down = SystemClock.uptimeMillis();
+        inject(down,MotionEvent.ACTION_DOWN,points.get(0));
+        for (int i = 1; i < points.size(); i++) {
+            SystemClock.sleep(60);
+            inject(down,MotionEvent.ACTION_MOVE,points.get(i));
+        }
+        SystemClock.sleep(60);
+        inject(down,MotionEvent.ACTION_UP,points.get(points.size()-1));
+        String actual = "";
+        for (int i = 0; i < 30; i++) {
+            SystemClock.sleep(100);
+            ui.clearCache();
+            AccessibilityNodeInfo editor = field();
+            if (editor != null) actual = String.valueOf(editor.getText());
+            if (expected.equals(actual)) return;
+        }
+        throw new AssertionError("Swiped " + word + ", got " + actual + ", expected " + expected);
+    }
+
+    private void runBurst(String mode) throws InterruptedException {
+        openEditor(mode);
         changes.clear();
         commits.clear();
         frames.clear();

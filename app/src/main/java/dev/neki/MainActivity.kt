@@ -152,7 +152,7 @@ private fun Home(editor: Editor, selected: Boolean, enabled: Boolean, open: (Pag
             Text("Neki", Modifier.weight(1f).padding(start = 10.dp),
                 style = MaterialTheme.typography.headlineLarge,fontWeight = FontWeight.Bold)
             Surface(shape = RoundedCornerShape(50), color = c.secondaryContainer) {
-                Text("1.5.1",Modifier.padding(horizontal = 14.dp, vertical = 6.dp),style = MaterialTheme.typography.labelLarge)
+                Text("1.6",Modifier.padding(horizontal = 14.dp, vertical = 6.dp),style = MaterialTheme.typography.labelLarge)
             }
         }
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp))

@@ -20,7 +20,15 @@ class LocalDictionary(private val index: WordIndex) : Dictionary {
     var personal: Set<String>
         get() = personalIndex.values.toSet()
         set(value) { personalIndex = value.associateBy { it.lowercase() } }
+    fun glide(trace: List<Knot>, ru: Boolean) = Glide.decode(trace,ru,index,personalIndex.keys)
+    val ready get() = index.rank.isNotEmpty()
     private val fixes = mapOf(
+        "здрвствуйте" to "здравствуйте", "здравствуте" to "здравствуйте",
+        "пожалуйтса" to "пожалуйста", "превед" to "привет",
+        "клавитура" to "клавиатура",
+        "извените" to "извините", "сдесь" to "здесь", "вообщем" to "в общем",
+        "definately" to "definitely", "seperate" to "separate", "wierd" to "weird",
+        "mesage" to "message", "keybord" to "keyboard", "tahnk" to "thank",
         "превет" to "привет", "привте" to "привет", "првиет" to "привет",
         "спасбо" to "спасибо", "спосибо" to "спасибо", "спасибл" to "спасибо",
         "севодня" to "сегодня", "сегодян" to "сегодня", "завтро" to "завтра",
@@ -155,6 +163,10 @@ class LocalDictionary(private val index: WordIndex) : Dictionary {
 
         val phrases = """
             привет:как всем тебе
+            привет как:дела ты настроение
+            давай встретимся:завтра сегодня вечером
+            большое:спасибо удовольствие значение
+            напомни:мне пожалуйста завтра
             как:дела ты это
             как у:тебя вас него
             у тебя:дела есть всё
@@ -205,6 +217,12 @@ class LocalDictionary(private val index: WordIndex) : Dictionary {
             позвони:мне пожалуйста когда
             напиши:мне пожалуйста когда
             hello:world there everyone
+            i would:like love prefer
+            would you:like please mind
+            let us:know go see
+            on my:way phone own
+            i need:to help a
+            nice to:meet see hear
             hi:there how everyone
             how:are do much
             how are:you things we

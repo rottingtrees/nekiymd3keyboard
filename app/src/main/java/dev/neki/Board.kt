@@ -26,8 +26,6 @@ import android.os.SystemClock
 import androidx.compose.ui.platform.LocalConfiguration
 
 
-internal val english = listOf("qwertyuiop","asdfghjkl","zxcvbnm")
-val russian = listOf("йцукенгшщзх","фывапролджэ","ячсмитьбю")
 internal val symbols = listOf("1234567890","@#₽%&-*+()", "!?/:;’\"")
 private val extra = listOf("~`|•√π÷×¶∆","£€$¢^°={}","\\<>[]_©")
 internal val variants = mapOf('е' to "ё", 'ь' to "ъ", 'х' to "ъ", 'а' to "á", 'и' to "й",
@@ -146,7 +144,18 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
                                             "1234567890-+".getOrNull(j)?.toString().orEmpty() else "") +
                                             variants[ch].orEmpty()
                                         Key(if (displayShift > 0) ch.uppercase() else ch.toString(),size,
-                                            alternatives = if (displayShift > 0) options.uppercase() else options, tap = ::type)
+                                            alternatives = if (displayShift > 0) options.uppercase() else options,
+                                            swipe = if (layer == 0 && !search && p[glideEnabled] == true && ime.canGlide) {
+                                                { path ->
+                                                    val accepted = ime.glide(path,upper(),shift == 2)
+                                                    if (accepted) {
+                                                        if (shift == 1) shift = 0
+                                                        suppressAuto = false
+                                                        last = 0L
+                                                    }
+                                                    accepted
+                                                }
+                                            } else null, tap = ::type)
                                     }
                                     if (i == 2) Key("⌫",size,sideWeight,true,gesture = "delete",move = {
                                         if (search) query = query.trimEnd().dropLastWhile { !it.isWhitespace() }
