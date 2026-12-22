@@ -88,13 +88,13 @@ object Glide {
             if (best.size > 3) best.removeAt(3)
         }
         for (word in personal) score(word,-.08f)
-        for ((initial,words) in index.byInitial) {
+        for ((initial,groups) in index.byEndpoints) {
             if ((initial in 'a'..'z') == ru) continue
             val origin = center(initial) ?: continue
             if (origin.distance(trace.first()) > 1.28f) continue
-            for (word in words) {
-                if ((center(word.last()) ?: continue).distance(trace.last()) > 1.34f) continue
-                score(word,.14f * index.rank.getValue(word)/index.rank.size)
+            for ((end,words) in groups) {
+                if ((center(end) ?: continue).distance(trace.last()) > 1.34f) continue
+                for (word in words) score(word,.14f * index.rank.getValue(word)/index.rank.size)
             }
         }
         return best.map { it.first }

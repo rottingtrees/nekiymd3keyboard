@@ -8,8 +8,17 @@ interface Dictionary {
 // Only the public word list is shared. Personal entries belong to the IME instance.
 class WordIndex(words: List<String>) {
     val byInitial = words.groupBy { it.first() }
+    val byEndpoints = byInitial.mapValues { (_,group) -> group.groupBy { it.last() } }
     val byPair = words.groupBy { it.take(2) }
     val byEnding = words.groupBy { it.takeLast(2) }
+    val frequent = buildSet {
+        var latin = 0
+        var cyrillic = 0
+        for (word in words) {
+            val order = if (word.first() in 'a'..'z') latin++ else cyrillic++
+            if (order < 1500) add(word)
+        }
+    }
     val rank = words.withIndex().associate { it.value to it.index }
 }
 
@@ -45,8 +54,8 @@ class LocalDictionary(private val index: WordIndex) : Dictionary {
         else -> word
     }
 
-    // Constant number of lookups for common fixes. The only candidates checked
-    // during a fast space press are direct fixes, transpositions and duplicates.
+    // Keep uncertain substitutions in the suggestion strip. A single wrong
+    // neighbour can be corrected only if it identifies one common long word.
     override fun correct(word: String): String? {
         if (word.length !in 3..20) return null
         val key = word.lowercase()
@@ -61,6 +70,25 @@ class LocalDictionary(private val index: WordIndex) : Dictionary {
             if (candidate !in rank) continue
             if (answer != null && answer != candidate) return null
             answer = candidate
+        }
+        if (answer == null && key.length >= 6) {
+            val first = key.take(2)
+            fun consider(candidate: String): Boolean {
+                if (candidate.length != key.length) return true
+                var i = 0
+                while (i < key.length && key[i] == candidate[i]) i++
+                if (i == key.length || candidate[i] !in adjacent[key[i]].orEmpty() ||
+                    !key.regionMatches(i+1,candidate,i+1,key.length-i-1)) return true
+                if (answer != null && answer != candidate) return false
+                answer = candidate
+                return true
+            }
+            for (candidate in index.byPair[first].orEmpty()) if (!consider(candidate)) return null
+            for (candidate in index.byEnding[key.takeLast(2)].orEmpty()) {
+                if (!candidate.startsWith(first) && !consider(candidate)) return null
+            }
+            val match = answer ?: return null
+            if (match !in index.frequent) return null
         }
         return answer?.let { matchCase(it,word) }
     }

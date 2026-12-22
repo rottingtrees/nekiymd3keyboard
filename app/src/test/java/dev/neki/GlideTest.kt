@@ -20,4 +20,15 @@ class GlideTest {
         assertEquals("hello",Glide.decode(path("helo"),false,index,emptySet()).first())
         assertEquals("неки",Glide.decode(path("неки"),true,index,setOf("неки")).first())
     }
+
+    @Test fun adjacentTyposMustBeUnambiguous() {
+        val dictionary = LocalDictionary(listOf("friend","привет","almost","posted","pasted"))
+        assertEquals("friend",dictionary.correct("fruend"))
+        assertEquals("Привет",dictionary.correct("Привкт"))
+        assertNull(dictionary.correct("almost"))
+        assertNull(dictionary.correct("FrUend"))
+        assertNull(LocalDictionary(listOf("friend","fryend")).correct("fruend"))
+        dictionary.personal = setOf("fruend")
+        assertNull(dictionary.correct("fruend"))
+    }
 }

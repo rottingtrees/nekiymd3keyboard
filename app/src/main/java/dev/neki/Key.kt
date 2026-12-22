@@ -155,6 +155,7 @@ private fun BoxScope.KeyPreview(host: KeySurface) {
     }
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
     special: Boolean = false, alternatives: String = "", gesture: String = "",
@@ -209,6 +210,7 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                 var ticket = press()
                 val origin = if (swipe != null) Glide.center(currentLabel.first()) else null
                 val w = this.size.width.toFloat()
+                val pitch = if (currentLabel.first().lowercaseChar() in 'a'..'z') 1.1f else 1f
                 val h = this.size.height.toFloat()
                 var path: MutableList<Knot>? = null
                 var previous = first.position
@@ -269,17 +271,20 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                                 }
                             }
                             val samples = requireNotNull(path)
-                            if ((change.position - previous).getDistance() > w*.08f || !change.pressed) {
-                                val point = Knot(origin.x + (change.position.x/w-.5f)*(if (currentLabel.first().lowercaseChar() in 'a'..'z') 1.1f else 1f),
-                                    origin.y + change.position.y/h-.5f)
+                            fun appendPoint(at: Offset, finalPoint: Boolean) {
+                                if (!finalPoint && (at - previous).getDistance() <= w*.08f) return
+                                val point = Knot(origin.x + (at.x/w-.5f)*pitch,origin.y + at.y/h-.5f)
                                 if (samples.size < 384) samples.add(point) else samples[samples.lastIndex] = point
                                 if (host.tracing === owner && samples.size < 384) {
-                                    val mid = (previous + change.position) * .5f + position
+                                    val mid = (previous + at) * .5f + position
                                     host.trail.quadraticBezierTo(position.x + previous.x,position.y + previous.y,mid.x,mid.y)
                                     host.revision++
                                 }
-                                previous = change.position
+                                previous = at
                             }
+                            // Android can deliver several turns in one motion event.
+                            for (past in change.historical) appendPoint(past.position,false)
+                            appendPoint(change.position,!change.pressed)
                             if (!change.pressed && glide?.invoke(samples) != true) action(currentLabel)
                         } else if (choices.isNotEmpty()) {
                             val start = bubbleLeft(choices.length)
