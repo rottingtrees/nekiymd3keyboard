@@ -58,6 +58,8 @@ public final class KeyboardCheck extends Instrumentation {
         try {
             ui = getUiAutomation();
             AccessibilityServiceInfo info = ui.getServiceInfo();
+            info.eventTypes = AccessibilityEvent.TYPES_ALL_MASK;
+            info.notificationTimeout = 0;
             info.flags |= AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
             ui.setServiceInfo(info);
             launch();
@@ -106,6 +108,9 @@ public final class KeyboardCheck extends Instrumentation {
     }
 
     private AccessibilityNodeInfo text(String label) {
+        // Read a new semantics tree after a Compose state change. Some Android
+        // images do not send a content-changed event to an automation service.
+        ui.clearCache();
         return find(ui.getRootInActiveWindow(), n -> n.getText() != null &&
                 n.getText().toString().contains(label));
     }
@@ -289,11 +294,16 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkMotion(boolean enabled) {
         String label = "Проваливание клавиш";
-        waitFor(label + " checked=" + enabled,() -> {
+        String actual = "";
+        for (int attempt = 0; attempt < 30; attempt++) {
             AccessibilityNodeInfo node = control(label);
-            if (node == null || !node.isCheckable() || node.isChecked() != enabled) return null;
-            return (text("Глубина") != null) == enabled ? node : null;
-        });
+            boolean depth = text("Глубина") != null;
+            if (node != null && node.isCheckable() && node.isChecked() == enabled && depth == enabled) return;
+            actual = "depth visible=" + depth + ", switch=" + (node == null ? "absent" :
+                    node.getClassName() + " checked=" + node.isChecked() + " checkable=" + node.isCheckable());
+            SystemClock.sleep(150);
+        }
+        throw new AssertionError("Expected motion " + enabled + ", " + actual);
     }
 
     private void settings() {
@@ -303,7 +313,7 @@ public final class KeyboardCheck extends Instrumentation {
         clickText("Нажатия");
         waitFor("interactive preview",() -> text("Нажмите любую букву"));
         checkMotion(true);
-        clickText("Проваливание клавиш");
+        tap(center(waitFor("motion switch",() -> control("Проваливание клавиш"))));
         checkMotion(false);
         ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK);
         waitFor("home",() -> text("Моя клавиатура"));
