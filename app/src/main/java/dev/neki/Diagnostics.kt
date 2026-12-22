@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -26,6 +27,10 @@ class NekiApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        CoroutineScope(Dispatchers.IO).launch {
+            store.data.map { (it[clipExpiry] ?: 0) > 0 || (it.enabled(7) && it[shotFolder] != null) }
+                .distinctUntilChanged().collect { scheduleClips(it) }
+        }
         val previous = Thread.getDefaultUncaughtExceptionHandler() ?: return
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             try {

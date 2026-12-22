@@ -120,6 +120,14 @@ public final class KeyboardCheck extends Instrumentation {
             boardControl("Українська");
             SystemClock.sleep(800);
             swipeWord("привіт","Привіт");
+            launch();
+            openEditor("clipboard");
+            runOnMainSync(() -> getTargetContext().getSystemService(android.content.ClipboardManager.class)
+                    .setPrimaryClip(android.content.ClipData.newPlainText("Neki","Neki clipboard test")));
+            SystemClock.sleep(1800);
+            tap(boardControl("Буфер обмена"));
+            tap(boardControl("Neki clipboard test"));
+            expectEditor("Neki clipboard test");
             result.putString("stream","Neki: OK, settings and live preview verified\n");
             finish(Activity.RESULT_OK,result);
         } catch (Throwable error) {
@@ -817,7 +825,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("1.17");
+        clickText("1.18");
         waitFor("change log",() -> text("Что нового"));
         clickText("Закрыть");
         clickText("Оформление");

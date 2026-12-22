@@ -27,7 +27,7 @@ internal object Backup {
     private val magic = "NEKI-1\n".toByteArray()
     private const val MB = 1024 * 1024
     private val integers = mapOf(
-        correctionLevel to 0..2,
+        clipPreviewSeconds to 1..15, clipExpiry to expiryHours.indices, correctionLevel to 0..2,
         holdTime to 200..800, deleteSpeed to 50..175, strength to 1..100, touchOffset to -2..2,
         powerMode to 0..2, cursorStep to 7..28, glideThreshold to 50..110, traceWidth to 2..12,
         toneKey to 0..6, traceColor to Int.MIN_VALUE..Int.MAX_VALUE

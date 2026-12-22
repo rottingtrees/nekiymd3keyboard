@@ -14,7 +14,7 @@ import androidx.datastore.preferences.core.*
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +33,22 @@ fun Clips(ime: Keyboard, area: Dp, query: String, search: () -> Unit, reset: () 
             }
         }.flowOn(Dispatchers.Default)
     }.collectAsState(initial = emptyList())
+    var filter by remember { mutableIntStateOf(0) }
+    var folder by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf(false) }
+    val folders = remember(entries) { entries.map { it.clip.folder }.filter(String::isNotEmpty).distinct() }
+    val visible = remember(entries,filter,folder) {
+        entries.filter { (c,_) ->
+            (folder !in folders || c.folder == folder) && when (filter) {
+                1 -> c.image.isEmpty()
+                2 -> c.image.isNotEmpty() && !c.screenshot
+                3 -> c.screenshot
+                4 -> c.favorite
+                5 -> c.pinned
+                else -> true
+            }
+        }
+    }
     var expanded by remember { mutableLongStateOf(-1L) }
     val scope = rememberCoroutineScope()
     fun insert(id: Long) {
@@ -58,33 +74,83 @@ fun Clips(ime: Keyboard, area: Dp, query: String, search: () -> Unit, reset: () 
         }
     }
     Column(Modifier.fillMaxWidth().height(area)) {
-        Row(Modifier.horizontalScroll(rememberScrollState())) {
-            TextButton(search) { Text("Поиск  " + query.take(12)) }
-            if (query.isNotEmpty()) TextButton(reset) { Text("Сброс") }
-            TextButton({ ime.lifecycleScope.launch { dao.clear() } }) { Text("Очистить незакреплённые") }
+        if (confirm) {
+            Column(Modifier.padding(12.dp)) {
+                Text("Удалить из всех папок всё, кроме избранного и закреплённого?")
+                Row {
+                    TextButton({ confirm = false }) { Text("Отмена") }
+                    TextButton({
+                        confirm = false
+                        ime.lifecycleScope.launch { ime.removeClips() }
+                    }) { Text("Удалить") }
+                }
+            }
+            return@Column
         }
-        if (entries.isEmpty()) Text(if (query.isEmpty()) "Буфер пуст" else "Совпадений нет",
+        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(search) { Text("Поиск " + query.take(12)) }
+            if (query.isNotEmpty()) TextButton(reset) { Text("Сброс") }
+            listOf("Все","Текст","Фото","Снимки","Избранное","Закреплено").forEachIndexed { i,label ->
+                FilterChip(filter == i && folder !in folders,{
+                    filter = i
+                    folder = ""
+                },{ Text(label) })
+            }
+            folders.forEach { name ->
+                FilterChip(folder == name,{ folder = name; filter = 0 },{ Text("▸ $name") })
+            }
+            TextButton({ confirm = true }) { Text("Очистить") }
+        }
+        if (visible.isEmpty()) Text(if (query.isEmpty() && entries.isEmpty()) "Буфер пуст" else "Совпадений нет",
             Modifier.padding(16.dp))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            entries.forEach { (clip,preview) ->
+            visible.forEach { (clip,preview) ->
                 val open = expanded == clip.id
+                val photo = clip.image.isNotEmpty()
+                val paste = { if (photo) ime.insertImage(clip.image) else insert(clip.id) }
                 item(key = clip.id) {
                     Card(shape = RoundedCornerShape(20.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(preview,Modifier.weight(1f).clickable { insert(clip.id) }.padding(12.dp),
-                                maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            TextButton({ expanded = if (open) -1 else clip.id }) { Text(if (open) "▲" else "▼") }
-                            TextButton({ ime.lifecycleScope.launch { dao.update(clip.copy(pinned = !clip.pinned)) } }) {
-                                Text(if (clip.pinned) "★" else "☆")
+                            Row(Modifier.weight(1f).clickable(onClick = paste).padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                if (photo) ClipPhoto(clip.image,Modifier.size(48.dp))
+                                Column(Modifier.padding(start = 4.dp)) {
+                                    if (clip.folder.isNotEmpty() || clip.pinned)
+                                        Text(listOf(if (clip.pinned) "Закреплено" else "",clip.folder)
+                                            .filter(String::isNotEmpty).joinToString(" · "),
+                                            style = MaterialTheme.typography.labelSmall,maxLines = 1)
+                                    Text(when {
+                                        clip.screenshot -> "Снимок экрана"
+                                        photo -> "Фото"
+                                        else -> preview
+                                    },maxLines = 2,overflow = TextOverflow.Ellipsis)
+                                }
                             }
-                            TextButton({ ime.lifecycleScope.launch { dao.delete(clip) } }) { Text("✕") }
+                            IconButton({ ime.lifecycleScope.launch { dao.favorite(clip.id) } },
+                                Modifier.semantics { contentDescription = if (clip.favorite) "Из избранного" else "В избранное" }) {
+                                Text(if (clip.favorite) "★" else "☆",fontSize = 22.sp)
+                            }
+                            IconButton({ expanded = if (open) -1 else clip.id },
+                                Modifier.semantics { contentDescription = if (open) "Свернуть" else "Действия" }) {
+                                Text(if (open) "▲" else "▼")
+                            }
+                        }
+                        if (open) Row(Modifier.horizontalScroll(rememberScrollState())) {
+                            TextButton({
+                                ime.startActivity(Intent(ime,ClipEditor::class.java).putExtra("id",clip.id)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            }) { Text(if (photo) "Папка" else "Изменить") }
+                            TextButton({ ime.lifecycleScope.launch { dao.pin(clip.id) } }) {
+                                Text(if (clip.pinned) "Открепить" else "Закрепить")
+                            }
+                            TextButton({ ime.lifecycleScope.launch { ime.removeClips(clip.id) } }) { Text("Удалить") }
                         }
                     }
                 }
-                if (open) {
-                    items(blocks) { block ->
-                        Text(block, Modifier.fillMaxWidth().clickable { insert(clip.id) }.padding(horizontal = 12.dp))
-                    }
+                if (open && photo) item {
+                    ClipPhoto(clip.image,Modifier.fillMaxWidth().height(area*.75f).clickable(onClick = paste),true)
+                } else if (open) items(blocks) { block ->
+                    Text(block,Modifier.fillMaxWidth().clickable(onClick = paste).padding(horizontal = 12.dp))
                 }
             }
         }

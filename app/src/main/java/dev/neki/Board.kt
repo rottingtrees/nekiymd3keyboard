@@ -334,7 +334,7 @@ private fun Toolbar(ime: Keyboard, panel: String, query: String, target: String,
     val ink = c.board.ink()
     val hints = ime.hints
     val clip = ime.pastePreview
-    val offerPaste = clip.isNotBlank() && (hints.nextWord || hints.words.isEmpty())
+    val offerPaste = clip.isNotBlank()
     val hasContent = panel.isEmpty() && (offerPaste || hints.words.isNotEmpty())
     Row(Modifier.fillMaxWidth().height(46.dp).padding(horizontal = 5.dp,vertical = 3.dp)
         .background(lerp(c.board,ink,.065f).copy(alpha = .86f),RoundedCornerShape(50)),
@@ -356,7 +356,8 @@ private fun Toolbar(ime: Keyboard, panel: String, query: String, target: String,
                         shape = RoundedCornerShape(50), color = c.action, contentColor = c.symbol) {
                         Row(Modifier.padding(horizontal = 12.dp,vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            KeyLabel("▤",LocalContentColor.current)
+                            if (ime.previewImage.isEmpty()) KeyLabel("▤",LocalContentColor.current)
+                            else ClipPhoto(ime.previewImage,Modifier.size(26.dp).clip(RoundedCornerShape(8.dp)))
                             Text(clip,Modifier.padding(start = 8.dp),maxLines = 1,overflow = TextOverflow.Ellipsis)
                         }
                     }

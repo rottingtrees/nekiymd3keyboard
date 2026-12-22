@@ -9,7 +9,6 @@ import android.view.inputmethod.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.*
-import androidx.room.Room
 import androidx.savedstate.*
 
 import android.os.Build
@@ -28,9 +27,12 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     override val viewModelStore = ViewModelStore()
     private val controller = SavedStateRegistryController.create(this)
     override val savedStateRegistry get() = controller.savedStateRegistry
-    private val database = lazy { Room.databaseBuilder(applicationContext, DatabaseFile::class.java, "history.db").build() }
-    private val db by database
-    val history by lazy { db.history() }
+    val history by lazy { ClipStore.history(applicationContext) }
+    private val stamps by lazy { getSharedPreferences("clipboard-state",MODE_PRIVATE) }
+    private var scan: Job? = null
+    var previewImage by mutableStateOf("")
+        private set
+    private var copiedImage = ""
     private val clipboard by lazy { getSystemService(ClipboardManager::class.java)!! }
     private val listener = ClipboardManager.OnPrimaryClipChangedListener { capture() }
     private var recording = false
@@ -145,7 +147,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         }
         lifecycleScope.launch {
             store.data.collect { config ->
-                val changed = prefs?.enabled(10) != config.enabled(10) || recording != config.enabled(7)
+                val changed = prefs?.get(clipImages) != config[clipImages] || prefs?.enabled(10) != config.enabled(10) || recording != config.enabled(7)
                 val old = prefs
                 prefs = config
                 val order = Language.enabled(config[languageOrder])
@@ -178,38 +180,82 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     private fun capture() {
         previewExpiry?.cancel()
         pastePreview = ""
+        previewImage = ""
         if (!recording) return
         val data = safeClip() ?: return
-        val text = clipText(data)
-        if (text.isEmpty()) return
         val timestamp = data.description.timestamp
-        if (timestamp == 0L || timestamp != recordedAt) {
+        val text = clipText(data)
+        val images = if (prefs?.get(clipImages) == true && data.description.hasMimeType("image/*"))
+            (0 until data.itemCount).mapNotNull { data.getItemAt(it).uri }.distinct() else emptyList()
+        if (timestamp != recordedAt || timestamp == 0L) {
             recordedAt = timestamp
-            lifecycleScope.launch { history.save(text) }
+            copiedImage = ""
+            if (timestamp == 0L || timestamp != stamps.getLong("saved",0L)) {
+                if (text.isNotEmpty() || images.isNotEmpty()) {
+                    stamps.edit().putLong("saved",timestamp).apply()
+                    lifecycleScope.launch {
+                        if (text.isNotEmpty()) history.save(text)
+                        for (uri in images) {
+                            val saved = keepImage(uri,false) ?: continue
+                            if (recordedAt == timestamp && copiedImage.isEmpty()) {
+                                copiedImage = saved.image
+                                if (text.isEmpty() && safeClip()?.description?.timestamp == timestamp)
+                                    offerClip(timestamp,"Фото",saved.image)
+                            }
+                        }
+                    }
+                }
+            }
         }
-        if (!active || privateField || prefs?.enabled(10) != true) return
-        val age = System.currentTimeMillis() - timestamp
-        if (age !in 0L..119999L || timestamp == dismissedTimestamp) return
+        if (text.isNotBlank()) offerClip(timestamp,text.take(56).replace('\n',' '),"")
+        else if (images.isNotEmpty() && copiedImage.isNotEmpty()) offerClip(timestamp,"Фото",copiedImage)
+    }
+
+    private fun offerClip(timestamp: Long,label: String,image: String) {
+        if (!active || privateField || !recording || prefs?.enabled(10) != true) return
+        if (System.currentTimeMillis() - timestamp !in 0L..119999L || timestamp == dismissedTimestamp) return
         previewTimestamp = timestamp
-        pastePreview = text.take(56).replace('\n', ' ')
+        previewImage = image
+        pastePreview = label
+        previewExpiry?.cancel()
         previewExpiry = lifecycleScope.launch {
-            delay(120000L - age)
-            pastePreview = ""
+            delay((prefs?.get(clipPreviewSeconds) ?: 1)*1000L)
+            dismissPaste()
         }
     }
 
     fun dismissPaste() {
         dismissedTimestamp = previewTimestamp
         pastePreview = ""
+        previewImage = ""
         previewExpiry?.cancel()
     }
 
     fun paste() {
+        val image = previewImage
         dismissPaste()
         if (privateField || !recording) return
         val data = safeClip() ?: return
-        if (data.description.timestamp == previewTimestamp) send(clipText(data))
+        if (data.description.timestamp != previewTimestamp) return
+        if (image.isNotEmpty()) insertImage(image) else send(clipText(data))
     }
+
+    private fun refreshHistory() {
+        scan?.cancel()
+        scan = lifecycleScope.launch {
+            if ((prefs?.get(clipExpiry) ?: 0) == 0 && prefs?.get(shotFolder) == null) return@launch
+            do {
+                try {
+                    refreshClips()
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    return@launch
+                }
+                delay(6000)
+            } while (active && recording && prefs?.get(shotFolder) != null)
+        }
+    }
+
 
     override fun onCreateInputView(): View {
         floatingBounds = null
@@ -345,11 +391,13 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         updateHints()
         syncContext(0)
         capture()
+        refreshHistory()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
         lifecycle.currentState = Lifecycle.State.CREATED
         active = false
+        scan?.cancel()
         pastePreview = ""
         previewExpiry?.cancel()
         resetEdits()
@@ -368,7 +416,6 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         lifecycle.currentState = Lifecycle.State.DESTROYED
         viewModelStore.clear()
         handler.removeCallbacksAndMessages(null)
-        if (database.isInitialized()) db.close()
         super.onDestroy()
     }
 

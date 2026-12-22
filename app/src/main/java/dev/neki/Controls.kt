@@ -296,11 +296,7 @@ fun Editor.InputPage() {
     }
     Note("Палец ложится ниже буквы — сдвиньте вправо. Если выше — влево.")
     SectionTitle("Буфер обмена")
-    Group {
-        Toggle(7)
-        if (p.enabled(7)) Toggle(10)
-    }
-    Note("История хранится на устройстве до удаления. Подсказка доступна две минуты. Копии с системной меткой конфиденциальности пропускаются.")
+    ClipboardSettings()
     SectionTitle("Жесты")
     Group {
         Toggle("Смена языка по пробелу",spaceSwitch,true)
