@@ -240,6 +240,14 @@ public final class KeyboardCheck extends Instrumentation {
         return find(ui.getRootInActiveWindow(),n -> label.equals(n.getContentDescription()));
     }
 
+    private PointF boardControl(String title) {
+        return center(waitFor(title, () -> {
+            ui.clearCache();
+            return find(keyboard(), n -> title.equals(n.getContentDescription()) ||
+                    title.equalsIgnoreCase(String.valueOf(n.getText())));
+        }));
+    }
+
     private void checkSymbols() {
         launch();
         openEditor("symbols");
@@ -262,8 +270,33 @@ public final class KeyboardCheck extends Instrumentation {
                 return editor != null && target.equals(String.valueOf(editor.getText())) ? editor : null;
             });
         }
+        float full = boardControl("Символы").x;
+        tap(boardControl("Режим одной руки"));
+        PointF moveLeft = boardControl("Переместить влево");
+        require(boardControl("Символы").x > full + 10,"Board did not move right");
+        tap(moveLeft);
+        boardControl("Переместить вправо");
+        require(boardControl("Символы").x < full - 10,"Board did not move left");
+        tap(boardControl("На всю ширину"));
+        boardControl("Режим одной руки");
+        require(Math.abs(boardControl("Символы").x - full) < 3,"Full width lost");
+        tap(boardControl("Инструменты"));
+        tap(boardControl("Шрифты"));
+        tap(boardControl("𝐀𝐛𝐜 𝟏𝟐𝟑"));
+        boardControl("Обычный");
+        SystemClock.sleep(400);
+        tap(boardControl("q"));
+        waitFor("only styled Q after emoji", () -> {
+            ui.clearCache();
+            AccessibilityNodeInfo editor = field();
+            if (editor == null) return null;
+            String actual = String.valueOf(editor.getText());
+            return ("←😀𝐪".equals(actual) || "←😀𝐐".equals(actual)) ? editor : null;
+        });
+        tap(boardControl("Обычный"));
+        boardControl("Сменить язык");
         Bundle data = new Bundle();
-        data.putString("stream","Neki: Unicode and emoji inserted into editor\n");
+        data.putString("stream","Neki: one-handed layout and decorative typing verified. Unicode and emoji inserted into editor\n");
         sendStatus(0,data);
     }
 

@@ -41,7 +41,7 @@ fun codeLabel(value: String) = value.codePoints().toArray().joinToString(" ") { 
 private val faces = listOf("(づ｡◕‿‿◕｡)づ","(◕‿◕)","¯\\_(ツ)_/¯","(╯°□°）╯︵ ┻━┻","(ಥ﹏ಥ)","(≧▽≦)","(¬‿¬)","ʕ•ᴥ•ʔ","(•̀ᴗ•́)و","(｡♥‿♥｡)","(づ￣ ³￣)づ","(ᵔᴥᵔ)","(ง'̀-'́)ง","(✿◠‿◠)","(・_・;)","(⌐■_■)","♪(๑ᴖ◡ᴖ๑)♪","(￣▽￣)ノ")
 private val tones = listOf("","🏻","🏼","🏽","🏾","🏿")
 private val modifiers = Regex("[🏻-🏿]")
-private data class Symbol(val value: String,val name: String = "")
+private data class Symbol(val value: String,val name: String = "", val previewStyle: Int? = null)
 
 private object Catalog {
     private val blocks = linkedMapOf<String,List<IntRange>>()
@@ -109,7 +109,7 @@ private fun strings(raw: String?) = JSONArray(raw ?: "[]").let { a -> List(a.len
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun Characters(ime: Keyboard,p: Preferences,area: Dp,emoji: Boolean,query: String,group: String,choose: (String) -> Unit,search: () -> Unit,clear: () -> Unit) {
+fun Characters(ime: Keyboard,p: Preferences,area: Dp,emoji: Boolean,query: String,group: String,choose: (String) -> Unit,search: () -> Unit,clear: () -> Unit,selectStyle: (Int) -> Unit) {
     val local = remember(emoji) {
         if (emoji) emptyMap() else {
             val json = JSONObject(ime.assets.open("unicode_symbols.json").bufferedReader().use { it.readText() })
@@ -144,7 +144,8 @@ fun Characters(ime: Keyboard,p: Preferences,area: Dp,emoji: Boolean,query: Strin
         value = null
         value = withContext(Dispatchers.IO) {
             val list = when {
-                decorative -> (0..3).map { Symbol(decorate(query.ifBlank { "Abc 123" },it)) }
+                decorative && query.isBlank() -> (0..3).map { Symbol(decorate("Abc 123",it),previewStyle = it) }
+                decorative -> (0..3).map { Symbol(decorate(query,it)) }
                 query.isNotBlank() -> Catalog.read(ime,emoji,group,query,tone)
                 group == "Недавние" -> (strings(p[symbolHistory])+p[recent].orEmpty().split(" ")).filter { it.isNotEmpty() }.distinct().map { Symbol(it) }
                 group == "Избранное" -> favorite.map { Symbol(it) }
@@ -225,6 +226,9 @@ fun Characters(ime: Keyboard,p: Preferences,area: Dp,emoji: Boolean,query: Strin
                 FilterChip(group == label && (query.isBlank() || decorative),{ clear(); choose(label) },{ Text(label) })
             }
         }
+        if (decorative && query.isBlank()) {
+            Text("Выберите стиль для набора латиницы и цифр",style = MaterialTheme.typography.labelMedium)
+        }
         val current = results
         when {
             current == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -233,8 +237,10 @@ fun Characters(ime: Keyboard,p: Preferences,area: Dp,emoji: Boolean,query: Strin
                 LazyVerticalGrid(GridCells.Adaptive(if (decorative) 260.dp else if (group == "Каомодзи" || group in custom ||
                     group == "Недавние" || group == "Избранное") 88.dp else 44.dp)) {
                     items(current) { entry ->
-                        Box(Modifier.height(46.dp).combinedClickable(
-                            onClick = { insert(entry.value) },onLongClick = { detail = entry }),
+                        val preview = entry.previewStyle
+                        val action = if (preview != null) Modifier.clickable { selectStyle(preview) }
+                        else Modifier.combinedClickable(onClick = { insert(entry.value) },onLongClick = { detail = entry })
+                        Box(Modifier.height(46.dp).then(action),
                             contentAlignment = Alignment.Center) {
                             Text(entry.value,fontSize = if (entry.value.length > 5 && !entry.value.contains('‍')) 16.sp else 23.sp,maxLines=1)
                         }

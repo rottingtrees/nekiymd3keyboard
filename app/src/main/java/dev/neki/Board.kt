@@ -43,6 +43,9 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
     var panel by remember(ime.session) { mutableStateOf("") }
     var query by remember(ime.session) { mutableStateOf("") }
     var hand by remember(ime.session) { mutableIntStateOf(0) }
+    var style by remember(ime.session) { mutableStateOf<Int?>(null) }
+    var styleRussian by remember(ime.session) { mutableStateOf(false) }
+    val useRussian = if (style == null) ime.russian else styleRussian
     var layer by remember(ime.session) { mutableIntStateOf(if (ime.numeric) 1 else 0) }
     var shift by remember(ime.session) { mutableIntStateOf(0) }
     var last by remember(ime.session) { mutableLongStateOf(0L) }
@@ -61,7 +64,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
     val panelMs = p.profile().panelMs
     val transition = remember { Animatable(1f) }
     var firstFrame by remember(ime.session) { mutableStateOf(true) }
-    LaunchedEffect(panel, layer, ime.russian, ime.session, panelMs) {
+    LaunchedEffect(panel, layer, useRussian, ime.session, panelMs) {
         if (firstFrame || panelMs == 0) transition.snapTo(1f) else {
             transition.snapTo(0f)
             transition.animateTo(1f,tween(panelMs))
@@ -71,7 +74,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
     val rows = when (layer) {
         1 -> symbols
         2 -> extra
-        else -> if (ime.russian) russian else english
+        else -> if (useRussian) russian else english
     }
     val digits = layer == 0 && p.enabled(2)
     val rowCount = if (digits) 5 else 4
@@ -83,6 +86,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
         val value = if (layer != 0) text else if (upper()) text.uppercase() else text.lowercase()
         when {
             search -> if (target == "clips" || query.length < 256) query += value
+            style != null -> ime.send(decorate(value,requireNotNull(style)))
             text == " " -> ime.typeSpace()
             else -> ime.send(value)
         }
@@ -91,19 +95,44 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
         suppressAuto = false
     }
     fun language() {
-        ime.russian = !ime.russian
+        if (style == null) ime.russian = !ime.russian else styleRussian = !styleRussian
         layer = 0
         shift = 0
     }
     BoardBackground(p,Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 22.dp,topEnd = 22.dp))) {
-        Box(Modifier.padding(horizontal = (p[sideInset] ?: 2).dp).padding(top = 3.dp, bottom = bottom),
+        Box(Modifier.fillMaxWidth().padding(horizontal = (p[sideInset] ?: 2).dp).padding(top = 3.dp, bottom = bottom),
             contentAlignment = when (hand) {
-                1 -> Alignment.CenterEnd
-                2 -> Alignment.CenterStart
+                1 -> AbsoluteAlignment.CenterRight
+                2 -> AbsoluteAlignment.CenterLeft
                 else -> Alignment.Center
             }) {
+            if (hand != 0) {
+                val right = hand == 1
+                Column(
+                    Modifier.align(if (right) AbsoluteAlignment.CenterLeft else AbsoluteAlignment.CenterRight)
+                        .fillMaxWidth(.18f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilledTonalIconButton({ hand = if (right) 2 else 1 }) {
+                        Glyph(if (right) R.drawable.ic_left else R.drawable.ic_right,
+                            if (right) "Переместить влево" else "Переместить вправо")
+                    }
+                    FilledTonalIconButton({ hand = 0 }) {
+                        Glyph(R.drawable.ic_keyboard, "На всю ширину")
+                    }
+                }
+            }
             Column(Modifier.fillMaxWidth(if (hand == 0) 1f else .82f)) {
-                Toolbar(ime, panel, query, target, hand, p[toolbarOrder]) { id ->
+                val activeStyle = style
+                if (activeStyle != null) {
+                    Row(Modifier.fillMaxWidth().height(46.dp).padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(decorate("Abc 123",activeStyle),Modifier.weight(1f),
+                            color = LocalKeyColors.current.board.ink(),maxLines = 1)
+                        FilledTonalButton({ style = null }) { Text("Обычный") }
+                    }
+                } else Toolbar(ime, panel, query, target, hand, p[toolbarOrder]) { id ->
                     when (id) {
                         "hand" -> hand = (hand + 1) % 3
                         "settings" -> ime.startActivity(Intent(ime,MainActivity::class.java)
@@ -128,14 +157,22 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
                             Clips(ime,area,query,::startSearch,{ query = "" })
                         }
                         "unicode","emoji" -> key(panel) {
-                            Surface(shape = RoundedCornerShape(18.dp)) { Characters(ime,p,area,panel == "emoji",query,group,{ group = it },::startSearch,{ query = "" }) }
+                            Surface(shape = RoundedCornerShape(18.dp)) {
+                                Characters(ime,p,area,panel == "emoji",query,group,{ group = it },::startSearch,{ query = "" }) {
+                                    style = it
+                                    styleRussian = false
+                                    query = ""
+                                    panel = ""
+                                    layer = 0
+                                }
+                            }
                         }
                         else -> {
                             if (digits) Row {
                                 "1234567890".forEach { Key(it.toString(),size,tap = ::type) }
                             }
                             rows.forEachIndexed { i, row ->
-                                val sideWeight = if (layer == 0 && ime.russian) 1.18f else 1.45f
+                                val sideWeight = if (layer == 0 && useRussian) 1.18f else 1.45f
                                 Row(Modifier.fillMaxWidth()) {
                                     if (i == 2) Key(if (layer > 0) {
                                         if (layer == 1) "=\\<" else "?123"
@@ -159,7 +196,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
                                             variants[ch].orEmpty()
                                         Key(if (displayShift > 0) ch.uppercase() else ch.toString(),size,
                                             alternatives = if (displayShift > 0) options.uppercase() else options,
-                                            swipe = if (layer == 0 && !search && p[glideEnabled] == true && ime.canGlide) {
+                                            swipe = if (layer == 0 && !search && style == null && p[glideEnabled] == true && ime.canGlide) {
                                                 { path ->
                                                     val accepted = ime.glide(path,upper(),shift == 2)
                                                     if (accepted) {
@@ -187,7 +224,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
                                 }
                                 Key("🌐",size,1.1f,true) { language() }
                                 Key(",",size,alternatives = ";:«»",tap = ::type)
-                                Key(if (ime.russian) "Русский" else "English",size,4.5f,true,
+                                Key(if (useRussian) "Русский" else "English",size,4.5f,true,
                                     gesture = "space",move = { n ->
                                         if (n == 0) language()
                                         else if (!search) repeat(kotlin.math.abs(n)) {
