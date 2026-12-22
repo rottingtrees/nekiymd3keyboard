@@ -105,6 +105,30 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,input: Strin
         selecting = null
     }
     fun valid() = ime.allowHistory && ime.session == session && ime.isInputViewShown
+    fun translate(cloud: Boolean) {
+        if (!valid() || job != null) return
+        notice = ""
+        result = ""
+        job = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                val value = when {
+                    cloud -> DeepL.translate(ime,pair,input)
+                    Build.VERSION.SDK_INT >= 31 -> withTimeoutOrNull(12000) { ime.translateLocally(pair,input) }
+                    else -> null
+                }
+                if (valid()) {
+                    if (value == null) notice = "Перевод недоступен. Выберите другую пару или откройте приложение."
+                    else result = value
+                }
+            } catch (e: TranslationError) {
+                notice = e.message.orEmpty()
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                notice = if (cloud) "Не удалось связаться с DeepL" else "Системный перевод недоступен"
+            } finally { job = null }
+        }
+        job?.start()
+    }
     Column(Modifier.fillMaxWidth().height(area).padding(horizontal = 8.dp)) {
         val source = selecting
         if (source != null) {
@@ -132,14 +156,14 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,input: Strin
             TextButton({ selecting = false },Modifier.weight(1f),enabled = idle) { Text(pair.to.title,maxLines = 1) }
         }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+            if (!idle) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (result.isNotEmpty()) Text(result,Modifier.padding(8.dp),color = MaterialTheme.colorScheme.primary)
+            if (notice.isNotEmpty()) Text(notice,Modifier.padding(6.dp),style = MaterialTheme.typography.bodySmall)
             Surface(onClick = edit,enabled = idle,shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,modifier = Modifier.fillMaxWidth()) {
                 Text(input.ifEmpty { "Ввести текст" },Modifier.padding(10.dp))
             }
-            if (!idle) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (result.isNotEmpty()) Text(result,Modifier.padding(8.dp),color = MaterialTheme.colorScheme.primary)
-            if (notice.isNotEmpty()) Text(notice,Modifier.padding(6.dp),style = MaterialTheme.typography.bodySmall)
-            if (Build.VERSION.SDK_INT < 31) Text("Перевод в клавиатуре требует Android 12 и системной службы перевода.",
+            if (Build.VERSION.SDK_INT < 31) Text("Системный перевод требует Android 12 и системной службы перевода.",
                 style = MaterialTheme.typography.bodySmall)
         }
         Row(Modifier.horizontalScroll(rememberScrollState()),verticalAlignment = Alignment.CenterVertically) {
@@ -150,25 +174,14 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,input: Strin
             if (result.isNotEmpty()) Button({
                 if (valid() && ime.send(result)) close()
             }) { Text("Вставить") }
-            else if (Build.VERSION.SDK_INT >= 31) Button({
-                if (!valid()) return@Button
-                notice = ""
-                job = scope.launch(start = CoroutineStart.LAZY) {
-                    try {
-                        val value = withTimeoutOrNull(12000) { ime.translateLocally(pair,input) }
-                        if (valid()) {
-                            if (value == null) notice = "Перевод недоступен. Выберите другую пару или откройте приложение."
-                            else result = value
-                        }
-                    } catch (e: RuntimeException) {
-                        if (e is CancellationException) throw e
-                        notice = "Системный перевод недоступен"
-                    } finally {
-                        job = null
-                    }
+            else {
+                if (Build.VERSION.SDK_INT >= 31) Button({ translate(false) },enabled = input.isNotBlank()) {
+                    Text(if (onlineBuild) "Система" else "Перевести")
                 }
-                job?.start()
-            },enabled = input.isNotBlank()) { Text("Перевести") }
+                if (onlineBuild) FilledTonalButton({ translate(true) },enabled = input.isNotBlank()) {
+                    Text("Отправить в DeepL")
+                }
+            }
             TextButton({
                 if (!valid()) return@TextButton
                 val selected = ime.currentInputConnection?.getSelectedText(0)?.toString()

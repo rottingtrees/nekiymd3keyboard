@@ -297,6 +297,7 @@ fun Editor.InputPage() {
     Note("Палец ложится ниже буквы — сдвиньте вправо. Если выше — влево.")
     SectionTitle("Буфер обмена")
     ClipboardSettings()
+    if (onlineBuild) DeepLSettings()
     SectionTitle("Жесты")
     Group {
         Toggle("Смена языка по пробелу",spaceSwitch,true)

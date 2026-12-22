@@ -24,6 +24,10 @@ android {
             // Sideloadable performance build. Never use the development key for store distribution.
             signingConfig = signingConfigs.getByName("debug")
         }
+        create("online") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+        }
     }
     buildFeatures {
         compose = true

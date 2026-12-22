@@ -42,7 +42,7 @@ jobs:
       - name: Build debug, optimized APK and tests
         run: |
           set -o pipefail
-          ./gradlew assembleDebug testDebugUnitTest assembleDebugAndroidTest assembleRelease --max-workers=2 2>&1 | tee "$RUNNER_TEMP/build.log" || {
+          ./gradlew assembleDebug testDebugUnitTest assembleDebugAndroidTest assembleRelease assembleOnline --max-workers=2 2>&1 | tee "$RUNNER_TEMP/build.log" || {
             grep -Ev '^> Task|^w: |^$' "$RUNNER_TEMP/build.log" | tail -60 | while IFS= read -r line; do
               echo "$line"
             done
@@ -64,19 +64,26 @@ jobs:
           print("::notice::" + ", ".join(f"{s.get('name')} {s.get('tests')} tests" for s in suites))
           PY
           test -s app/build/outputs/mapping/release/mapping.txt
-          for variant in debug release; do
+          for variant in debug release online; do
             apk=app/build/outputs/apk/$variant/app-$variant.apk
             test -s "$apk"
             unzip -tq "$apk"
             permissions=$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$apk")
             echo "$permissions"
-            if grep -Fq 'android.permission.INTERNET' <<< "$permissions"; then
-              echo "::error::Neki must remain offline"
+            if [[ "$variant" == online ]]; then
+              grep -Fq 'android.permission.INTERNET' <<< "$permissions"
+            elif grep -Fq 'android.permission.INTERNET' <<< "$permissions"; then
+              echo "::error::Debug and release must remain offline"
               exit 1
             fi
             "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk"
             echo "::notice::$(stat -c%s "$apk") bytes $(sha256sum "$apk")"
           done
+      - uses: actions/upload-artifact@v7
+        with:
+          path: app/build/outputs/apk/online/app-online.apk
+          archive: false
+          if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
           path: app/build/outputs/apk/release/app-release.apk
