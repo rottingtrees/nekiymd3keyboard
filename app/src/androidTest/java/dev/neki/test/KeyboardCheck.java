@@ -308,12 +308,7 @@ public final class KeyboardCheck extends Instrumentation {
         ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK);
         SystemClock.sleep(600);
         launch();
-        tap(center(waitFor("search button",() -> described("Поиск настроек"))));
-        waitFor("settings search",() -> text("Поиск настроек"));
-        Bundle args = new Bundle();
-        args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,"порядок");
-        require(waitFor("search field",this::field).performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args),
-                "Cannot enter search query");
+        searchSettings("порядок");
         waitFor("filtered list",() -> text("Шрифты") == null ? text("Панель") : null);
         clickText("Панель");
         waitFor("toolbar editor",() -> text("Исходный порядок"));
@@ -334,13 +329,26 @@ public final class KeyboardCheck extends Instrumentation {
         sendStatus(0,data);
     }
 
-    private void openLearningSettings() {
-        launch();
+    private void searchSettings(String query) {
         tap(center(waitFor("search settings",() -> described("Поиск настроек"))));
         Bundle args = new Bundle();
-        args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,"обучение");
-        require(waitFor("search field",this::field).performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args),
-                "Cannot find learning settings");
+        args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,query);
+        waitFor("editable search dialog",() -> {
+            // The home screen also contains an EditText while the dialog opens.
+            ui.clearCache();
+            AccessibilityNodeInfo root = ui.getRootInActiveWindow();
+            if (find(root,n -> "Поиск настроек".equals(
+                    String.valueOf(n.getText()))) == null) return null;
+            AccessibilityNodeInfo input = find(root,n -> "android.widget.EditText".equals(n.getClassName()) && n.isVisibleToUser());
+            return input != null && input.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args)
+                    ? input : null;
+        });
+        waitFor("search query " + query,() -> text(query));
+    }
+
+    private void openLearningSettings() {
+        launch();
+        searchSettings("обучение");
         clickText("Словарь");
         waitFor("local learning",() -> text("Локальное обучение"));
     }

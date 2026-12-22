@@ -34,22 +34,30 @@ adb shell pidof dev.neki
 # Reopen the activity after switching the system IME so onResume sees
 # the selected keyboard and the onboarding controls have settled.
 adb shell input keyevent KEYCODE_HOME
-timeout 60s adb shell am start -W dev.neki/.MainActivity
 for attempt in {1..4}; do
+    timeout 60s adb shell am start -W dev.neki/.MainActivity
     sleep 2
+    adb shell rm -f /sdcard/window.xml
     timeout 40s adb shell uiautomator dump /sdcard/window.xml || continue
-    adb exec-out cat /sdcard/window.xml > window.xml
-    if grep -q 'class="android.widget.EditText"' window.xml; then break; fi
-    python3 -c 'import xml.etree.ElementTree as et; print("::notice::UI classes",list(dict.fromkeys((x.get("package"),x.get("class")) for x in et.parse("window.xml").iter("node")))[:12])'
-done
-read -r x y < <(python3 - <<'PY'
+    adb exec-out cat /sdcard/window.xml > window.xml || continue
+    if coords=$(python3 - <<'PYTHON'
 import re, xml.etree.ElementTree as ET
-field = ET.parse('window.xml').find('.//node[@class="android.widget.EditText"]')
-assert field is not None, "No test editor in accessibility tree"
-l,t,r,b = map(int,re.findall(r'\d+',field.attrib['bounds']))
+try:
+    root = ET.parse('window.xml')
+except ET.ParseError as error:
+    raise SystemExit(f"Invalid UI dump: {error}")
+field = root.find('.//node[@package="dev.neki"][@class="android.widget.EditText"]')
+if field is None:
+    raise SystemExit("Waiting for Neki test editor")
+l,t,r,b = map(int,re.findall(r'-?\d+',field.attrib['bounds']))
+if r <= l or b <= t:
+    raise SystemExit("Waiting for editor layout")
 print((l+r)//2,(t+b)//2)
-PY
-)
+PYTHON
+    ); then break; fi
+done
+test -n "$coords"
+read -r x y <<< "$coords"
 adb shell input tap "$x" "$y"
 sleep 4
 adb shell settings get secure default_input_method | grep -F "$component"
