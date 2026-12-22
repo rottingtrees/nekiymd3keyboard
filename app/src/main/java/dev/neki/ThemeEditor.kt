@@ -27,8 +27,8 @@ import org.json.JSONObject
 
 @Composable
 fun Editor.DesignRow() {
-    Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        designs.forEach { design ->
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        items(designs,key = { it.name }) { design ->
             val bg = Color(design.board)
             Surface(onClick = { applyTheme { applyDesign(design) } },color = bg,contentColor = bg.ink(),
                 shape = RoundedCornerShape(22.dp)) {
@@ -200,6 +200,16 @@ fun Editor.ColorEditor() {
             }
         }
     } else {
+        SectionTitle("Живой фон")
+        Group {
+            val effect = p[backgroundMotion] ?: 0
+            Options(listOf("Выкл.","Сияние","Волны","Звёзды"),effect) { save(backgroundMotion,it) }
+            if (effect != 0) {
+                if (p[animations] == false) Note("Включите анимации в разделе «Нажатия».")
+                Slide("Скорость фона",backgroundSpeed,100,25..250,"%")
+                Slide("Интенсивность",backgroundStrength,35,0..100,"%")
+            }
+        }
         SectionTitle("Градиент фона")
         Group {
             Slide("Интенсивность",gradientMix,0,0..100,"%")
@@ -430,12 +440,12 @@ private fun ThemeMiniature(look: Preferences) {
         2 -> 50
         else -> look[radius] ?: 34
     }
-    val keyShape = keyOutline(look[shapeKey] ?: 0,keyRadius)
+    val keyShape = keyOutline(look[shapeKey] ?: 0,keyRadius,look)
     val actionShape = RoundedCornerShape(look[actionRadius] ?: (keyRadius * 1.65f).roundToInt().coerceAtMost(50))
     val opacity = if (look[shapeKey] == 3) 0f else (look[keyOpacity] ?: 100) / 100f
     val specialOpacity = if (look[shapeKey] == 3) 0f else look[actionOpacity]?.div(100f) ?: opacity
     CompositionLocalProvider(LocalKeyColors provides c) {
-        BoardBackground(look,Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))) {
+        BoardBackground(look,Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)),animate = false) {
             Column(Modifier.padding(8.dp),verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 val rows = if (look.enabled(2)) listOf("1234567890") + russian else russian
                 rows.forEach { row ->

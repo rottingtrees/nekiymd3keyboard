@@ -1,6 +1,8 @@
 package dev.neki
 
 import androidx.compose.foundation.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -14,8 +16,8 @@ import androidx.datastore.preferences.core.*
 @Composable
 fun Editor.Gallery() {
     SectionTitle("Стиль клавиатуры")
-    Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Look.entries.forEach { look ->
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        items(Look.entries,key = { it.name }) { look ->
             val scheme = designs[look.palette]
             val bg = Color(scheme.board)
             val action = Color(scheme.action)
@@ -29,12 +31,7 @@ fun Editor.Gallery() {
                             row.forEachIndexed { i,ch ->
                                 val special = n == 2 && (i == 0 || i == 4)
                                 val face = if (special) Color(scheme.enter) else Color(scheme.key)
-                                val shape = if (special) RoundedCornerShape(look.special) else keyOutline(when (look) {
-                                    Look.PETAL -> 4
-                                    Look.HONEY -> 5
-                                    Look.ICE -> 6
-                                    else -> 0
-                                },look.round)
+                                val shape = if (special) RoundedCornerShape(look.special) else keyOutline(look.form,look.round)
                                 Box(Modifier.weight(1f).height(24.dp).background(
                                     face.copy(alpha = if (special) 1f else look.fill/100f),shape)
                                     .then(if (look == Look.CLASSIC || look == Look.GLASS)

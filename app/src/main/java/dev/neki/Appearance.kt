@@ -98,7 +98,28 @@ val designs = listOf(
     Design("Лагуна",true,0xff45dadd,0xff05262f,0xff103944,0xff12616b,0xff7af7eb,24),
     Design("Сакура",false,0xffb23a69,0xffffe3ec,0xfffff7fa,0xffffbad6,0xff9e2358,42),
     Design("Мёд",true,0xfffbc259,0xff22190d,0xff392b18,0xff674617,0xffffce72,12),
-    Design("Иней",false,0xff285994,0xffdeecff,0xfff9fbff,0xffb0d7ff,0xff244b82,28)
+    Design("Иней",false,0xff285994,0xffdeecff,0xfff9fbff,0xffb0d7ff,0xff244b82,28),
+    Design("Сумерки",true,0xffc7a8ff,0xff221d38,0xff393056,0xff5a417b,0xffffbbcc,30),
+    Design("Цитрус",false,0xff956113,0xfffff0cd,0xfffffbef,0xffffd37b,0xff397050,36),
+    Design("Бриз",false,0xff117a85,0xffd9f3f8,0xfff7ffff,0xff9edee0,0xff136778,24),
+    Design("Брусника",true,0xfffa7e9d,0xff321521,0xff502437,0xff793451,0xffffa4b7,44),
+    Design("Мох",true,0xffb2d887,0xff1a261a,0xff2e412d,0xff485e38,0xffc0e997,18),
+    Design("Дюны",false,0xff99562d,0xfff7e6cd,0xfffff8ef,0xffe3be96,0xff884424,30),
+    Design("Неон",true,0xff7cebf1,0xff100f22,0xff262042,0xff493466,0xff64ffdb,36),
+    Design("Кино",false,0xff62483e,0xffe9e1d6,0xfffffbf2,0xffd7c6b6,0xff8f3730,24),
+    Design("Крепость",true,0xffceac76,0xff191d27,0xff363945,0xff525469,0xfff8d490,44),
+    Design("Изумруд",true,0xff46e2ac,0xff082b28,0xff10453f,0xff16635c,0xff86fac7,18),
+    Design("Призма",false,0xff7944be,0xffebdfff,0xfffaf6ff,0xffd4bbfc,0xff4733a0,30),
+    Design("Бумага",false,0xff424a51,0xffe6e7e7,0xffffffff,0xffc9d4db,0xff294355,36),
+    Design("Турбо",true,0xffff7859,0xff1c1c20,0xff36363c,0xff614239,0xffff9466,24),
+    Design("Шёлк",false,0xff9e4965,0xfff9e6ee,0xfffffafd,0xffe8bfd2,0xff783952,44),
+    Design("Волна",true,0xff79abff,0xff091932,0xff172e52,0xff244e77,0xff86e2ff,18),
+    Design("Облака",false,0xff5174af,0xffe5effd,0xffffffff,0xffc1dcfa,0xff40568e,30),
+    Design("Латте",false,0xff865337,0xfff4e3db,0xfffffaf5,0xffe3c3af,0xff664336,36),
+    Design("Слива",true,0xffef94fe,0xff29132d,0xff46224c,0xff633568,0xfff1a1ff,24),
+    Design("Мята",false,0xff207764,0xffd9f6ec,0xfff4fffb,0xffa2e3ce,0xff185b53,44),
+    Design("Лава",true,0xffff6656,0xff220e0c,0xff401e1c,0xff70302a,0xffffa881,18),
+    Design("Луна",true,0xffaec4ff,0xff080c18,0xff1c2437,0xff343f59,0xffe5edff,30)
 )
 
 fun MutablePreferences.applyDesign(design: Design?) {
@@ -108,6 +129,7 @@ fun MutablePreferences.applyDesign(design: Design?) {
     remove(keyOpacity)
     remove(actionOpacity)
     remove(actionRadius)
+    remove(backgroundMotion)
     remove(gradientEnd)
     remove(gradientMix)
     remove(gradientAngle)
@@ -181,27 +203,43 @@ fun toolSequence(raw: String?): List<Tool> {
 }
 
 enum class Look(val title: String, val palette: Int, val round: Int, val special: Int,
-                val fill: Int, val shadow: Int, val gradient: Int) {
+                val fill: Int, val shadow: Int, val gradient: Int, val form: Int = 0) {
     EXPRESSIVE("Expressive",0,34,50,100,1,32),
     MINIMAL("Minimal",1,24,42,0,0,0),
     CLASSIC("Classic",2,12,16,100,2,0),
     GLASS("Glass",3,32,46,46,1,68),
     OLED("AMOLED",5,25,50,100,0,0),
     TIDE("Прилив",6,30,44,88,1,54),
-    PETAL("Лепесток",7,45,50,100,1,30),
-    HONEY("Соты",8,14,22,100,2,36),
-    ICE("Лёд",9,30,40,90,1,42)
+    PETAL("Лепесток",7,45,50,100,1,30,4),
+    HONEY("Соты",8,14,22,100,2,36,5),
+    ICE("Лёд",9,30,40,90,1,42,6),
+    DUSK("Сумерки",10,30,42,100,0,60,7),
+    CITRUS("Цитрус",11,36,48,95,1,24,8),
+    SEA("Бриз",12,24,36,90,2,38,9),
+    BERRY("Брусника",13,44,50,100,0,0,10),
+    MOSS("Мох",14,18,30,95,1,60,11),
+    SAND("Дюны",15,30,42,90,2,24,12),
+    NEON("Неон",16,36,48,100,0,38,13),
+    FILM("Кино",17,24,36,95,1,0,14),
+    CASTLE("Крепость",18,44,50,90,2,60,15),
+    GEM("Изумруд",19,18,30,100,0,24,16),
+    PRISM("Призма",20,30,42,95,1,38,17),
+    PAPER("Бумага",21,36,48,90,2,0,18),
+    RACE("Турбо",22,24,36,100,0,60,19),
+    SPOOL("Шёлк",23,44,50,95,1,24,20),
+    SURF("Волна",24,18,30,90,2,38,21),
+    CLOUD("Облака",25,30,42,100,0,0,22),
+    LATTE("Латте",26,36,48,95,1,60,0),
+    PLUM("Слива",27,24,36,90,2,24,4),
+    MINT("Мята",28,44,50,100,0,38,2),
+    LAVA("Лава",29,18,30,95,1,0,6),
+    MOON("Луна",30,30,42,90,2,60,22)
 }
 
 fun MutablePreferences.applyLook(look: Look) {
     val oldPhoto = this[picture]
     applyDesign(designs[look.palette])
-    when (look) {
-        Look.PETAL -> this[shapeKey] = 4
-        Look.HONEY -> this[shapeKey] = 5
-        Look.ICE -> this[shapeKey] = 6
-        else -> this[shapeKey] = 0
-    }
+    this[shapeKey] = look.form
     this[radius] = look.round
     this[actionRadius] = look.special
     this[keyOpacity] = look.fill

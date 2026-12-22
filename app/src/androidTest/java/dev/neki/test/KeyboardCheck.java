@@ -81,6 +81,19 @@ public final class KeyboardCheck extends Instrumentation {
             checkStudio();
             checkSymbols();
             checkThemeLibrary();
+            launch();
+            clickText("Клавиши");
+            clickText("Своя форма");
+            waitFor("corner editor",() -> text("Сверху слева"));
+            launch();
+            clickText("Оформление");
+            clickText("Фон");
+            clickText("Сияние");
+            waitFor("live background",() -> text("Скорость фона"));
+            launch();
+            clickText("Оформление");
+            clickText("Фон");
+            waitFor("saved background",() -> text("Скорость фона"));
             result.putString("stream","Neki: OK, settings and live preview verified\n");
             finish(Activity.RESULT_OK,result);
         } catch (Throwable error) {
@@ -684,7 +697,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("1.13");
+        clickText("1.14");
         waitFor("change log",() -> text("Что нового"));
         clickText("Закрыть");
         clickText("Оформление");

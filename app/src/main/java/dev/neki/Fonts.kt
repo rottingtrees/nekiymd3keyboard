@@ -26,7 +26,11 @@ val builtInFonts = linkedMapOf(
     "manrope" to "Manrope", "montserrat" to "Montserrat",
     "rubik" to "Rubik", "comfortaa" to "Comfortaa", "unbounded" to "Unbounded",
     "jetbrainsmono" to "JetBrains Mono", "robotoflex" to "Roboto Flex",
-    "googlesansflex" to "Google Sans Flex"
+    "googlesansflex" to "Google Sans Flex",
+    "oswald" to "Oswald", "nunito" to "Nunito", "playfairdisplay" to "Playfair Display",
+    "lora" to "Lora", "caveat" to "Caveat", "commissioner" to "Commissioner",
+    "exo2" to "Exo 2", "raleway" to "Raleway", "finlandica" to "Finlandica",
+    "vollkorn" to "Vollkorn", "jost" to "Jost", "literata" to "Literata"
 )
 
 data class CatalogFace(val name: String, val russian: Boolean)

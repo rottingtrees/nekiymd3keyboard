@@ -1,4 +1,4 @@
-The eight original variable fonts and their individual SIL Open Font License
+The twenty original variable fonts and their individual SIL Open Font License
 texts come from the corresponding ofl/<family> directories of Google Fonts.
 https://github.com/google/fonts/tree/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl
 

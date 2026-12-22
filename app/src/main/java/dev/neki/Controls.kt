@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -99,8 +100,9 @@ fun Editor.KeyEditor() {
     SectionTitle("Форма")
     val chosen = p[shapeKey] ?: 0
     val c = MaterialTheme.colorScheme
-    Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        listOf("Радиус","Прямые","Овал","Без фона","Лепесток","Соты","Срез").forEachIndexed { i,label ->
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        items(shapeNames.size) { i ->
+            val label = shapeNames[i]
             Surface(onClick = { save(shapeKey,i) }, modifier = Modifier.width(78.dp),
                 shape = RoundedCornerShape(18.dp), color = if (i == chosen) c.primaryContainer else c.surfaceVariant) {
                 Column(Modifier.padding(vertical = 10.dp),horizontalAlignment = Alignment.CenterHorizontally,
@@ -115,6 +117,14 @@ fun Editor.KeyEditor() {
         }
     }
     Group {
+        FilterChip(chosen == CUSTOM_SHAPE,{ save(shapeKey,CUSTOM_SHAPE) },{ Text("Своя форма") })
+        if (chosen == CUSTOM_SHAPE) {
+            Options(listOf("Скругление","Срез"),p[cornerType] ?: 0) { save(cornerType,it) }
+            listOf("Сверху слева","Сверху справа","Снизу справа","Снизу слева").forEachIndexed { i,title ->
+                Slide(title,corners[i],cornerDefaults[i],0..50,"%")
+            }
+            TextButton({ change { corners.forEach { remove(it) }; remove(cornerType) } }) { Text("Сбросить углы") }
+        }
         if (chosen == 0) Slide("Скругление",radius,34,0..50,"%")
         if (chosen != 3) {
             Toggle(1)

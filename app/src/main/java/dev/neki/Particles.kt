@@ -7,6 +7,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -32,7 +34,55 @@ internal val particleMotion = intPreferencesKey("particleMotion")
 internal val particlePalette = intPreferencesKey("particlePalette")
 internal val particleImage = stringPreferencesKey("particleImage")
 
+internal val particleMix = intPreferencesKey("particleMix")
+internal val particleSpeed = intPreferencesKey("particleSpeed")
+internal val particleGravity = intPreferencesKey("particleGravity")
+internal val particleSpin = intPreferencesKey("particleSpin")
+internal val particleOpacity = intPreferencesKey("particleOpacity")
+internal val particleNames = listOf("Звёзды","Круги","Конфетти","Кольца","Своя","Сердца",
+    "Ромбы","Искры","Листья","Треугольники","Молнии")
+
+internal fun Preferences.selectedParticles(): List<Int> {
+    val mask = this[particleMix] ?: 0
+    val single = this[particleShape] ?: 0
+    return particleNames.indices.filter { i ->
+        (i != 4 || this[particleImage] != null) &&
+            (if (mask == 0) i == single else mask and (1 shl i) != 0)
+    }.ifEmpty { listOf(0) }
+}
+
+private fun particlePath(shape: Int) = Path().apply {
+    when (shape) {
+        5 -> {
+            moveTo(0f,.48f)
+            cubicTo(-1f,-.2f,-.38f,-.74f,0f,-.28f)
+            cubicTo(.38f,-.74f,1f,-.2f,0f,.48f)
+        }
+        6 -> { moveTo(0f,-.5f); lineTo(.36f,0f); lineTo(0f,.5f); lineTo(-.36f,0f) }
+        8 -> {
+            moveTo(-.4f,.4f)
+            cubicTo(-.42f,-.3f,-.25f,-.4f,.4f,-.4f)
+            cubicTo(.42f,.3f,.25f,.4f,-.4f,.4f)
+        }
+        9 -> { moveTo(0f,-.5f); lineTo(.48f,.38f); lineTo(-.48f,.38f) }
+        10 -> {
+            moveTo(.28f,-.5f); lineTo(-.38f,.1f); lineTo(-.06f,.1f)
+            lineTo(-.26f,.5f); lineTo(.38f,-.1f); lineTo(.06f,-.1f)
+        }
+        else -> {
+            val tips = if (shape == 7) 4 else 5
+            for (i in 0 until tips*2) {
+                val a = (i*PI/tips - PI/2).toFloat()
+                val r = if (i%2 == 0) .5f else if (tips == 4) .12f else .22f
+                if (i == 0) moveTo(0f,-r) else lineTo(cos(a)*r,sin(a)*r)
+            }
+        }
+    }
+    close()
+}
+
 private class Speck {
+    var shape = 0
     var born = -1L
     var origin = Offset.Zero
     var drift = Offset.Zero
@@ -47,7 +97,12 @@ internal class Burst(val prefs: Preferences) {
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private var clock by mutableLongStateOf(0L)
     private var until = 0L
-    private val duration = 620L
+    private val duration = 62000L / (prefs[particleSpeed] ?: 100)
+    private val shapes = prefs.selectedParticles()
+    private var next = 0
+    private val spinScale = (prefs[particleSpin] ?: 100)/100f
+    private val opacity = (prefs[particleOpacity] ?: 100)/100f
+    private val gravity = 1.85f*(prefs[particleGravity] ?: 100)
     private val motion = prefs[particleMotion] ?: 0
 
     fun emit(origin: Offset) {
@@ -55,6 +110,8 @@ internal class Burst(val prefs: Preferences) {
         repeat(prefs[particleCount] ?: 6) {
             val s = pool[cursor]
             cursor = (cursor + 1) % pool.size
+            s.shape = shapes[next]
+            next = (next+1)%shapes.size
             s.born = now
             s.origin = origin
             s.scale = .65f + Random.nextFloat() * .55f
@@ -74,8 +131,7 @@ internal class Burst(val prefs: Preferences) {
     @Composable
     fun Layer(modifier: Modifier) {
         val c = LocalKeyColors.current
-        val shape = prefs[particleShape] ?: 0
-        val image = particleBitmap(if (shape == 4) prefs[particleImage] else null)
+        val image = particleBitmap(if (4 in shapes) prefs[particleImage] else null)
         val colors = remember(c,prefs) {
             when (prefs[particlePalette]) {
                 1 -> listOf(Color(0xffff739b),Color(0xff7be9f2),Color(0xffffd75e),Color(0xffae94ff))
@@ -83,16 +139,7 @@ internal class Burst(val prefs: Preferences) {
                 else -> listOf(c.enter,c.ink,c.symbol)
             }
         }
-        val star = remember {
-            Path().apply {
-                for (i in 0..9) {
-                    val a = (i * PI / 5 - PI/2).toFloat()
-                    val r = if (i % 2 == 0) .5f else .22f
-                    if (i == 0) moveTo(0f,-r) else lineTo(cos(a)*r,sin(a)*r)
-                }
-                close()
-            }
-        }
+        val paths = remember { particleNames.indices.map(::particlePath) }
         LaunchedEffect(this) {
             for (signal in wake) {
                 do { withFrameNanos { clock = SystemClock.uptimeMillis() } } while (clock < until)
@@ -107,24 +154,24 @@ internal class Burst(val prefs: Preferences) {
                 if (s.born < 0 || age !in 0L until duration) continue
                 val t = age.toFloat() / duration
                 val point = s.origin + s.drift * (density*t) +
-                    Offset(0f,if (motion == 0) density*185f*t*t else 0f)
+                    Offset(0f,if (motion == 0) density*gravity*t*t else 0f)
                 val width = diameter*s.scale*(1f-.28f*t)
-                val alpha = min(1f,(1f-t)*2f)
+                val alpha = opacity * min(1f,(1f-t)*2f)
                 val tint = colors[i%colors.size].copy(alpha = alpha)
                 translate(point.x,point.y) {
-                    rotate(s.spin*t,Offset.Zero) {
+                    rotate(s.spin*spinScale*t,Offset.Zero) {
                         when {
-                            image != null -> {
+                            s.shape == 4 && image != null -> {
                                 val ratio = width / max(image.width,image.height)
                                 val w = (image.width*ratio).roundToInt().coerceAtLeast(1)
                                 val h = (image.height*ratio).roundToInt().coerceAtLeast(1)
                                 drawImage(image,dstOffset = IntOffset(-w/2,-h/2),dstSize = IntSize(w,h),alpha = alpha)
                             }
-                            shape == 1 -> drawCircle(tint,width*.5f,Offset.Zero)
-                            shape == 2 -> drawRect(tint,Offset(-width*.5f,-width*.28f),
+                            s.shape == 1 -> drawCircle(tint,width*.5f,Offset.Zero)
+                            s.shape == 2 -> drawRect(tint,Offset(-width*.5f,-width*.28f),
                                 androidx.compose.ui.geometry.Size(width,width*.56f))
-                            shape == 3 -> drawCircle(tint,width*.43f,Offset.Zero,style = Stroke(width*.14f))
-                            else -> scale(width,width,Offset.Zero) { drawPath(star,tint) }
+                            s.shape == 3 -> drawCircle(tint,width*.43f,Offset.Zero,style = Stroke(width*.14f))
+                            else -> scale(width,width,Offset.Zero) { drawPath(paths[s.shape],tint) }
                         }
                     }
                 }
@@ -159,7 +206,7 @@ internal fun Editor.ParticleEditor() {
                     val data = requireNotNull(ctx.contentResolver.openInputStream(uri)).readBounded(16*1024*1024)
                     Pictures.saveParticle(ctx,data)
                 }
-                change { this[particleImage] = id; this[particleShape] = 4 }
+                change { this[particleImage] = id; this[particleShape] = 4; remove(particleMix) }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 message("Не удалось загрузить картинку. Выберите изображение до 16 МБ.")
@@ -173,11 +220,33 @@ internal fun Editor.ParticleEditor() {
         if (p[particles] == true) {
             if (p[animations] == false) Note("Чтобы увидеть частицы, включите анимации.")
             val id = p[particleImage]
-            val custom = id != null && p[particleShape] == 4
-            Options(listOf("Звёзды","Круги","Конфетти","Кольца") + if (id != null) listOf("Своя") else emptyList(),
-                p[particleShape] ?: 0) { save(particleShape,it) }
+            val selected = p.selectedParticles()
+            val mask = p[particleMix] ?: 0
+            Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                particleNames.forEachIndexed { i,name ->
+                    if (i != 4 || id != null) FilterChip(i in selected,{
+                        if (mask == 0) save(particleShape,i)
+                        else {
+                            val updated = mask xor (1 shl i)
+                            if (updated != 0) save(particleMix,updated)
+                        }
+                    },{ Text(name) })
+                }
+            }
+            FilterChip(mask != 0,{ change {
+                if (mask == 0) this[particleMix] = (1 shl selected.first()) or
+                    (if (selected.first() == 0) 2 else 1)
+                else {
+                    this[particleShape] = selected.first()
+                    remove(particleMix)
+                }
+            } },{ Text("Смешивать формы") })
             Options(listOf("Падение","Всплеск","Вверх"),p[particleMotion] ?: 0) { save(particleMotion,it) }
-            if (!custom) Options(listOf("Цвета темы","Радуга","Контраст"),p[particlePalette] ?: 0) { save(particlePalette,it) }
+            if (selected != listOf(4)) Options(listOf("Цвета темы","Радуга","Контраст"),p[particlePalette] ?: 0) { save(particlePalette,it) }
+            Slide("Скорость",particleSpeed,100,25..250,"%")
+            if ((p[particleMotion] ?: 0) == 0) Slide("Гравитация",particleGravity,100,0..200,"%")
+            Slide("Вращение",particleSpin,100,0..300,"%")
+            Slide("Непрозрачность",particleOpacity,100,0..100,"%")
             Slide("Размер",particleSize,10,4..36)
             Slide("Количество",particleCount,6,1..16,"шт.")
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -187,7 +256,8 @@ internal fun Editor.ParticleEditor() {
                 particleBitmap(id)?.let { Image(it,"Своя частица",Modifier.size(32.dp)) }
                 if (id != null) IconButton({ change {
                     remove(particleImage)
-                    if (custom) remove(particleShape)
+                    if (this[particleShape] == 4) remove(particleShape)
+                    if (mask != 0) this[particleMix] = mask and (1 shl 4).inv()
                 } }) { Glyph(R.drawable.ic_close,"Убрать картинку") }
             }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())

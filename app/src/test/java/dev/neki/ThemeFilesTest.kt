@@ -28,6 +28,32 @@ class ThemeFilesTest {
         assertTrue(source.asMap().isEmpty())
     }
 
+    @Test fun customLookSurvivesBackupAndThemeImport() {
+        val source = mutablePreferencesOf(shapeKey to CUSTOM_SHAPE,cornerType to 1,
+            backgroundMotion to 2,backgroundSpeed to 250,backgroundStrength to 70,
+            particles to true,particleSpeed to 25,particleSpin to 300,particleGravity to 0,
+            particleOpacity to 42,particleMix to 1057,mainFace to "caveat")
+        corners.forEachIndexed { i,k -> source[k] = 8*i }
+        assertEquals(source,ThemeFiles.decode(ThemeFiles.encode(source)))
+        assertEquals(source,Backup.decode(Backup.encode(source)))
+        assertEquals(listOf(0,5,10),source.selectedParticles())
+        source[particleMix] = 16
+        assertEquals(listOf(0),source.selectedParticles())
+        source[particleImage] = "a".repeat(64)
+        assertEquals(listOf(4),source.selectedParticles())
+    }
+
+    @Test fun presetShapesAndThemesRemainValid() {
+        assertEquals(CUSTOM_SHAPE,shapeNames.size)
+        for (style in Look.entries) {
+            val source = mutablePreferencesOf(backgroundMotion to 1)
+            source.applyLook(style)
+            assertNull(source[backgroundMotion])
+            assertEquals(style.form,source[shapeKey])
+            assertEquals(source,ThemeFiles.decode(ThemeFiles.encode(source)))
+        }
+    }
+
     @Test fun legacyToolbarRestoresWithNewToolsAppended() {
         val order = "HAND,BOARD,CLIPS,EMOJI,SIGNS,SETTINGS"
         val restored = Backup.decode(Backup.encode(mutablePreferencesOf(toolbarOrder to order)))
@@ -82,7 +108,12 @@ class ThemeFilesTest {
         reject(particleCount.name,17)
         reject(particleImage.name,"rubik")
         reject(particleSize.name,-1)
-        reject(particleShape.name,5)
+        reject(particleShape.name,particleNames.size)
+        reject(particleMix.name,1 shl particleNames.size)
+        reject(particleSpeed.name,0)
+        reject(backgroundMotion.name,4)
+        reject(shapeKey.name,CUSTOM_SHAPE+1)
+        reject(corners[2].name,51)
         reject(height.name,0)
         reject(pressDepth.name,-1)
         reject(pressSpeed.name,101)

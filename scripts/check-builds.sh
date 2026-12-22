@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
-if [[ -d baseline-121 ]]; then
+if [[ -d baseline-113 ]]; then
+    export BASELINE_VERSION=1.13
+    baseline=baseline-113
+    digest=223cc90cc0a6ad353ad0b9bc461d093f274ea941e6095ec5babf866184228eda
+elif [[ -d baseline-121 ]]; then
     export BASELINE_VERSION=1.12.1
     baseline=baseline-121
     digest=9c949a9fac8ac8d0d487c70a965d0901c4026abb95f317073b296bff81e39ed4

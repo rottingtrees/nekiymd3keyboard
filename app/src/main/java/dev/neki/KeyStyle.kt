@@ -38,6 +38,7 @@ internal class KeyStyle(p: Preferences, val colors: KeyColors, val face: FontFam
     val transform = if (p[slanted] == true) TextGeometricTransform(skewX = -.18f) else null
     private val rounding = (p[radius] ?: 34).coerceIn(0,50)
     val normal = when (p[shapeKey]) { 1 -> 0; 2 -> 50; else -> rounding }
+    val outline = if (form >= 4) keyOutline(form,normal,p) else null
     val offsetX = (p[labelX] ?: 0).dp
     val offsetY = (p[labelY] ?: 0).dp
     val tinyX = (p[hintX] ?: 0).dp
@@ -130,7 +131,7 @@ internal fun KeyFace(label: String, alternatives: String, size: Dp, special: Boo
         } else Modifier)
         .drawWithCache {
             val custom = if (!special && style.form >= 4)
-                keyOutline(style.form,rounding).createOutline(this.size,layoutDirection,this) else null
+                style.outline?.createOutline(this.size,layoutDirection,this) else null
             val resting = this.size.minDimension * rounding / 100f
             val delta = if (resting == 0f) this.size.minDimension * .18f else -resting * .55f
             val idle = faceColor.copy(alpha = if (special) style.specialOpacity else style.opacity)
@@ -175,7 +176,7 @@ internal fun gradientBrush(base: Color, end: Color, degrees: Int?): Brush {
 }
 
 @Composable
-fun BoardBackground(p: Preferences, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun BoardBackground(p: Preferences, modifier: Modifier = Modifier, animate: Boolean = true, content: @Composable () -> Unit) {
     val c = LocalKeyColors.current
     val opacity = (p[boardOpacity] ?: 100) / 100f
     val id = p[picture]
@@ -210,21 +211,9 @@ fun BoardBackground(p: Preferences, modifier: Modifier = Modifier, content: @Com
                 Box(Modifier.matchParentSize().background(c.board.copy(alpha = (p[pictureShade] ?: 42) / 100f * opacity)))
             }
         }
+        if (animate && p[animations] != false && (p[backgroundMotion] ?: 0) != 0) {
+            MovingBackground(p,opacity,Modifier.matchParentSize())
+        }
         content()
     }
-}
-
-internal fun keyOutline(form: Int, radius: Int): Shape = when (form) {
-    4 -> androidx.compose.foundation.shape.RoundedCornerShape(44,9,44,9)
-    5 -> androidx.compose.foundation.shape.GenericShape { size,_ ->
-        moveTo(size.width*.5f,0f)
-        lineTo(size.width,size.height*.19f)
-        lineTo(size.width,size.height*.81f)
-        lineTo(size.width*.5f,size.height)
-        lineTo(0f,size.height*.81f)
-        lineTo(0f,size.height*.19f)
-        close()
-    }
-    6 -> androidx.compose.foundation.shape.CutCornerShape(20)
-    else -> androidx.compose.foundation.shape.RoundedCornerShape(when (form) { 1 -> 0; 2 -> 50; else -> radius })
 }
