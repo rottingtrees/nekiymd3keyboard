@@ -228,13 +228,13 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         val (clip,time) = pendingShot ?: return
         if (!active || privateField || !recording || prefs?.get(screenshotsSince) == null) return
         pendingShot = null
-        if (time < recordedAt || !canReadScreenshots()) return
+        if (time/1000 < recordedAt/1000 || !canReadScreenshots()) return
         offerClip(time,"Снимок экрана",clip.image,true)
     }
 
     private fun offerClip(timestamp: Long,label: String,image: String,shot: Boolean = false) {
         if (!active || privateField || !recording || prefs?.enabled(10) != true) return
-        if (System.currentTimeMillis() - timestamp !in 0L..119999L || timestamp == dismissedTimestamp) return
+        if (System.currentTimeMillis() - timestamp !in 0L..119999L || (!shot && timestamp == dismissedTimestamp)) return
         showingShot = shot
         previewTimestamp = timestamp
         previewImage = image
@@ -247,7 +247,8 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     }
 
     fun dismissPaste() {
-        dismissedTimestamp = previewTimestamp
+        if (!showingShot) dismissedTimestamp = previewTimestamp
+        showingShot = false
         pastePreview = ""
         previewImage = ""
         previewExpiry?.cancel()

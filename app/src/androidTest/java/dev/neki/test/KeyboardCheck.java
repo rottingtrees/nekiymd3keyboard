@@ -143,6 +143,14 @@ public final class KeyboardCheck extends Instrumentation {
         searchSettings("скриншоты");
         clickText("Ввод");
         String label = "Снимки экрана в клавиатуре";
+        waitFor("input settings",() -> text("Заглавные в начале предложения"));
+        for (int i = 0; i < 12 && control(label) == null; i++) {
+            ui.clearCache();
+            AccessibilityNodeInfo list = find(ui.getRootInActiveWindow(),n -> n.isScrollable() &&
+                    (n.getActions() & AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) != 0);
+            if (list != null) list.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
+            SystemClock.sleep(550);
+        }
         clickText(label);
         waitFor("screenshot option",() -> {
             AccessibilityNodeInfo toggle = control(label);
