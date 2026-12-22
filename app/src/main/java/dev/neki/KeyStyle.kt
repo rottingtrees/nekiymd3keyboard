@@ -77,12 +77,12 @@ internal class KeyPress(private val scope: CoroutineScope, private val style: Ke
         scale = 1f
     }
 
-    fun set(value: Boolean) {
+    fun set(value: Boolean, snap: Boolean = false) {
         if (value == pressed) return
         pressed = value
         if (style.depth == 0f) return
         job?.cancel()
-        if (value || style.instant) {
+        if (value || style.instant || snap) {
             scale = if (value) 1f - style.depth else 1f
         } else {
             job = scope.launch {

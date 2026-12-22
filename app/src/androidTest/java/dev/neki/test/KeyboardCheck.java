@@ -40,6 +40,7 @@ import java.util.function.Supplier;
 // binary, without depending on symbols removed or renamed by the optimizer.
 public final class KeyboardCheck extends Instrumentation {
     private UiAutomation ui;
+    private Activity host;
     private static final String ROW = "фывапролдж";
     private final Map<Integer,Long> changes = new ConcurrentHashMap<>();
     private final List<Long> commits = new ArrayList<>();
@@ -87,6 +88,7 @@ public final class KeyboardCheck extends Instrumentation {
     private void launch() {
         Activity home = startActivitySync(new Intent().setClassName(getTargetContext(),"dev.neki.MainActivity")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+        host = home;
         waitFor("focused settings window",() -> home.hasWindowFocus() ? home : null);
         waitFor("home controls",() -> text("Моя клавиатура"));
     }
@@ -383,8 +385,29 @@ public final class KeyboardCheck extends Instrumentation {
     }
 
     private void runBurst(String mode) throws InterruptedException {
-        openEditor(mode);
+        // Keep the timing probe in the test APK. Accessibility events can be
+        // coalesced and are not timestamps for edits in the receiving widget.
         changes.clear();
+        runOnMainSync(() -> {
+            android.widget.EditText probe = new android.widget.EditText(host);
+            probe.setInputType(android.text.InputType.TYPE_CLASS_TEXT |
+                    android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES |
+                    android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+            probe.addTextChangedListener(new android.text.TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+                    if (count > 0) changes.keySet().removeIf(i -> i > start);
+                }
+                @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                    if (count > 0) changes.put(s.length(),SystemClock.uptimeMillis());
+                }
+                @Override public void afterTextChanged(android.text.Editable s) {
+                    if (s.length() == 0) changes.clear();
+                }
+            });
+            host.setContentView(probe);
+        });
+        waitForIdleSync();
+        openEditor(mode);
         commits.clear();
         frames.clear();
         late = 0;
@@ -409,15 +432,6 @@ public final class KeyboardCheck extends Instrumentation {
                 }
             }
         });
-        ui.setOnAccessibilityEventListener(event -> {
-            if (event.getEventType() != AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) return;
-            for (CharSequence s : event.getText()) {
-                if (s != null && s.length() > 0 && s.length() <= 80 &&
-                        Character.toLowerCase(s.charAt(0)) == ROW.charAt(0)) {
-                    changes.putIfAbsent(s.length(),event.getEventTime());
-                }
-            }
-        });
         StringBuilder sample = new StringBuilder();
         try {
             for (int i = 0; i < 8; i++) {
@@ -426,7 +440,7 @@ public final class KeyboardCheck extends Instrumentation {
             }
         } finally {
             SystemClock.sleep(200);
-            ui.setOnAccessibilityEventListener(null);
+
             if (keyboardWindow != null) {
                 runOnMainSync(() -> keyboardWindow.removeOnFrameMetricsAvailableListener(listener));
             }
@@ -453,12 +467,21 @@ public final class KeyboardCheck extends Instrumentation {
             Long event = changes.get(i+1);
             if (event != null && event >= commits.get(i)) times.add(event - commits.get(i));
         }
+        require(times.size() == expected.length(),"Missing editor timestamps: " + times.size());
         Bundle data = new Bundle();
         data.putString("stream","Neki: " + mode + " verified " + actual.length() + " characters in " + elapsed +
                 "ms, down to editor change " + stats(times) + ", IME frames " + stats(frames) +
                 ", missed deadlines=" + late + ", lost reports=" + lostReports + "\n");
         sendStatus(0,data);
         if (mode.equals("fast")) verifyDirectPress(keys.get(0),expected + "ф");
+        else {
+            pair(keys.get(0),keys.get(0));
+            waitFor("same key with two thumbs",() -> {
+                ui.clearCache();
+                AccessibilityNodeInfo editor = field();
+                return editor != null && (expected + "фф").equals(String.valueOf(editor.getText())) ? editor : null;
+            });
+        }
     }
 
     private void verifyDirectPress(PointF key, String expected) {

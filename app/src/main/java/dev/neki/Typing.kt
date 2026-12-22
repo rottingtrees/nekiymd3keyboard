@@ -14,7 +14,12 @@ fun repeatDelay(count: Int, speed: Int = 100): Long {
     return (base * 100 / speed.coerceIn(50, 175)).coerceAtLeast(20L)
 }
 
-// Defer dictionary work while a continuous burst is in progress.
+fun tooLongForHints(text: String): Boolean {
+    if (text.length <= 64) return false
+    for (i in text.lastIndex downTo text.length - 65) if (!text[i].isLetter()) return false
+    return true
+}
+
 class TypingCadence {
     private var previous = -1L
     private var consecutive = 0
@@ -29,7 +34,9 @@ class TypingCadence {
         previous = now
     }
 
-    fun hintDelay(normal: Long) = if (consecutive >= 3) maxOf(120L,normal) else normal
+    val rapid get() = consecutive >= 3
+
+    fun hintDelay(normal: Long) = if (rapid) maxOf(120L,normal) else normal
 }
 
 data class Correction(val original: String, val replacement: String, val before: String) {
@@ -91,7 +98,16 @@ class EditorBuffer {
 
     fun edit(removed: Int, inserted: String) {
         val old = before.orEmpty()
-        before = (old.dropLast(removed) + inserted.takeLast(LIMIT)).takeLast(LIMIT)
+        val end = (old.length - removed).coerceAtLeast(0)
+        before = when {
+            inserted.length >= LIMIT -> inserted.takeLast(LIMIT)
+            inserted.isEmpty() -> old.substring(0,end)
+            end + inserted.length <= LIMIT -> old.substring(0,end) + inserted
+            else -> buildString(LIMIT) {
+                append(old,end + inserted.length - LIMIT,end)
+                append(inserted)
+            }
+        }
         if (cursor >= 0) {
             cursor = (cursor - removed).coerceAtLeast(0) + inserted.length
             expected.addLast(cursor)

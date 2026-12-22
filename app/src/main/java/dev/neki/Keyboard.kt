@@ -33,6 +33,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     private var recording = false
     private var privateField = true
     private var dictionary by mutableStateOf(LocalDictionary(emptyList()))
+    val allowHistory get() = active && !privateField
     val canGlide get() = !privateField && dictionary.ready
     private var prefs by mutableStateOf<Preferences?>(null)
     private var profile = Profile.NORMAL
@@ -279,6 +280,12 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
             hints = Hints()
             return
         }
+        // The dictionary ignores prefixes over 64 letters. Avoid dispatching work
+        // for each additional character of an identifier or pasted token.
+        if (tooLongForHints(text)) {
+            if (hints.words.isNotEmpty() || hints.nextWord) hints = Hints()
+            return
+        }
         handler.postDelayed(startLookup, wait)
     }
 
@@ -406,8 +413,11 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         val now = SystemClock.uptimeMillis()
         val elapsed = now - lastSpace
         val current = before.takeLastWhile(Char::isLetter)
-        val fixed = if (!skipCorrection && prefs?.enabled(6) == true &&
-            canCorrect(before,current)) dictionary.correct(current) else null
+        val fixed = when {
+            skipCorrection || prefs?.enabled(6) != true || !canCorrect(before,current) -> null
+            hintVersion == buffer.version && hints.correction != null -> hints.correction
+            else -> dictionary.correct(current)
+        }
         resetEdits()
         if (prefs?.enabled(9) == true && doubleSpace(before,elapsed) && replaceSuffix(" ",". ")) return
         if (fixed != null && replaceSuffix(current, fixed + " ")) {

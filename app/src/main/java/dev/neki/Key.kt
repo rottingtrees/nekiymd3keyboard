@@ -54,17 +54,21 @@ private class KeySurface(val view: View, p: Preferences) {
     val fast = p.profile() == Profile.FAST
     private var returning: KeyPress? = null
 
-    fun startPress(touch: KeyPress) {
+    private val rhythm = TypingCadence()
+
+    fun startPress(touch: KeyPress, downTime: Long) {
+        rhythm.record(downTime)
         returning?.finishReturn()
         returning = null
         touch.set(true)
     }
 
-    fun release(touch: KeyPress) {
+    fun release(touch: KeyPress, overlap: Boolean = false) {
         if (!touch.pressed) return
         returning?.finishReturn()
-        touch.set(false)
-        returning = touch
+        val snap = overlap || rhythm.rapid || fast
+        touch.set(false, snap)
+        returning = if (snap) null else touch
     }
     val preview = p.enabled(11)
     val holdMillis = (p[holdTime] ?: 370).toLong()
@@ -184,7 +188,7 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                 var first = awaitFirstDown()
                 first.consume()
                 val printable = !special || gesture == "space"
-                val owner = Any()
+                val owner = touch
                 val position = if (!special && (host.preview || alternatives.isNotEmpty() || swipe != null)) {
                     val parent = host.coordinates
                     val key = anchor.coordinates
@@ -198,13 +202,13 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                 }
                 fun press(): PressOrder.Press? {
                     host.order.settle()
-                    host.startPress(touch)
+                    host.startPress(touch,first.uptimeMillis)
                     val key = currentLabel
                     if (direct) action(key)
                     if (!special && host.preview) host.bubble = Bubble(owner,bubbleLeft(1),top,key,-1)
                     host.feedback()
                     return if (printable && !direct) host.order.begin {
-                        host.release(touch)
+                        host.release(touch,overlap = true)
                         host.hide(owner)
                         action(key)
                     } else null
@@ -249,6 +253,8 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                         if (second != null && printable && !moved && choices.isEmpty()) {
                             second.consume()
                             first = second
+                            previous = second.position
+                            steps = 0
                             ticket = press()
                             deadline = first.uptimeMillis + hold
                             continue

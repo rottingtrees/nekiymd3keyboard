@@ -134,7 +134,7 @@ fun Characters(ime: Keyboard,p: Preferences,area: Dp,emoji: Boolean,query: Strin
     }
     fun insert(value: String) {
         ime.send(value)
-        edit {
+        if (ime.allowHistory) edit {
             this[symbolHistory] = JSONArray((listOf(value)+strings(this[symbolHistory])).distinct().take(60)).toString()
         }
         detail = null

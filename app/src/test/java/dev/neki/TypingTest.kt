@@ -181,4 +181,33 @@ class TypingTest {
         cadence.reset()
         assertEquals(70L,cadence.hintDelay(70))
     }
+
+    @Test fun burstAnimationRecoversAfterPause() {
+        val rhythm = TypingCadence()
+        listOf(1L,80L,185L).forEach(rhythm::record)
+        assertTrue(rhythm.rapid)
+        rhythm.record(291)
+        assertFalse(rhythm.rapid)
+    }
+
+    @Test fun hintThresholdOnlyAppliesToCurrentWord() {
+        assertFalse(tooLongForHints("предыдущее " + "я".repeat(64)))
+        assertTrue(tooLongForHints("я".repeat(65)))
+        assertFalse(tooLongForHints("a".repeat(100) + " "))
+    }
+
+    @Test fun boundedEditorSuffixMatchesSelectionReplacements() {
+        val buffer = EditorBuffer()
+        buffer.reset(0,"")
+        var text = ""
+        for (chunk in listOf("я".repeat(159), "abcdef", "", "😀", "w".repeat(32000), "е")) {
+            val remove = minOf(2,text.length)
+            text = text.dropLast(remove) + chunk
+            buffer.edit(remove,chunk)
+            val retained = requireNotNull(buffer.before)
+            assertTrue(text.endsWith(retained))
+            assertTrue(retained.length in minOf(text.length,EditorBuffer.LIMIT - 2)..EditorBuffer.LIMIT)
+            assertEquals(text.length,buffer.cursor)
+        }
+    }
 }
