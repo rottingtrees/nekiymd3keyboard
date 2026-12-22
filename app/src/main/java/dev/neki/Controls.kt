@@ -214,6 +214,7 @@ fun Editor.MotionEditor() {
 
 @Composable
 fun Editor.PerformancePage() {
+    LatencyPanel()
     val c = MaterialTheme.colorScheme
     SectionTitle("Режим работы")
     Profile.entries.forEach { option ->

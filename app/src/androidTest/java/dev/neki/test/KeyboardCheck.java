@@ -94,6 +94,13 @@ public final class KeyboardCheck extends Instrumentation {
             clickText("Оформление");
             clickText("Фон");
             waitFor("saved background",() -> text("Скорость фона"));
+            launch();
+            clickText("Скорость");
+            clickText("Измерить задержку");
+            waitFor("latency field",this::field);
+            openEditor("latency");
+            tap(center(waitFor("test letter",() -> find(keyboard(), n -> "ф".equalsIgnoreCase(String.valueOf(n.getText())) || "q".equalsIgnoreCase(String.valueOf(n.getText()))))));
+            waitFor("latency reading",() -> text("Букв 1 ·"));
             result.putString("stream","Neki: OK, settings and live preview verified\n");
             finish(Activity.RESULT_OK,result);
         } catch (Throwable error) {
@@ -602,6 +609,7 @@ public final class KeyboardCheck extends Instrumentation {
         openEditor(mode);
         commits.clear();
         frames.clear();
+        List<Long> input = new ArrayList<>(), layout = new ArrayList<>(), draw = new ArrayList<>(), gpu = new ArrayList<>();
         late = 0;
         lostReports = 0;
         keyboardWindow = null;
@@ -611,6 +619,10 @@ public final class KeyboardCheck extends Instrumentation {
         Window.OnFrameMetricsAvailableListener listener = (window, frame, dropped) -> {
             long duration = frame.getMetric(FrameMetrics.TOTAL_DURATION);
             long deadline = frame.getMetric(FrameMetrics.DEADLINE);
+            input.add(frame.getMetric(FrameMetrics.INPUT_HANDLING_DURATION)/1_000_000);
+            layout.add(frame.getMetric(FrameMetrics.LAYOUT_MEASURE_DURATION)/1_000_000);
+            draw.add(frame.getMetric(FrameMetrics.DRAW_DURATION)/1_000_000);
+            gpu.add(frame.getMetric(FrameMetrics.GPU_DURATION)/1_000_000);
             frames.add(duration / 1_000_000);
             if (deadline > 0 && duration > deadline) late++;
             lostReports += dropped;
@@ -663,6 +675,7 @@ public final class KeyboardCheck extends Instrumentation {
         Bundle data = new Bundle();
         data.putString("stream","Neki: " + mode + " verified " + actual.length() + " characters in " + elapsed +
                 "ms, down to editor change " + stats(times) + ", IME frames " + stats(frames) +
+                ", input " + stats(input) + ", layout " + stats(layout) + ", draw " + stats(draw) + ", GPU " + stats(gpu) +
                 ", missed deadlines=" + late + ", lost reports=" + lostReports + "\n");
         sendStatus(0,data);
         if (mode.equals("fast")) verifyDirectPress(keys.get(0),expected + "ф");
@@ -743,7 +756,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("1.14.2");
+        clickText("1.14.3");
         waitFor("change log",() -> text("Что нового"));
         clickText("Закрыть");
         clickText("Оформление");

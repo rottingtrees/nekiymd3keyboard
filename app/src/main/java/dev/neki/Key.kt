@@ -200,7 +200,14 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                     val owner = touch
                     // Settle older taps and dispatch before coordinate transforms or haptics.
                     host.order.settle()
-                    if (direct) action(currentLabel)
+                    fun dispatch(value: String) {
+                        LatencyProbe.active?.let { probe ->
+                            if (!special && value.singleOrNull()?.isLetter() == true)
+                                probe.sent(first.uptimeMillis,SystemClock.uptimeMillis())
+                        }
+                        action(value)
+                    }
+                    if (direct) dispatch(currentLabel)
                     val position = if (host.burst != null || !special && (host.preview || alternatives.isNotEmpty() || swipe != null)) {
                         val parent = host.coordinates
                         val key = anchor.coordinates
@@ -221,7 +228,7 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                         return if (printable && !direct) host.order.begin {
                             touch.set(false)
                             host.hide(owner)
-                            action(key)
+                            dispatch(key)
                         } else null
                     }
                     var ticket = press()
@@ -265,11 +272,11 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                             val second = event.changes.firstOrNull { it.id != first.id && it.changedToDown() }
                             if (second != null && printable && !moved && choices.isEmpty()) {
                                 second.consume()
+                                host.order.settle()
                                 first = second
                                 previous = second.position
                                 steps = 0
-                                host.order.settle()
-                                if (direct) action(currentLabel)
+                                if (direct) dispatch(currentLabel)
                                 ticket = press()
                                 deadline = first.uptimeMillis + hold
                                 continue
@@ -343,7 +350,7 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                                 if (!direct && !moved && repeats == 0) {
                                     val selected = if (choice >= 0) choices[choice].toString() else currentLabel
                                     val pending = ticket
-                                    if (pending == null) action(selected) else pending.finish { action(selected) }
+                                    if (pending == null) dispatch(selected) else pending.finish { dispatch(selected) }
                                 }
                                 break
                             }

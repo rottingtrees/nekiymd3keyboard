@@ -17,7 +17,8 @@ else
     baseline=baseline
     digest=e255fdf397b0512f15c72fdc43bfa58fd420318da31166667e3eb16bf73f4410
 fi
-if [[ -d "$baseline" ]]; then
+compare_release() {
+    local BASELINE_VERSION=$1 baseline=$2 digest=$3
     export COMPARE=1
     # Test the archived release with its matching instrumentation signature.
     (
@@ -30,6 +31,13 @@ if [[ -d "$baseline" ]]; then
     adb uninstall dev.neki.test
     adb uninstall dev.neki
     adb shell settings put global animator_duration_scale 0
+}
+
+if [[ -d baseline-114 ]]; then
+    compare_release 1.14 baseline-114 018627fbf114732555de4636425447e6f4cb6259fdd6259b3141a44d4e9b6d32
+    compare_release 1.14.2 baseline-142 cc4447169dd51e7d69ae94ad798f64dd034364bef0861fa885bbcb6252d853cc
+elif [[ -d "$baseline" ]]; then
+    compare_release "$BASELINE_VERSION" "$baseline" "$digest"
 fi
 BUILD_LABEL=current bash scripts/smoke-ime.sh
 
@@ -39,7 +47,9 @@ if [[ ${COMPARE:-0} == 1 ]]; then
 from pathlib import Path
 import re, os, sys
 lines = []
-for version, path in [(os.environ['BASELINE_VERSION'],sys.argv[1]+'/result.txt'),('current','result.txt')]:
+runs = [('1.14','baseline-114'),('1.14.2','baseline-142')] if Path('baseline-114').exists() else [(os.environ['BASELINE_VERSION'],sys.argv[1])]
+for version, folder in runs + [('current','.')]:
+    path = Path(folder)/'result.txt'
     results = re.findall(r'Neki: ((?:balanced|fast) verified [^\r\n]+)',Path(path).read_text())
     assert len(results) == 2, f"Missing latency measurements for {version}"
     lines.extend(f"{version} {result}" for result in results)
