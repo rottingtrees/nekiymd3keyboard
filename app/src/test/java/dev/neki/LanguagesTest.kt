@@ -20,6 +20,17 @@ class LanguagesTest {
         }
     }
 
+    @Test fun everyBundledLanguageHasFullAlphabetCoverage() {
+        val assets = listOf("src/main/assets","app/src/main/assets").map { java.io.File(it) }.first { it.isDirectory }
+        for (lang in Language.entries.drop(2)) {
+            val layout = LetterLayout(lang)
+            val words = assets.resolve("lexicons/${lang.code}.txt").readLines()
+            assertTrue(words.size >= 4000)
+            val missing = words.flatMap { it.toList() }.toSet().filter { layout.center(it) == null }
+            assertTrue("$lang missing $missing",missing.isEmpty())
+        }
+    }
+
     @Test fun customGeometryAndLanguageOrder() {
         assertEquals(listOf(Language.FR,Language.UK),Language.enabled("fr,uk,fr"))
         val rows = listOf("qwertzuiop","asdfghjkl","yxcvbnm")

@@ -4,7 +4,7 @@ enum class Language(val code: String, val title: String, val rows: List<String>,
                     val extras: Map<Char,String>, val currency: Char) {
     RU("ru","Русский",russian,mapOf('е' to "ё",'ь' to "ъ",'х' to "ъ"),'₽'),
     EN("en","English",english,mapOf('a' to "äáà",'s' to "ß",'e' to "éèë",'o' to "öó",'u' to "üú",'n' to "ñ"),'$'),
-    UK("uk","Українська",listOf("йцукенгшщзх","фівапролджє","ячсмитьбю"),mapOf('г' to "ґ",'ь' to "’'"),'₴'),
+    UK("uk","Українська",listOf("йцукенгшщзхї","фівапролджє","ячсмитьбю"),mapOf('г' to "ґ",'ь' to "’'"),'₴'),
     BE("be","Беларуская",listOf("йцукенгшўзх","фывапролджэ","ячсмітьбю"),mapOf('е' to "ё",'ь' to "’'"),'₽'),
     KK("kk","Қазақша",russian,mapOf('а' to "ә",'г' to "ғ",'к' to "қ",'н' to "ң",'о' to "ө",'у' to "ұү",'х' to "һ",'и' to "і",'е' to "ё",'ь' to "ъ"),'₸'),
     DE("de","Deutsch",listOf("qwertzuiop","asdfghjkl","yxcvbnm"),mapOf('a' to "ä",'o' to "ö",'u' to "ü",'s' to "ß"),'€'),
