@@ -14,7 +14,10 @@ diagnose() {
 trap 'diagnose "$LINENO"' ERR
 apk=app-debug.apk
 if [[ -f app-release.apk ]]; then apk=app-release.apk; fi
-echo "::notice::Starting IME checks on $apk"
+notice() {
+    if [[ ${COMPARE:-0} == 1 ]]; then echo "$1"; else echo "::notice::$1"; fi
+}
+notice "Starting IME checks on $apk"
 adb install "$apk" | grep Success
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
@@ -70,20 +73,22 @@ if grep -Fq 'Process: dev.neki,' crashes.txt; then
     exit 1
 fi
 
-echo "::notice::Neki: installed and opened $apk"
+notice "Neki: installed and opened $apk"
 if [[ -f app-debug-androidTest.apk ]]; then
     if [[ -n "$GITHUB_ACTIONS" ]]; then
         adb shell settings put global animator_duration_scale 1.0
         adb shell settings get global animator_duration_scale | grep -Eq "^1(\.0)?[[:space:]]*$"
-        echo "::notice::Neki: Android animator scale 1x"
+        notice "Neki: Android animator scale 1x"
     fi
     adb install app-debug-androidTest.apk | grep Success
-    echo "::notice::Neki: starting input and settings checks"
+    notice "Neki: starting input and settings checks"
     trap 'cat result.txt 2>/dev/null | head -c 1000 | sed "s|^|::error::|" || true; diagnose "$LINENO"' ERR
     timeout 150s adb shell am instrument -w -r dev.neki.test/dev.neki.test.KeyboardCheck > result.txt
     if ! grep -Fq 'Neki: OK, settings and live preview verified' result.txt; then
         python3 -c 'print("::error::"+open("result.txt").read()[-6000:].replace("%","%25").replace("\n","%0A"))'
         exit 1
     fi
-    grep 'Neki: ' result.txt | cut -c1-490 | sed "s/^/::notice::${BUILD_LABEL:-current} /"
+    while IFS= read -r line; do
+        notice "${BUILD_LABEL:-current} $line"
+    done < <(grep 'Neki: ' result.txt | cut -c1-490)
 fi
