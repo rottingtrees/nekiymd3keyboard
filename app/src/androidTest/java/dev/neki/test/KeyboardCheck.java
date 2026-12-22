@@ -219,10 +219,12 @@ public final class KeyboardCheck extends Instrumentation {
             }
         });
         ui.setOnAccessibilityEventListener(event -> {
-            if (event.getEventType() == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED &&
-                    "android.widget.EditText".equals(event.getClassName()) && !event.getText().isEmpty()) {
-                CharSequence s = event.getText().get(0);
-                if (s != null) changes.putIfAbsent(s.length(),event.getEventTime());
+            if (event.getEventType() != AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) return;
+            for (CharSequence s : event.getText()) {
+                if (s != null && s.length() > 0 && s.length() <= 80 &&
+                        Character.toLowerCase(s.charAt(0)) == ROW.charAt(0)) {
+                    changes.putIfAbsent(s.length(),event.getEventTime());
+                }
             }
         });
         StringBuilder sample = new StringBuilder();
@@ -273,9 +275,25 @@ public final class KeyboardCheck extends Instrumentation {
         return "n=" + n + ",p50=" + data.get((n-1)/2) + "ms,p95=" + data.get((n-1)*95/100) + "ms";
     }
 
+    // Compose can expose text on a child of the node holding the action.
+    private AccessibilityNodeInfo control(String title) {
+        AccessibilityNodeInfo node = text(title);
+        while (node != null && !node.isClickable()) node = node.getParent();
+        return node;
+    }
+
     private void clickText(String title) {
-        tap(center(waitFor(title,() -> text(title))));
-        SystemClock.sleep(350);
+        AccessibilityNodeInfo target = waitFor(title,() -> control(title));
+        require(target.performAction(AccessibilityNodeInfo.ACTION_CLICK),"Click failed: " + title);
+    }
+
+    private void checkMotion(boolean enabled) {
+        String label = "Проваливание клавиш";
+        waitFor(label + " checked=" + enabled,() -> {
+            AccessibilityNodeInfo node = control(label);
+            if (node == null || !node.isCheckable() || node.isChecked() != enabled) return null;
+            return (text("Глубина") != null) == enabled ? node : null;
+        });
     }
 
     private void settings() {
@@ -284,15 +302,14 @@ public final class KeyboardCheck extends Instrumentation {
         launch();
         clickText("Нажатия");
         waitFor("interactive preview",() -> text("Нажмите любую букву"));
-        waitFor("press controls",() -> text("Глубина"));
+        checkMotion(true);
         clickText("Проваливание клавиш");
-        waitFor("disabled press animation",() -> text("Глубина") == null ? Boolean.TRUE : null);
+        checkMotion(false);
         ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK);
         waitFor("home",() -> text("Моя клавиатура"));
         clickText("Нажатия");
-        waitFor("saved press preference",() -> text("Проваливание клавиш"));
-        require(text("Глубина") == null,"Disabled animation was not persisted");
+        checkMotion(false);
         clickText("Проваливание клавиш");
-        waitFor("restored motion",() -> text("Глубина"));
+        checkMotion(true);
     }
 }

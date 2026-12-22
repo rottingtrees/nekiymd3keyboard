@@ -13,6 +13,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -249,9 +251,11 @@ fun Editor.Toggle(index: Int) = Toggle(flags[index],booleanPreferencesKey(flags[
 @Composable
 fun Editor.Toggle(label: String,k: Preferences.Key<Boolean>,default: Boolean) {
     val value = p[k] ?: default
-    Row(Modifier.fillMaxWidth().clickable { save(k,!value) },verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+        .toggleable(value, role = Role.Switch, onValueChange = { save(k,it) }),
+        verticalAlignment = Alignment.CenterVertically) {
         Text(label,Modifier.weight(1f).padding(end = 10.dp))
-        Switch(value,{ save(k,it) })
+        Switch(value,onCheckedChange = null)
     }
 }
 
