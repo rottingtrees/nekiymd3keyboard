@@ -430,7 +430,7 @@ private fun ThemeMiniature(look: Preferences) {
         2 -> 50
         else -> look[radius] ?: 34
     }
-    val keyShape = RoundedCornerShape(keyRadius)
+    val keyShape = keyOutline(look[shapeKey] ?: 0,keyRadius)
     val actionShape = RoundedCornerShape(look[actionRadius] ?: (keyRadius * 1.65f).roundToInt().coerceAtMost(50))
     val opacity = if (look[shapeKey] == 3) 0f else (look[keyOpacity] ?: 100) / 100f
     val specialOpacity = if (look[shapeKey] == 3) 0f else look[actionOpacity]?.div(100f) ?: opacity

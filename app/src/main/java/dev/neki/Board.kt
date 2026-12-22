@@ -155,6 +155,11 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
                         "settings" -> ime.startActivity(Intent(ime,MainActivity::class.java)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                         "return" -> panel = target
+                        "favorites" -> {
+                            query = ""
+                            group = "Избранное"
+                            panel = "unicode"
+                        }
                         else -> {
                             query = ""
                             group = if (id == "emoji") "Лица" else "Стрелки"
@@ -169,18 +174,36 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
                     alpha = 1f - (kotlin.math.abs(shiftX.value) + kotlin.math.abs(shiftY.value)) * .021f
                 } else Modifier)) {
                     when (panel) {
+                        "tools" -> Surface(shape = RoundedCornerShape(20.dp)) {
+                            ToolGrid(area,p[toolbarOrder]) { tool ->
+                                query = ""
+                                when (tool) {
+                                    Tool.HAND -> { hand = (hand + 1) % 3; panel = "" }
+                                    Tool.SETTINGS -> ime.startActivity(Intent(ime,MainActivity::class.java)
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                    Tool.FAVORITES -> { group = "Избранное"; panel = "unicode" }
+                                    else -> {
+                                        group = if (tool == Tool.EMOJI) "Лица" else "Стрелки"
+                                        panel = tool.id
+                                    }
+                                }
+                            }
+                        }
+                        "fonts" -> Surface(shape = RoundedCornerShape(20.dp)) {
+                            DecorativePanel(area,query,::startSearch,{ query = "" },{ ime.send(it) }) {
+                                style = it
+                                styleRussian = false
+                                query = ""
+                                panel = ""
+                                layer = 0
+                            }
+                        }
                         "clips" -> Surface(shape = RoundedCornerShape(18.dp)) {
                             Clips(ime,area,query,::startSearch,{ query = "" })
                         }
                         "unicode","emoji" -> key(panel) {
                             Surface(shape = RoundedCornerShape(18.dp)) {
-                                Characters(ime,p,area,panel == "emoji",query,group,{ group = it },::startSearch,{ query = "" }) {
-                                    style = it
-                                    styleRussian = false
-                                    query = ""
-                                    panel = ""
-                                    layer = 0
-                                }
+                                Characters(ime,p,area,panel == "emoji",query,group,{ group = it },::startSearch,{ query = "" })
                             }
                         }
                         else -> {
@@ -293,19 +316,18 @@ private fun Toolbar(ime: Keyboard, panel: String, query: String, target: String,
     val clip = ime.pastePreview
     val offerPaste = clip.isNotBlank() && (hints.nextWord || hints.words.isEmpty())
     val hasContent = panel.isEmpty() && (offerPaste || hints.words.isNotEmpty())
-    var showTools by remember(panel,hasContent) { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().height(46.dp).padding(horizontal = 5.dp,vertical = 3.dp)
         .background(lerp(c.board,ink,.065f).copy(alpha = .86f),RoundedCornerShape(50)),
         verticalAlignment = Alignment.CenterVertically) {
         when {
             panel == "search" -> {
                 IconButton({ select("return") }) { KeyLabel(if (target == "clips") "▤" else "⌕",ink) }
-                Text(query.ifEmpty { if (target == "clips") "Поиск в буфере" else "Название, код или текст" }, Modifier.weight(1f).clickable { select("return") }, color = ink,
+                Text(query.ifEmpty { when (target) { "clips" -> "Поиск в буфере"; "fonts" -> "Введите фразу"; else -> "Название, код или текст" } }, Modifier.weight(1f).clickable { select("return") }, color = ink,
                     maxLines = 1,overflow = TextOverflow.Ellipsis)
                 IconButton({ select("return") }) { KeyLabel("✓",ink) }
             }
-            hasContent && !showTools -> {
-                FilledTonalIconButton({ showTools = true }, Modifier.size(38.dp),
+            hasContent -> {
+                FilledTonalIconButton({ select("tools") }, Modifier.size(38.dp),
                     colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = c.action, contentColor = c.symbol)) {
                     KeyLabel("⋯",LocalContentColor.current)
                 }
@@ -333,25 +355,74 @@ private fun Toolbar(ime: Keyboard, panel: String, query: String, target: String,
                 }
             }
             else -> {
-                remember(order) { toolSequence(order) }.forEach { tool ->
+                remember(order) { toolSequence(order).take(5) }.forEach { tool ->
                     val id = tool.id
                     val title = tool.icon(hand)
                     val active = panel == id || (tool == Tool.HAND && hand != 0)
                     val fill = when {
                         active -> c.action
-                        tool == Tool.SETTINGS -> lerp(c.board,ink,.13f)
-                        else -> Color.Transparent
+                        else -> lerp(c.board,ink,.09f)
                     }
                     Surface(onClick = {
-                        showTools = false
                         select(id)
-                    }, modifier = Modifier.weight(if (active) 1.16f else 1f).padding(2.dp),
-                        shape = RoundedCornerShape(if (active) 32 else 50),
+                    }, modifier = Modifier.weight(1f).padding(2.dp),
+                        shape = RoundedCornerShape(if (active) 50 else 28),
                         color = fill,contentColor = if (active) c.symbol else ink.copy(alpha=.90f)) {
                         Box(Modifier.height(38.dp),contentAlignment = Alignment.Center) {
                             KeyLabel(title,LocalContentColor.current)
                         }
                     }
+                }
+                FilledIconButton({ select(if (panel == "tools") "" else "tools") },
+                    Modifier.padding(start = 4.dp).size(38.dp),
+                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = c.enter,contentColor = c.enter.ink())) {
+                    KeyLabel(if (panel == "tools") "✕" else "⋯",LocalContentColor.current)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolGrid(area: Dp, order: String?, select: (Tool) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().height(area).verticalScroll(rememberScrollState()).padding(6.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        remember(order) { toolSequence(order).chunked(4) }.forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                row.forEach { tool ->
+                    Surface(onClick = { select(tool) },modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(18.dp),color = colors.surfaceContainerHigh) {
+                        Column(Modifier.heightIn(min = 72.dp).padding(5.dp),horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center) {
+                            KeyLabel(tool.glyph,colors.primary)
+                            Text(tool.title,style = MaterialTheme.typography.labelSmall,textAlign = TextAlign.Center,maxLines = 2)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DecorativePanel(area: Dp, query: String, search: () -> Unit, clear: () -> Unit,
+                            insert: (String) -> Unit, select: (Int) -> Unit) {
+    Column(Modifier.fillMaxWidth().height(area).verticalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(if (query.isEmpty()) "Латиница и цифры" else "Вставить фразу",Modifier.weight(1f),
+                style = MaterialTheme.typography.labelMedium)
+            TextButton(search) { Text(if (query.isEmpty()) "Ввести текст" else "Изменить") }
+            if (query.isNotEmpty()) IconButton(clear) { Glyph(R.drawable.ic_close,"Сбросить фразу") }
+        }
+        listOf("Жирный","Рукописный","Готика","Моно").forEachIndexed { index,title ->
+            val sample = remember(index,query) { decorate(query.ifEmpty { "Abc 123" },index) }
+            Surface(onClick = { if (query.isEmpty()) select(index) else insert(sample) },
+                modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                shape = RoundedCornerShape(16.dp),color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                Row(Modifier.height(46.dp).padding(horizontal = 14.dp),verticalAlignment = Alignment.CenterVertically) {
+                    Text(sample,Modifier.weight(1f),maxLines = 1,overflow = TextOverflow.Ellipsis)
+                    Text(title,style = MaterialTheme.typography.labelMedium)
                 }
             }
         }

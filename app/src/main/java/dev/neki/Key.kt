@@ -41,6 +41,8 @@ private data class Bubble(
 )
 
 private class KeySurface(val feedback: KeyFeedback, p: Preferences) {
+    val burst = if (p[particles] == true && p[animations] != false &&
+        android.animation.ValueAnimator.areAnimatorsEnabled()) Burst(p) else null
     val order = PressOrder()
     val switchLanguage = p[spaceSwitch] != false
     val moveCursor = p[spaceCursor] != false
@@ -113,6 +115,7 @@ fun KeyHost(p: Preferences, session: Int = 0, content: @Composable () -> Unit) {
                     }
                 }
             }
+            host.burst?.Layer(Modifier.matchParentSize())
             KeyPreview(host)
         }
     }
@@ -190,7 +193,7 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                 // Settle older taps and dispatch before coordinate transforms or haptics.
                 host.order.settle()
                 if (direct) action(currentLabel)
-                val position = if (!special && (host.preview || alternatives.isNotEmpty() || swipe != null)) {
+                val position = if (host.burst != null || !special && (host.preview || alternatives.isNotEmpty() || swipe != null)) {
                     val parent = host.coordinates
                     val key = anchor.coordinates
                     if (parent?.isAttached == true && key?.isAttached == true) parent.localPositionOf(key,Offset.Zero) else Offset.Zero
@@ -206,6 +209,7 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                     val key = currentLabel
                     if (!special && host.preview) host.bubble = Bubble(owner,bubbleLeft(1),top,key,-1)
                     host.feedback.play()
+                    host.burst?.emit(position + first.position)
                     return if (printable && !direct) host.order.begin {
                         touch.set(false)
                         host.hide(owner)

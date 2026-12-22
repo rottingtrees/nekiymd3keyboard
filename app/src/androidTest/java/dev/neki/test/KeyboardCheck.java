@@ -605,6 +605,9 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
+        clickText("1.12");
+        waitFor("change log",() -> text("Что нового"));
+        clickText("Закрыть");
         clickText("Оформление");
         clickText("Элементы");
         clickText("Буквы");
@@ -656,5 +659,12 @@ public final class KeyboardCheck extends Instrumentation {
         checkMotion(false);
         clickText("Проваливание клавиш");
         checkMotion(true);
+        clickText("Частицы при нажатии");
+        waitFor("particle controls",() -> text("Звёзды"));
+        clickText("Конфетти");
+        waitFor("confetti selection",() -> {
+            AccessibilityNodeInfo chip = control("Конфетти");
+            return chip != null && (chip.isChecked() || chip.isSelected()) ? chip : null;
+        });
     }
 }

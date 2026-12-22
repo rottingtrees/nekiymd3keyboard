@@ -217,9 +217,7 @@ private fun Home(editor: Editor, selected: Boolean, enabled: Boolean, entrance: 
             Text("Neki", Modifier.weight(1f).padding(start = 10.dp),
                 style = MaterialTheme.typography.headlineLarge,fontWeight = FontWeight.Bold)
             SearchSettings(open)
-            Surface(shape = RoundedCornerShape(50), color = c.secondaryContainer) {
-                Text(BuildConfig.VERSION_NAME,Modifier.padding(horizontal = 14.dp, vertical = 6.dp),style = MaterialTheme.typography.labelLarge)
-            }
+            VersionBadge()
         }
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp))
             .background(Brush.linearGradient(listOf(c.primaryContainer,c.tertiaryContainer)))

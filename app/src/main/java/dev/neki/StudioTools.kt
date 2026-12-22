@@ -29,7 +29,12 @@ fun Editor.Gallery() {
                             row.forEachIndexed { i,ch ->
                                 val special = n == 2 && (i == 0 || i == 4)
                                 val face = if (special) Color(scheme.enter) else Color(scheme.key)
-                                val shape = RoundedCornerShape(if (special) look.special else look.round)
+                                val shape = if (special) RoundedCornerShape(look.special) else keyOutline(when (look) {
+                                    Look.PETAL -> 4
+                                    Look.HONEY -> 5
+                                    Look.ICE -> 6
+                                    else -> 0
+                                },look.round)
                                 Box(Modifier.weight(1f).height(24.dp).background(
                                     face.copy(alpha = if (special) 1f else look.fill/100f),shape)
                                     .then(if (look == Look.CLASSIC || look == Look.GLASS)
@@ -52,7 +57,7 @@ fun Editor.ToolbarEditor() {
     val sequence = toolSequence(p[toolbarOrder])
     val c = keyboardColors(p,MaterialTheme.colorScheme)
     Row(Modifier.fillMaxWidth().background(c.board,RoundedCornerShape(22.dp)).padding(6.dp)) {
-        sequence.forEach { tool ->
+        sequence.take(5).forEach { tool ->
             Box(Modifier.weight(1f).height(40.dp).background(
                 if (tool == Tool.BOARD) c.action else Color.Transparent,RoundedCornerShape(14.dp)),
                 contentAlignment = Alignment.Center) {
@@ -60,7 +65,7 @@ fun Editor.ToolbarEditor() {
             }
         }
     }
-    Note("Стрелками измените порядок кнопок. Вверху показан результат слева направо.")
+    Note("Первые пять кнопок видны на клавиатуре. Остальные доступны в меню ⋯. Перемещайте их стрелками.")
     Group {
         sequence.forEachIndexed { i,tool ->
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -85,7 +90,7 @@ fun Editor.ToolbarEditor() {
 private val searchIndex = mapOf(
     Page.KEYS to "скругление границы ширина тень ряд цифр высота отступ пробел буквы смещение размер положение подсказок",
     Page.COLORS to "цвет обои прозрачность размытие фото градиент стиль AMOLED Glass Minimal Classic Expressive палитра",
-    Page.PRESS to "звук вибрация отклик проваливание глубина пружина упругость анимация подсветка превью",
+    Page.PRESS to "частицы конфетти звёзды звук вибрация отклик проваливание глубина пружина упругость анимация подсветка превью",
     Page.FONTS to "курсив Google Fonts TTF OTF размер насыщенность кириллица",
     Page.SPEED to "производительность экономичный максимальный сбалансированный частота экрана",
     Page.INPUT to "свайп след буфер обмена подсказки жесты язык удаление пробел курсор удержание автоисправление caps lock",

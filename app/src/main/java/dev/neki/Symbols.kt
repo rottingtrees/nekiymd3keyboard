@@ -41,7 +41,7 @@ fun codeLabel(value: String) = value.codePoints().toArray().joinToString(" ") { 
 private val faces = listOf("(づ｡◕‿‿◕｡)づ","(◕‿◕)","¯\\_(ツ)_/¯","(╯°□°）╯︵ ┻━┻","(ಥ﹏ಥ)","(≧▽≦)","(¬‿¬)","ʕ•ᴥ•ʔ","(•̀ᴗ•́)و","(｡♥‿♥｡)","(づ￣ ³￣)づ","(ᵔᴥᵔ)","(ง'̀-'́)ง","(✿◠‿◠)","(・_・;)","(⌐■_■)","♪(๑ᴖ◡ᴖ๑)♪","(￣▽￣)ノ")
 private val tones = listOf("","🏻","🏼","🏽","🏾","🏿")
 private val modifiers = Regex("[🏻-🏿]")
-private data class Symbol(val value: String,val name: String = "", val previewStyle: Int? = null)
+private data class Symbol(val value: String,val name: String = "")
 
 private object Catalog {
     private val blocks = linkedMapOf<String,List<IntRange>>()
@@ -109,7 +109,7 @@ private fun strings(raw: String?) = JSONArray(raw ?: "[]").let { a -> List(a.len
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun Characters(ime: Keyboard,p: Preferences,area: Dp,emoji: Boolean,query: String,group: String,choose: (String) -> Unit,search: () -> Unit,clear: () -> Unit,selectStyle: (Int) -> Unit) {
+fun Characters(ime: Keyboard,p: Preferences,area: Dp,emoji: Boolean,query: String,group: String,choose: (String) -> Unit,search: () -> Unit,clear: () -> Unit) {
     val local = remember(emoji) {
         if (emoji) emptyMap() else {
             val json = JSONObject(ime.assets.open("unicode_symbols.json").bufferedReader().use { it.readText() })
@@ -139,13 +139,10 @@ fun Characters(ime: Keyboard,p: Preferences,area: Dp,emoji: Boolean,query: Strin
         }
         detail = null
     }
-    val decorative = group == "Шрифты"
     val results by produceState<List<Symbol>?>(null,group,query,tone,filter,p[collections],favorite,if (group == "Недавние") p[symbolHistory] else null) {
         value = null
         value = withContext(Dispatchers.IO) {
             val list = when {
-                decorative && query.isBlank() -> (0..3).map { Symbol(decorate("Abc 123",it),previewStyle = it) }
-                decorative -> (0..3).map { Symbol(decorate(query,it)) }
                 query.isNotBlank() -> Catalog.read(ime,emoji,group,query,tone)
                 group == "Недавние" -> (strings(p[symbolHistory])+p[recent].orEmpty().split(" ")).filter { it.isNotEmpty() }.distinct().map { Symbol(it) }
                 group == "Избранное" -> favorite.map { Symbol(it) }
@@ -157,7 +154,7 @@ fun Characters(ime: Keyboard,p: Preferences,area: Dp,emoji: Boolean,query: Strin
                 val checker = Paint().apply { textSize = 48f }
                 list.filterIndexed { i,item ->
                     if (i % 128 == 0) ensureActive()
-                    if (item.value in faces || decorative) item.value.codePoints().toArray().all {
+                    if (item.value in faces) item.value.codePoints().toArray().all {
                         checker.hasGlyph(String(Character.toChars(it)))
                     } else checker.hasGlyph(item.value)
                 }
@@ -201,7 +198,7 @@ fun Characters(ime: Keyboard,p: Preferences,area: Dp,emoji: Boolean,query: Strin
             }
             return@Column
         }
-        val labels = listOf("Недавние","Избранное","Каомодзи","Шрифты") + custom + local.keys + groups
+        val labels = listOf("Недавние","Избранное","Каомодзи") + custom + local.keys + groups
         if (picker) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton({ picker = false }) { Text("Назад") }
@@ -215,31 +212,26 @@ fun Characters(ime: Keyboard,p: Preferences,area: Dp,emoji: Boolean,query: Strin
             return@Column
         }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            item { IconButton({ picker = true }) { KeyLabel("⋯",MaterialTheme.colorScheme.primary) } }
-            item { FilledTonalButton(search) { Text(if (decorative) "Ввести текст" else "Поиск") } }
+            item { IconButton({ picker = true }) { Glyph(R.drawable.ic_tools,"Категории символов") } }
+            item { FilledTonalButton(search) { Text("Поиск") } }
             if (query.isNotBlank()) item { TextButton(clear) { Text("× "+query.take(16)) } }
             if (emoji) item { TextButton({ edit { this[toneKey] = (tone+1)%7 } }) {
                 Text(if (tone == 6) "Все тона" else "👍"+tones[tone])
             } }
             item { FilterChip(filter,{ edit { this[supportedOnly] = !filter } },{ Text("Есть в шрифте") }) }
             items(labels) { label ->
-                FilterChip(group == label && (query.isBlank() || decorative),{ clear(); choose(label) },{ Text(label) })
+                FilterChip(group == label && (query.isBlank()),{ clear(); choose(label) },{ Text(label) })
             }
-        }
-        if (decorative && query.isBlank()) {
-            Text("Выберите стиль для набора латиницы и цифр",style = MaterialTheme.typography.labelMedium)
         }
         val current = results
         when {
             current == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
             current.isEmpty() -> Text("Пусто. Удерживайте символ для добавления в коллекцию или измените фильтр.")
             else -> key(group,query,filter,tone) {
-                LazyVerticalGrid(GridCells.Adaptive(if (decorative) 260.dp else if (group == "Каомодзи" || group in custom ||
+                LazyVerticalGrid(GridCells.Adaptive(if (group == "Каомодзи" || group in custom ||
                     group == "Недавние" || group == "Избранное") 88.dp else 44.dp)) {
                     items(current) { entry ->
-                        val preview = entry.previewStyle
-                        val action = if (preview != null) Modifier.clickable { selectStyle(preview) }
-                        else Modifier.combinedClickable(onClick = { insert(entry.value) },onLongClick = { detail = entry })
+                        val action = Modifier.combinedClickable(onClick = { insert(entry.value) },onLongClick = { detail = entry })
                         Box(Modifier.height(46.dp).then(action),
                             contentAlignment = Alignment.Center) {
                             Text(entry.value,fontSize = if (entry.value.length > 5 && !entry.value.contains('‍')) 16.sp else 23.sp,maxLines=1)

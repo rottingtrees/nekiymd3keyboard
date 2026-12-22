@@ -20,6 +20,21 @@ class ThemeFilesTest {
         assertThrows(IllegalArgumentException::class.java) { storeTheme(shelf," ",first,null) }
     }
 
+    @Test fun particleSettingsRoundTripAndOldThemesDisableThem() {
+        val source = mutablePreferencesOf(particles to true,particleCount to 16,particleSize to 36,
+            particleShape to 4,particleMotion to 1,particlePalette to 2,particleImage to "a".repeat(64))
+        assertEquals(source,ThemeFiles.decode(ThemeFiles.encode(source)))
+        ThemeFiles.apply(source,emptyPreferences())
+        assertTrue(source.asMap().isEmpty())
+    }
+
+    @Test fun legacyToolbarRestoresWithNewToolsAppended() {
+        val order = "HAND,BOARD,CLIPS,EMOJI,SIGNS,SETTINGS"
+        val restored = Backup.decode(Backup.encode(mutablePreferencesOf(toolbarOrder to order)))
+        assertEquals(Tool.HAND,toolSequence(restored[toolbarOrder]).first())
+        assertEquals(Tool.entries.toSet(),toolSequence(restored[toolbarOrder]).toSet())
+    }
+
     @Test fun roundTripAllBuiltInDesigns() {
         for (design in designs) {
             val source = mutablePreferencesOf()
@@ -64,6 +79,10 @@ class ThemeFilesTest {
             data.getJSONObject("look").put(key,value)
             assertThrows(IllegalArgumentException::class.java) { ThemeFiles.decode(data) }
         }
+        reject(particleCount.name,17)
+        reject(particleImage.name,"rubik")
+        reject(particleSize.name,-1)
+        reject(particleShape.name,5)
         reject(height.name,0)
         reject(pressDepth.name,-1)
         reject(pressSpeed.name,101)

@@ -1,0 +1,59 @@
+package dev.neki
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+
+private val notes = listOf(
+    "1.12" to "Частицы из своих картинок, новые формы клавиш и темы. В меню инструментов появились шрифты и избранное.",
+    "1.11.1" to "Буквы без альтернатив вводятся при касании в сбалансированном режиме с отключённым свайпом.",
+    "1.11" to "Живой предпросмотр цвета и сохранение тем из любой вкладки студии.",
+    "1.10.1" to "При быстром наборе клавиатура реже обращается к редактору.",
+    "1.10" to "Расширенные словари, улучшенный свайп и локальное обучение.",
+    "1.9.1" to "Настройка цвета в HSV и RGB, точный угол градиента и миниатюры тем."
+)
+
+@Composable
+internal fun VersionBadge() {
+    var opened by rememberSaveable { mutableStateOf(false) }
+    Surface(onClick = { opened = true },shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.secondaryContainer) {
+        Text(BuildConfig.VERSION_NAME,Modifier.padding(horizontal = 14.dp,vertical = 6.dp),
+            style = MaterialTheme.typography.labelLarge)
+    }
+    if (!opened) return
+    val photos = listOf(R.drawable.chelsea to "Челси · Stefan van der Walt",R.drawable.rocket to "DSCOVR · SpaceX",
+        R.drawable.hubble_deep_field to "Hubble eXtreme Deep Field · NASA")
+    var taps by remember { mutableIntStateOf(0) }
+    var selected by rememberSaveable { mutableIntStateOf(-1) }
+    AlertDialog(onDismissRequest = { opened = false },title = {
+        Row {
+            Image(painterResource(R.drawable.neki),"Neki",Modifier.size(44.dp).clickable {
+                taps++
+                if (taps >= 5) selected = photos.indices.filter { it != selected }.random()
+            })
+            Text("Что нового",Modifier.padding(start = 12.dp,top = 6.dp))
+        }
+    },text = {
+        if (selected >= 0) {
+            val (photo,title) = photos[selected]
+            Column {
+                Image(painterResource(photo),title,Modifier.fillMaxWidth().heightIn(max = 260.dp)
+                    .clip(RoundedCornerShape(22.dp)).clickable { selected = -1 })
+                Text(title,Modifier.padding(top = 8.dp),style = MaterialTheme.typography.labelMedium)
+            }
+        } else Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            notes.forEach { (version,description) ->
+                SectionTitle("Neki $version")
+                Text(description)
+            }
+        }
+    },confirmButton = { TextButton({ opened = false }) { Text("Закрыть") } })
+}

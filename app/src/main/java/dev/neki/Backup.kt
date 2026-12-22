@@ -59,7 +59,10 @@ internal object Backup {
         }
         if (config.has(toolbarOrder.name)) {
             val order = config.getString(toolbarOrder.name)
-            require(order == toolSequence(order).joinToString(",") { it.name })
+            val names = order.split(',')
+            val known = Tool.entries.map { it.name }.toSet()
+            val legacy = known - setOf("FONTS","FAVORITES")
+            require(names.distinct().size == names.size && (names.toSet() == known || names.toSet() == legacy))
             result[toolbarOrder] = order
         }
         val words = root.getJSONArray("dictionary")
@@ -75,6 +78,7 @@ internal object Backup {
 
     private fun assets(root: JSONObject): Set<String> = buildSet {
         fun collect(p: Preferences) {
+            p[particleImage]?.let { add("$it.png") }
             p[picture]?.let { add("$it.jpg") }
             for (key in listOf(mainFace,smallFace)) p[key]?.let {
                 if (it !in builtInFonts) add("$it.font")
@@ -215,7 +219,10 @@ internal object Backup {
                 else {
                     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                     BitmapFactory.decodeFile(target.path,bounds)
-                    require(bounds.outMimeType == "image/jpeg" && bounds.outWidth in 1..2048 && bounds.outHeight in 1..2048)
+                    if (name.endsWith(".png")) {
+                        require(bounds.outMimeType == "image/png" && bounds.outWidth in 1..256 && bounds.outHeight in 1..256)
+                        requireNotNull(BitmapFactory.decodeFile(target.path))
+                    } else require(bounds.outMimeType == "image/jpeg" && bounds.outWidth in 1..2048 && bounds.outHeight in 1..2048)
                 }
             }
             require(expected.isEmpty())

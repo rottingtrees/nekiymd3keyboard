@@ -99,14 +99,14 @@ fun Editor.KeyEditor() {
     SectionTitle("Форма")
     val chosen = p[shapeKey] ?: 0
     val c = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        listOf("Радиус","Прямые","Овал","Без фона").forEachIndexed { i,label ->
-            Surface(onClick = { save(shapeKey,i) }, modifier = Modifier.weight(1f),
+    Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        listOf("Радиус","Прямые","Овал","Без фона","Лепесток","Соты","Срез").forEachIndexed { i,label ->
+            Surface(onClick = { save(shapeKey,i) }, modifier = Modifier.width(78.dp),
                 shape = RoundedCornerShape(18.dp), color = if (i == chosen) c.primaryContainer else c.surfaceVariant) {
                 Column(Modifier.padding(vertical = 10.dp),horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box(Modifier.size(36.dp,42.dp).background(if (i == 3) Color.Transparent else c.primary,
-                        RoundedCornerShape(listOf(26,0,50,0)[i])),contentAlignment = Alignment.Center) {
+                        keyOutline(i,26)),contentAlignment = Alignment.Center) {
                         Text("А",color = if (i == 3) c.onSurfaceVariant else c.onPrimary)
                     }
                     Text(label,style = MaterialTheme.typography.labelSmall)
@@ -154,6 +154,7 @@ fun Editor.KeyEditor() {
 
 @Composable
 fun Editor.MotionEditor() {
+    ParticleEditor()
     SectionTitle("Характер нажатия")
     val current = pressPresets.indexOfFirst {
         if (it.depth == 0) p[motion] == false

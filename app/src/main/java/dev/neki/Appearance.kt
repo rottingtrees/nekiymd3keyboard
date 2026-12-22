@@ -94,7 +94,11 @@ val designs = listOf(
     Design("Персик",false,0xffad4636,0xffffe5d7,0xfffff9f5,0xffffc4b2,0xff9b392f,22),
     Design("Черника",true,0xff7e8fff,0xff16172c,0xff30314d,0xff494982,0xffc1c5ff,28),
     Design("Хвоя",true,0xff48c59b,0xff0d211c,0xff203933,0xff225c49,0xff73dfb8,45),
-    Design("Графит",true,0xff8591aa,0xff000000,0xff202125,0xff383a40,0xffdee1eb,16)
+    Design("Графит",true,0xff8591aa,0xff000000,0xff202125,0xff383a40,0xffdee1eb,16),
+    Design("Лагуна",true,0xff45dadd,0xff05262f,0xff103944,0xff12616b,0xff7af7eb,24),
+    Design("Сакура",false,0xffb23a69,0xffffe3ec,0xfffff7fa,0xffffbad6,0xff9e2358,42),
+    Design("Мёд",true,0xfffbc259,0xff22190d,0xff392b18,0xff674617,0xffffce72,12),
+    Design("Иней",false,0xff285994,0xffdeecff,0xfff9fbff,0xffb0d7ff,0xff244b82,28)
 )
 
 fun MutablePreferences.applyDesign(design: Design?) {
@@ -161,7 +165,8 @@ val toolbarOrder = stringPreferencesKey("toolbarOrder")
 enum class Tool(val id: String, val glyph: String, val title: String) {
     BOARD("", "⌨","Клавиатура"), CLIPS("clips","▤","Буфер обмена"),
     EMOJI("emoji","☺","Эмодзи"), SIGNS("unicode","Ω","Символы"),
-    HAND("hand","◫","Одна рука"), SETTINGS("settings","⚙","Настройки");
+    HAND("hand","◫","Одна рука"), SETTINGS("settings","⚙","Настройки"),
+    FONTS("fonts","Aa","Шрифты"), FAVORITES("favorites","★","Избранное");
 
     fun icon(hand: Int) = when {
         this != HAND || hand == 0 -> glyph
@@ -181,12 +186,22 @@ enum class Look(val title: String, val palette: Int, val round: Int, val special
     MINIMAL("Minimal",1,24,42,0,0,0),
     CLASSIC("Classic",2,12,16,100,2,0),
     GLASS("Glass",3,32,46,46,1,68),
-    OLED("AMOLED",5,25,50,100,0,0)
+    OLED("AMOLED",5,25,50,100,0,0),
+    TIDE("Прилив",6,30,44,88,1,54),
+    PETAL("Лепесток",7,45,50,100,1,30),
+    HONEY("Соты",8,14,22,100,2,36),
+    ICE("Лёд",9,30,40,90,1,42)
 }
 
 fun MutablePreferences.applyLook(look: Look) {
     val oldPhoto = this[picture]
     applyDesign(designs[look.palette])
+    when (look) {
+        Look.PETAL -> this[shapeKey] = 4
+        Look.HONEY -> this[shapeKey] = 5
+        Look.ICE -> this[shapeKey] = 6
+        else -> this[shapeKey] = 0
+    }
     this[radius] = look.round
     this[actionRadius] = look.special
     this[keyOpacity] = look.fill

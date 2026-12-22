@@ -65,13 +65,13 @@ object Pictures {
         return cached(id) ?: BitmapFactory.decodeFile(ctx.assetFile(id,"jpg").path)?.also { cache.put(id,it) }
     }
 
-    fun save(ctx: Context, bytes: ByteArray): String {
+    private fun decodeImage(bytes: ByteArray, limit: Int): Bitmap {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes,0,bytes.size,bounds)
         require(bounds.outWidth > 0 && bounds.outHeight > 0)
         val options = BitmapFactory.Options()
         var sample = 1
-        while (maxOf(bounds.outWidth,bounds.outHeight) / sample > 1920) sample *= 2
+        while (maxOf(bounds.outWidth,bounds.outHeight) / sample > limit) sample *= 2
         options.inSampleSize = sample
         val bitmap = requireNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size,options))
         val rotation = runCatching {
@@ -88,7 +88,18 @@ object Pictures {
                 8 -> setRotate(-90f)
             }
         }
-        val oriented = Bitmap.createBitmap(bitmap,0,0,bitmap.width,bitmap.height,transform,true)
+        return Bitmap.createBitmap(bitmap,0,0,bitmap.width,bitmap.height,transform,true)
+    }
+
+    fun saveParticle(ctx: Context, bytes: ByteArray): String {
+        val image = decodeImage(bytes,256)
+        val out = ByteArrayOutputStream()
+        check(image.compress(Bitmap.CompressFormat.PNG,100,out))
+        return ctx.putAsset(out.toByteArray(),"png") { check(it.length() > 0) }
+    }
+
+    fun save(ctx: Context, bytes: ByteArray): String {
+        val oriented = decodeImage(bytes,1920)
         val out = ByteArrayOutputStream()
         check(oriented.compress(Bitmap.CompressFormat.JPEG,90,out))
         val id = ctx.putAsset(out.toByteArray(),"jpg") { check(it.length() > 0) }
@@ -101,7 +112,8 @@ object ThemeFiles {
     private const val FORMAT = "neki-theme-1"
     private val numbers = mapOf(
         mode to 0..3, height to 40..68, radius to 0..50, spacing to 0..8,
-        shapeKey to 0..3, keyFont to 16..26, hintSize to 7..12, letterWeight to 100..900,
+        particleShape to 0..4, particleSize to 4..36, particleCount to 1..16,
+        particleMotion to 0..2, particlePalette to 0..2, shapeKey to 0..6, keyFont to 16..26, hintSize to 7..12, letterWeight to 100..900,
         bottomSpace to 0..48, sideInset to 0..18, keyOpacity to 0..100, boardOpacity to 0..100,
         pictureShade to 0..100, pressDepth to 0..18, pressSpeed to 0..100, bounce to 0..100,
         actionRadius to 0..50, actionOpacity to 0..100, labelX to -4..4, labelY to -6..6,
@@ -109,9 +121,9 @@ object ThemeFiles {
         gradientAngle to 0..360, gradientMix to 0..100, photoBlur to 0..24
     )
     private val colors = listOf(seed,gradientEnd) + PaintPart.entries.map { it.key }
-    private val switches = listOf(motion,pressLight,slanted) +
+    private val switches = listOf(motion,pressLight,slanted,particles) +
         listOf(0,1,2,11).map { booleanPreferencesKey(flags[it]) }
-    private val strings = listOf(picture,mainFace,smallFace)
+    private val strings = listOf(picture,particleImage,mainFace,smallFace)
 
     fun encode(p: Preferences): JSONObject {
         val settings = JSONObject()
@@ -143,7 +155,7 @@ object ThemeFiles {
         strings.forEach { key ->
             if (look.has(key.name)) {
                 val value = look.getString(key.name)
-                require(digestId.matches(value) || (key != picture && value in builtInFonts))
+                require(digestId.matches(value) || (key != picture && key != particleImage && value in builtInFonts))
                 result[key] = value
             }
         }
@@ -169,6 +181,9 @@ object ThemeFiles {
         p[picture]?.let {
             json.put("jpg", Base64.encodeToString(ctx.assetFile(it,"jpg").readBytes(),Base64.NO_WRAP))
         }
+        p[particleImage]?.let {
+            json.put("png",Base64.encodeToString(ctx.assetFile(it,"png").readBytes(),Base64.NO_WRAP))
+        }
         requireNotNull(ctx.contentResolver.openOutputStream(uri,"wt")).bufferedWriter().use {
             it.write(json.toString())
         }
@@ -181,6 +196,12 @@ object ThemeFiles {
         if (json.has("jpg")) {
             p[picture] = Pictures.save(ctx,Base64.decode(json.getString("jpg"),Base64.DEFAULT))
         } else p.remove(picture)
+        if (json.has("png")) {
+            p[particleImage] = Pictures.saveParticle(ctx,Base64.decode(json.getString("png"),Base64.DEFAULT))
+        } else {
+            p.remove(particleImage)
+            if (p[particleShape] == 4) p.remove(particleShape)
+        }
         for (key in listOf(mainFace,smallFace)) {
             p[key]?.let { id ->
                 if (id !in builtInFonts && !ctx.assetFile(id,"font").isFile) p.remove(key)
