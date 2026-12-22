@@ -373,8 +373,10 @@ public final class KeyboardCheck extends Instrumentation {
         clickText("Очистить выученное");
         AccessibilityNodeInfo confirm = waitFor("clear dialog button",() -> {
             ui.clearCache();
-            return find(ui.getRootInActiveWindow(), n ->
-                    "Очистить".equals(String.valueOf(n.getText())) && n.isClickable());
+            AccessibilityNodeInfo node = find(ui.getRootInActiveWindow(),
+                    n -> "Очистить".equals(String.valueOf(n.getText())));
+            while (node != null && !node.isClickable()) node = node.getParent();
+            return node;
         });
         require(confirm.performAction(AccessibilityNodeInfo.ACTION_CLICK),"Clear was not confirmed");
         waitFor("no learned words",() -> text("Выучено слов: 0"));
