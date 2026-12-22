@@ -123,11 +123,13 @@ private fun Studio(p: Preferences, selected: Boolean, enabled: Boolean) {
     }
     val editor = remember(p,ctx,reveal) { Editor(ctx,p,scope,reveal) }
     val section = page
-    val arrival = remember(section) { Animatable(if (p[animations] != false) 0f else 1f) }
+    var navigated by remember { mutableStateOf(false) }
+    val arrival = remember(section) { Animatable(if (navigated && p[animations] != false) 0f else 1f) }
     LaunchedEffect(arrival) {
+        navigated = true
         if (arrival.value < 1f) arrival.animateTo(1f,tween(210))
     }
-    val entrance = if (p[animations] == false) Modifier else Modifier.graphicsLayer {
+    val entrance = if (p[animations] == false || section == null) Modifier else Modifier.graphicsLayer {
         val remaining = 1f - arrival.value
         alpha = 1f - .35f * remaining
         translationX = (if (section == null) -14 else 18).dp.toPx() * remaining
@@ -251,10 +253,10 @@ private fun Home(editor: Editor, selected: Boolean, enabled: Boolean, entrance: 
             if (group > 0) SectionTitle(if (group == 1) "Набор текста" else "Данные и поддержка")
             Column(Modifier.clip(RoundedCornerShape(28.dp)),verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 for (pair in pages.chunked(2)) {
-                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                         pair.forEach { section ->
                             val featured = section == Page.COLORS || section == Page.THEMES
-                            Surface(onClick = { open(section) },modifier = Modifier.weight(1f).fillMaxHeight(),
+                            Surface(onClick = { open(section) },modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(8.dp),
                                 color = if (featured) c.secondaryContainer else c.surfaceContainerHigh) {
                                 Column(Modifier.padding(12.dp),verticalArrangement = Arrangement.spacedBy(4.dp)) {
