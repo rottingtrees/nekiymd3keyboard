@@ -397,11 +397,15 @@ public final class KeyboardCheck extends Instrumentation {
     }
 
     private void expectEditor(String expected) {
-        waitFor("editor text [" + expected + "]",() -> {
+        String actual = "";
+        for (int attempt = 0; attempt < 40; attempt++) {
             ui.clearCache();
             AccessibilityNodeInfo editor = field();
-            return editor != null && expected.equals(String.valueOf(editor.getText())) ? editor : null;
-        });
+            if (editor != null) actual = String.valueOf(editor.getText());
+            if (expected.equals(actual)) return;
+            SystemClock.sleep(100);
+        }
+        throw new AssertionError("Expected [" + expected + "], got [" + actual + "]");
     }
 
     private void setAutoCaps(boolean enabled) {
@@ -429,7 +433,11 @@ public final class KeyboardCheck extends Instrumentation {
         for (String key : new String[]{".","English","q",",","w"}) tap(boardControl(key));
         expectEditor("ф, ы. а. q, w");
         tap(boardControl("Заглавные"));
-        tap(boardControl("e"));
+        boardControl("Заглавные включены");
+        tap(center(waitFor("uppercase E key",() -> {
+            ui.clearCache();
+            return find(keyboard(),n -> "E".equals(String.valueOf(n.getText())));
+        })));
         expectEditor("ф, ы. а. q, wE");
         tap(boardControl("Сменить язык"));
         boardControl("Русский");
