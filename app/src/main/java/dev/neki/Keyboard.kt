@@ -40,8 +40,8 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     private var prefs by mutableStateOf<Preferences?>(null)
     private var profile = Profile.NORMAL
     private val handler = Handler(Looper.getMainLooper())
-    private val readContext = Runnable { reconcile() }
-    private val startLookup = Runnable { lookupWords() }
+    private val readContext = DeferredWork(handler) { reconcile() }
+    private val startLookup = DeferredWork(handler) { lookupWords() }
     private var recordedAt = 0L
     private val buffer = EditorBuffer()
     private val cadence = TypingCadence()
@@ -227,8 +227,8 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         pastePreview = ""
         previewExpiry?.cancel()
         resetEdits()
-        handler.removeCallbacks(readContext)
-        handler.removeCallbacks(startLookup)
+        readContext.cancel()
+        startLookup.cancel()
         contextRead?.cancel()
         lookup?.cancel()
         buffer.reset(-1,null)
@@ -254,7 +254,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         buffer.reset(if (c == d) c else -1, if (c == 0 && d == 0) "" else null)
         updateHints()
         if (c == d) syncContext(0) else {
-            handler.removeCallbacks(readContext)
+            readContext.cancel()
             contextRead?.cancel()
         }
     }
@@ -262,8 +262,8 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     // Remote editor reads can block for seconds. Reconcile after a burst of
     // typing, and discard a reply if the field or cursor changed meanwhile.
     private fun syncContext(wait: Long = profile.syncWait) {
-        handler.removeCallbacks(readContext)
-        if (active && !privateField) handler.postDelayed(readContext,wait)
+        if (active && !privateField) readContext.schedule(wait)
+        else readContext.cancel()
     }
 
     private fun reconcile() {
@@ -285,22 +285,24 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     }
 
     private fun updateHints(wait: Long = profile.hintWait) {
-        handler.removeCallbacks(startLookup)
         lookup?.cancel()
+        lookup = null
         val text = buffer.before.takeIf { active && !privateField }
         capitalize = text != null && sentenceStart(text)
         val config = prefs
         if (text.isNullOrEmpty() || config?.enabled(12) != true) {
+            startLookup.cancel()
             hints = Hints()
             return
         }
         // The dictionary ignores prefixes over 64 letters. Avoid dispatching work
         // for each additional character of an identifier or pasted token.
         if (tooLongForHints(text)) {
+            startLookup.cancel()
             if (hints.words.isNotEmpty() || hints.nextWord) hints = Hints()
             return
         }
-        handler.postDelayed(startLookup, wait)
+        startLookup.schedule(wait)
     }
 
     private fun lookupWords() {
@@ -316,6 +318,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
                 hintVersion = version
                 hints = result
             }
+            lookup = null
         }
     }
 
@@ -383,7 +386,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         send(if (space) " $word" else word)
         if (version == buffer.version) return false
         if (prefs?.enabled(12) == true && choices.size > 1) {
-            handler.removeCallbacks(startLookup)
+            startLookup.cancel()
             hintVersion = buffer.version
             hints = Hints(choices)
         }

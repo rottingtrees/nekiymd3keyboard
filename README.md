@@ -1,4 +1,4 @@
-# Neki 1.10
+# Neki 1.10.1
 
 Русско-английская клавиатура для Android 8.0 и новее. Для проверки скорости на телефоне скачайте **app-release.apk** из [GitHub Actions](https://github.com/rottingtrees/nekiymd3keyboard/actions). В этой сборке включён R8. Отдельный **app-debug.apk** подходит для отладки. Если скачали архив `neki-debug.zip`, сначала распакуйте его. Артефакт `device-tests` нужен только для автоматической проверки.
 

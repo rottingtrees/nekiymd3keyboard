@@ -3,11 +3,12 @@ package dev.neki
 fun sentenceStart(before: String): Boolean {
     if (before.isEmpty() || before.endsWith('\n')) return true
     if (!before.last().isWhitespace()) return false
-    return before.trimEnd().lastOrNull()?.let { it in ".!?…" } ?: true
+    val last = before.indexOfLast { !it.isWhitespace() }
+    return last < 0 || before[last] in ".!?…"
 }
 
 fun doubleSpace(before: String, elapsed: Long) =
-    elapsed in 0..400 && before.endsWith(' ') && before.dropLast(1).lastOrNull()?.isLetterOrDigit() == true
+    elapsed in 0..400 && before.endsWith(' ') && before.getOrNull(before.lastIndex - 1)?.isLetterOrDigit() == true
 
 fun repeatDelay(count: Int, speed: Int = 100): Long {
     val base = (115L - count * 6L).coerceAtLeast(32L)

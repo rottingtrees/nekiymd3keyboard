@@ -137,7 +137,8 @@ class LocalDictionary(private val index: WordIndex) : Dictionary {
         }
         fill(local.values)
         fill(learned)
-        val correction = correct(prefix)
+        val automatic = if (autoCorrect) automaticCorrection(prefix) else null
+        val correction = automatic ?: correct(prefix)
         correction?.let { add(it) }
         fill(next)
         // For unknown words consider one insertion, deletion or keyboard
@@ -146,7 +147,7 @@ class LocalDictionary(private val index: WordIndex) : Dictionary {
         val noPrefix = fuzzy && result.size < 3 && common.orEmpty().none { it.startsWith(key) }
         if (!noPrefix) fill(common.orEmpty())
         if (fuzzy && result.size < 3) neighbours(key,next).forEach(::add)
-        return Hints(result, correction = if (autoCorrect) automaticCorrection(prefix) else null)
+        return Hints(result, correction = automatic)
     }
 
     // For one edit in a word of length >= 4 either its first or last pair
