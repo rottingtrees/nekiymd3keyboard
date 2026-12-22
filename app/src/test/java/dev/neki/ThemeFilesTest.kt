@@ -98,6 +98,6 @@ class ThemeFilesTest {
         val red = 0xffff0000.toInt()
         val blue = 0xff0000ff.toInt()
         assertEquals(listOf(red,blue),photoSeeds(intArrayOf(red-0x10000,blue,red,red)))
-        assertEquals(6,photoSeeds(IntArray(8) { (it and 1)*255 + (it and 2)*32768 + (it and 4)*4194304 }).size)
+        assertEquals(6,photoSeeds(IntArray(8) { (it and 1)*255 + (it and 2)*32640 + (it and 4)*4177920 }).size)
     }
 }
