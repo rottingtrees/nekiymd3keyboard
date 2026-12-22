@@ -207,7 +207,7 @@ fun Editor.PerformancePage() {
                     Text(option.title,style = MaterialTheme.typography.titleMedium,fontWeight = FontWeight.Bold)
                     Text(when (option) {
                         Profile.SAVER -> "Реже обновляет подсказки и сверяет текст с редактором."
-                        Profile.NORMAL -> "Быстрые подсказки. Частоту экрана выбирает система."
+                        Profile.NORMAL -> "При выключенном свайпе буквы без альтернатив вводятся при касании. Быстрые подсказки. Частоту экрана выбирает система."
                         Profile.FAST -> "При выключенном свайп-вводе буквы без альтернатив вводятся сразу при касании. Запрашивает максимальную частоту экрана."
                     },style = MaterialTheme.typography.bodyMedium)
                 }

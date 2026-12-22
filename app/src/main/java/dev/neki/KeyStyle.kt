@@ -62,14 +62,21 @@ internal class KeyStyle(p: Preferences, val colors: KeyColors, val face: FontFam
 
 internal val LocalKeyStyle = staticCompositionLocalOf<KeyStyle> { error("Missing key style") }
 
-// Only a key returning to rest needs an animation coroutine. Both state
-// variables are consumed during drawing, outside layout and composition.
+// The spring can overshoot. Keep the resting outline cached during that
+// part of the bounce while the graphics layer continues to scale.
 internal class KeyPress(private val scope: CoroutineScope, private val style: KeyStyle) {
     var pressed by mutableStateOf(false)
         private set
     var scale by mutableFloatStateOf(1f)
         private set
+    var shapeProgress by mutableFloatStateOf(0f)
+        private set
     private var job: Job? = null
+
+    private fun updateScale(position: Float) {
+        scale = position
+        shapeProgress = ((1f - position) / style.depth).coerceIn(0f,1f)
+    }
 
     fun set(value: Boolean) {
         if (value == pressed) return
@@ -78,13 +85,13 @@ internal class KeyPress(private val scope: CoroutineScope, private val style: Ke
         job?.cancel()
         val target = if (value) 1f - style.depth else 1f
         if (style.instant) {
-            scale = target
+            updateScale(target)
             return
         }
-        if (value) scale = minOf(scale,1f - style.depth * .55f)
+        if (value) updateScale(minOf(scale,1f - style.depth * .55f))
         val spec = if (value) style.press else style.release
         job = scope.launch {
-            animate(scale,target,animationSpec = spec) { position,_ -> scale = position }
+            animate(scale,target,animationSpec = spec) { position,_ -> updateScale(position) }
         }
     }
 }
@@ -129,8 +136,7 @@ internal fun KeyFace(label: String, alternatives: String, size: Dp, special: Boo
             val drop = style.shadow.toPx()
             val shade = Color.Black.copy(alpha = .18f * idle.alpha)
             onDrawBehind {
-                val amount = if (style.depth == 0f) 0f else ((1f - touch.scale) / style.depth).coerceIn(0f,1f)
-                val corner = CornerRadius(resting + delta * amount)
+                val corner = CornerRadius(resting + delta * touch.shapeProgress)
                 if (drop > 0 && idle.alpha > 0) translate(top = drop) { drawRoundRect(shade,cornerRadius = corner) }
                 drawRoundRect(if (style.glow && touch.pressed) flash else idle,cornerRadius = corner)
                 if (style.border) drawRoundRect(c.edge,cornerRadius = corner,style = stroke)

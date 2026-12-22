@@ -85,5 +85,5 @@ if [[ -f app-debug-androidTest.apk ]]; then
         python3 -c 'print("::error::"+open("result.txt").read()[-6000:].replace("%","%25").replace("\n","%0A"))'
         exit 1
     fi
-    grep 'Neki: ' result.txt | cut -c1-490 | sed 's/^/::notice::/'
+    grep 'Neki: ' result.txt | cut -c1-490 | sed "s/^/::notice::${BUILD_LABEL:-current} /"
 fi

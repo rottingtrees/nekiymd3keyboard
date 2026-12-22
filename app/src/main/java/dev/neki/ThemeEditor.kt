@@ -54,9 +54,9 @@ fun ColorDialog(title: String, initial: Color, cancel: () -> Unit,
                 preview: (@Composable (Int,Dp) -> Unit)? = null, apply: (Int?) -> Unit) {
     fun hex(code: Int) = "%06X".format(code and 0xffffff)
     fun components(code: Int) = FloatArray(3).also { android.graphics.Color.colorToHSV(code,it) }
-    var hsv by remember { mutableStateOf(components(initial.toArgb())) }
-    var input by remember { mutableStateOf(hex(initial.toArgb())) }
-    var rgb by remember { mutableStateOf(false) }
+    var hsv by rememberSaveable { mutableStateOf(components(initial.toArgb())) }
+    var input by rememberSaveable { mutableStateOf(hex(initial.toArgb())) }
+    var rgb by rememberSaveable { mutableStateOf(false) }
     val code = if (input.length == 6) input.toInt(16) or 0xff000000.toInt() else android.graphics.Color.HSVToColor(hsv)
     val selected = Color(code)
     Dialog(cancel,properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -132,8 +132,8 @@ private fun Editor.PickColor(title: String, initial: Color, close: () -> Unit,
 
 @Composable
 fun Editor.ColorEditor() {
-    var editing by remember { mutableStateOf<PaintPart?>(null) }
-    var seedDialog by remember { mutableStateOf(false) }
+    var editing by rememberSaveable { mutableStateOf<PaintPart?>(null) }
+    var seedDialog by rememberSaveable { mutableStateOf(false) }
     val scheme = keyboardColors(p,MaterialTheme.colorScheme)
     var busy by remember { mutableStateOf(false) }
     val image = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -205,8 +205,9 @@ fun Editor.ColorEditor() {
             Slide("Интенсивность",gradientMix,0,0..100,"%")
             val angle = draft[gradientAngle]
             val end = p[gradientEnd]?.let { Color(it) } ?: scheme.action
+            val mixed = lerp(scheme.board,end,(draft[gradientMix] ?: 0) / 100f)
             Box(Modifier.fillMaxWidth().height(48.dp).background(
-                gradientBrush(scheme.board,end,angle),RoundedCornerShape(16.dp)))
+                gradientBrush(scheme.board,mixed,angle),RoundedCornerShape(16.dp)))
             Slide("Угол",gradientAngle,45,0..360,"°") {
                 if ((this[gradientMix] ?: 0) == 0) this[gradientMix] = 60
             }
@@ -217,7 +218,7 @@ fun Editor.ColorEditor() {
                     if ((this[gradientMix] ?: 0) == 0) this[gradientMix] = 60
                 }
             }
-            var choosing by remember { mutableStateOf(false) }
+            var choosing by rememberSaveable { mutableStateOf(false) }
             TextButton({ choosing = true }) {
                 Box(Modifier.size(28.dp).background(gradientBrush(scheme.board,end,angle),CircleShape))
                 Text("  Второй цвет")
@@ -431,6 +432,8 @@ private fun ThemeMiniature(look: Preferences) {
     }
     val keyShape = RoundedCornerShape(keyRadius)
     val actionShape = RoundedCornerShape(look[actionRadius] ?: (keyRadius * 1.65f).roundToInt().coerceAtMost(50))
+    val opacity = if (look[shapeKey] == 3) 0f else (look[keyOpacity] ?: 100) / 100f
+    val specialOpacity = if (look[shapeKey] == 3) 0f else look[actionOpacity]?.div(100f) ?: opacity
     CompositionLocalProvider(LocalKeyColors provides c) {
         BoardBackground(look,Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))) {
             Column(Modifier.padding(8.dp),verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -438,8 +441,7 @@ private fun ThemeMiniature(look: Preferences) {
                 rows.forEach { row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         row.forEach { letter ->
-                            val fill = if (look[shapeKey] == 3) Color.Transparent
-                                else c.key.copy(alpha = (look[keyOpacity] ?: 100)/100f)
+                            val fill = c.key.copy(alpha = opacity)
                             Box(Modifier.weight(1f).height(21.dp).background(fill,keyShape),
                                 contentAlignment = Alignment.Center) {
                                 Text(letter.toString(),fontSize = 9.sp,lineHeight = 11.sp,color = c.ink,maxLines = 1)
@@ -450,7 +452,7 @@ private fun ThemeMiniature(look: Preferences) {
                 Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     listOf(c.action,c.space,c.enter).forEachIndexed { i,color ->
                         Box(Modifier.weight(if (i == 1) 3f else 1f).height(20.dp)
-                            .background(color.copy(alpha = (look[actionOpacity] ?: 100)/100f),actionShape))
+                            .background(color.copy(alpha = specialOpacity),actionShape))
                     }
                 }
             }

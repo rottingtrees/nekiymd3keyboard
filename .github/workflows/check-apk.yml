@@ -27,6 +27,13 @@ jobs:
         with:
           name: device-tests
           path: optimized
+      - uses: actions/download-artifact@v5
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[compare-1.11]')
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51086225826
+          name: device-tests
+          path: baseline
       - name: Verify downloaded APK
         run: |
           if [[ -d optimized ]]; then
@@ -50,4 +57,4 @@ jobs:
           profile: pixel_6
           emulator-boot-timeout: 300
           disable-animations: true
-          script: bash scripts/smoke-ime.sh
+          script: bash scripts/check-builds.sh

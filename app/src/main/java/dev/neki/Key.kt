@@ -40,7 +40,7 @@ private data class Bubble(
     val owner: Any, val left: Int, val top: Int, val text: String, val selected: Int
 )
 
-private class KeySurface(val view: View, p: Preferences) {
+private class KeySurface(val feedback: KeyFeedback, p: Preferences) {
     val order = PressOrder()
     val switchLanguage = p[spaceSwitch] != false
     val moveCursor = p[spaceCursor] != false
@@ -51,30 +51,33 @@ private class KeySurface(val view: View, p: Preferences) {
     var revision by mutableIntStateOf(0)
     var tracing: Any? = null
     val showTrail = p[traceVisible] != false
-    val fast = p.profile() == Profile.FAST
+    val directEnabled = p.profile() != Profile.SAVER
     val preview = p.enabled(11)
     val holdMillis = (p[holdTime] ?: 370).toLong()
     val repeatSpeed = p[deleteSpeed] ?: 100
     var coordinates: LayoutCoordinates? = null
     var bubble by mutableStateOf<Bubble?>(null)
-    private val vibrator = if (p.enabled(3)) view.context.getSystemService(Vibrator::class.java) else null
-    private val audio = if (p.enabled(4)) view.context.getSystemService(AudioManager::class.java) else null
+    fun hide(owner: Any) {
+        if (bubble?.owner === owner) bubble = null
+    }
+}
+
+// Palette edits should not query vibrator capabilities on every slider tick.
+private class KeyFeedback(private val view: View, vibration: Boolean, sound: Boolean, strengthLevel: Int) {
+    private val vibrator = if (vibration) view.context.getSystemService(Vibrator::class.java) else null
+    private val audio = if (sound) view.context.getSystemService(AudioManager::class.java) else null
     private val effect = vibrator?.takeIf { it.hasVibrator() }?.let {
-        val level = (p[strength] ?: 35).coerceIn(1,100)
+        val level = strengthLevel.coerceIn(1,100)
         val amplitude = if (it.hasAmplitudeControl()) 1 + level * 209 / 100 else VibrationEffect.DEFAULT_AMPLITUDE
         VibrationEffect.createOneShot(4L + level / 12, amplitude)
     }
 
-    fun feedback() {
+    fun play() {
         if (vibrator != null && view.isHapticFeedbackEnabled) {
             if (effect != null) vibrator.vibrate(effect)
             else view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         }
         audio?.playSoundEffect(AudioManager.FX_KEY_CLICK)
-    }
-
-    fun hide(owner: Any) {
-        if (bubble?.owner === owner) bubble = null
     }
 }
 
@@ -85,7 +88,11 @@ private val LocalKeys = staticCompositionLocalOf<KeySurface> { error("Key outsid
 @Composable
 fun KeyHost(p: Preferences, session: Int = 0, content: @Composable () -> Unit) {
     val view = LocalView.current
-    val host = remember(view,p,session) { KeySurface(view,p) }
+    val vibration = p.enabled(3)
+    val sound = p.enabled(4)
+    val level = p[strength] ?: 35
+    val feedback = remember(view,vibration,sound,level) { KeyFeedback(view,vibration,sound,level) }
+    val host = remember(feedback,p,session) { KeySurface(feedback,p) }
     val weight = p[letterWeight] ?: 500
     val family = p[mainFace] ?: "system"
     val face = rememberFace(family,weight)
@@ -172,7 +179,7 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
         .onPlaced { anchor.coordinates = it }
         .semantics { onClick { host.order.settle(); action(label); true } }
         .pointerInput(label.lowercase(), alternatives.lowercase(), host, gesture, touch, swipe != null) {
-            val direct = swipe == null && host.order.immediate(host.fast,label,alternatives,special)
+            val direct = swipe == null && host.order.immediate(host.directEnabled,label,alternatives,special)
             val cell = 38.dp.roundToPx()
             val rise = 44.dp.toPx()
             awaitEachGesture {
@@ -180,6 +187,9 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                 first.consume()
                 val printable = !special || gesture == "space"
                 val owner = touch
+                // Settle older taps and dispatch before coordinate transforms or haptics.
+                host.order.settle()
+                if (direct) action(currentLabel)
                 val position = if (!special && (host.preview || alternatives.isNotEmpty() || swipe != null)) {
                     val parent = host.coordinates
                     val key = anchor.coordinates
@@ -192,12 +202,10 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                     return (center - length * cell / 2f).roundToInt().coerceIn(0,limit.coerceAtLeast(0))
                 }
                 fun press(): PressOrder.Press? {
-                    host.order.settle()
                     touch.set(true)
                     val key = currentLabel
-                    if (direct) action(key)
                     if (!special && host.preview) host.bubble = Bubble(owner,bubbleLeft(1),top,key,-1)
-                    host.feedback()
+                    host.feedback.play()
                     return if (printable && !direct) host.order.begin {
                         touch.set(false)
                         host.hide(owner)
@@ -246,6 +254,8 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                             first = second
                             previous = second.position
                             steps = 0
+                            host.order.settle()
+                            if (direct) action(currentLabel)
                             ticket = press()
                             deadline = first.uptimeMillis + hold
                             continue

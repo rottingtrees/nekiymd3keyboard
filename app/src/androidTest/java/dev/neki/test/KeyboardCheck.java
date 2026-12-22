@@ -545,6 +545,7 @@ public final class KeyboardCheck extends Instrumentation {
                 AccessibilityNodeInfo editor = field();
                 return editor != null && (expected + "фф").equals(String.valueOf(editor.getText())) ? editor : null;
             });
+            verifyDirectPress(keys.get(0),expected + "ффф");
         }
     }
 

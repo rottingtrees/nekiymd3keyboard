@@ -48,8 +48,8 @@ data class Correction(val original: String, val replacement: String, val before:
 // ordinary tap. The original release is then ignored, even after cancellation.
 class PressOrder {
     // Commit on down only when no long-press choice or drag can take over.
-    fun immediate(fast: Boolean, label: String, alternatives: String, special: Boolean) =
-        fast && !special && alternatives.isEmpty() && label.singleOrNull()?.isLetter() == true
+    fun immediate(directEnabled: Boolean, label: String, alternatives: String, special: Boolean) =
+        directEnabled && !special && alternatives.isEmpty() && label.singleOrNull()?.isLetter() == true
 
     private var pending: Press? = null
 
