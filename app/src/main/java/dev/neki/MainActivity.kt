@@ -74,7 +74,7 @@ enum class Page(val title: String, val icon: Int, val subtitle: String, val prev
     THEMES("Мои темы", R.drawable.ic_folder, "Сохранить и открыть", true),
     SPEED("Скорость", R.drawable.ic_speed, "Режим работы"),
     INPUT("Ввод", R.drawable.ic_settings, "Жесты и подсказки"),
-    WORDS("Словарь", R.drawable.ic_words, "Личные слова"),
+    WORDS("Словарь", R.drawable.ic_words, "Слова и коллекции"),
     TOOLS("Панель", R.drawable.ic_panel, "Порядок кнопок"),
     BACKUP("Перенос", R.drawable.ic_backup, "Резервная копия")
 }
@@ -157,7 +157,7 @@ private fun Home(editor: Editor, selected: Boolean, enabled: Boolean, open: (Pag
                 style = MaterialTheme.typography.headlineLarge,fontWeight = FontWeight.Bold)
             SearchSettings(open)
             Surface(shape = RoundedCornerShape(50), color = c.secondaryContainer) {
-                Text("1.7",Modifier.padding(horizontal = 14.dp, vertical = 6.dp),style = MaterialTheme.typography.labelLarge)
+                Text("1.8",Modifier.padding(horizontal = 14.dp, vertical = 6.dp),style = MaterialTheme.typography.labelLarge)
             }
         }
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp))

@@ -1,0 +1,7 @@
+Unicode 17.0.0, Unicode, Inc., Unicode License v3 (LICENSE.txt).
+Derived from UnicodeData.txt, Blocks.txt and emoji-test.txt:
+https://github.com/unicode-org/unicodetools/tree/main/unicodetools/data/ucd/17.0.0
+https://github.com/unicode-org/unicodetools/tree/main/unicodetools/data/emoji/17.0
+Russian tags from CLDR:
+https://github.com/unicode-org/cldr-json/blob/main/cldr-json/cldr-annotations-full/annotations/ru/annotations.json
+Run scripts/catalog.py with a directory containing these three text files and annotations.json renamed ru18.json.

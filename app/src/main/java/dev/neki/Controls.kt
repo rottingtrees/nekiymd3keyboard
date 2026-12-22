@@ -254,6 +254,34 @@ fun Editor.InputPage() {
 
 @Composable
 fun Editor.WordPage() {
+    SectionTitle("Коллекции символов")
+    var name by remember { mutableStateOf("") }
+    val groups = org.json.JSONObject(p[collections] ?: "{}")
+    Group {
+        OutlinedTextField(name,{ name = it.take(36) },label = { Text("Название коллекции") },singleLine = true)
+        val title = name.trim()
+        TextButton({
+            change {
+                val db = org.json.JSONObject(this[collections] ?: "{}")
+                if (!db.has(title)) this[collections] = db.put(title,org.json.JSONArray()).toString()
+            }
+            name = ""
+        },enabled = title.isNotBlank() && !groups.has(title)) { Text("Создать коллекцию") }
+        for (key in groups.keys()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(key + " · " + groups.getJSONArray(key).length(),Modifier.weight(1f))
+                if (groups.getJSONArray(key).length() == 0) TextButton({ change {
+                    val db = org.json.JSONObject(this[collections] ?: "{}")
+                    if (db.optJSONArray(key)?.length() == 0) {
+                        db.remove(key)
+                        this[collections] = db.toString()
+                    }
+                } }) { Text("Удалить") }
+            }
+        }
+    }
+    Note("Удерживайте знак или эмодзи на клавиатуре, чтобы добавить его в коллекцию. В «Шрифтах» вводите латиницу и цифры. Поиск понимает английские названия Unicode и коды U+2192.")
+    SectionTitle("Личный словарь")
     Note("Личные слова предлагаются первыми и защищены от автоисправления. Они остаются на устройстве.")
     val words = p[personalWords].orEmpty()
     var word by remember { mutableStateOf("") }

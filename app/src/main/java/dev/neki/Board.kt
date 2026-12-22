@@ -46,7 +46,14 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
     var layer by remember(ime.session) { mutableIntStateOf(if (ime.numeric) 1 else 0) }
     var shift by remember(ime.session) { mutableIntStateOf(0) }
     var last by remember(ime.session) { mutableLongStateOf(0L) }
+    var target by remember(ime.session) { mutableStateOf("clips") }
+    var group by remember(ime.session) { mutableStateOf("Стрелки") }
     val search = panel == "search"
+    fun startSearch() {
+        target = panel
+        panel = "search"
+        layer = 0
+    }
     var suppressAuto by remember(ime.session) { mutableStateOf(false) }
     fun upper() = layer == 0 && (shift > 0 ||
         (!search && p.enabled(8) && ime.capitalize && !suppressAuto))
@@ -96,12 +103,17 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
                 else -> Alignment.Center
             }) {
             Column(Modifier.fillMaxWidth(if (hand == 0) 1f else .82f)) {
-                Toolbar(ime, panel, query, hand, p[toolbarOrder]) { id ->
+                Toolbar(ime, panel, query, target, hand, p[toolbarOrder]) { id ->
                     when (id) {
                         "hand" -> hand = (hand + 1) % 3
                         "settings" -> ime.startActivity(Intent(ime,MainActivity::class.java)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                        else -> panel = if (panel == id) "" else id
+                        "return" -> panel = target
+                        else -> {
+                            query = ""
+                            group = if (id == "emoji") "Лица" else "Стрелки"
+                            panel = if (panel == id) "" else id
+                        }
                     }
                 }
                 val area = size * rowCount
@@ -113,10 +125,10 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
                 } else Modifier)) {
                     when (panel) {
                         "clips" -> Surface(shape = RoundedCornerShape(18.dp)) {
-                            Clips(ime,area,query,{ panel = "search" },{ query = "" })
+                            Clips(ime,area,query,::startSearch,{ query = "" })
                         }
                         "unicode","emoji" -> key(panel) {
-                            Surface(shape = RoundedCornerShape(18.dp)) { Characters(ime,p,area,panel == "emoji") }
+                            Surface(shape = RoundedCornerShape(18.dp)) { Characters(ime,p,area,panel == "emoji",query,group,{ group = it },::startSearch,{ query = "" }) }
                         }
                         else -> {
                             if (digits) Row {
@@ -185,7 +197,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
                                     }) { type(" ") }
                                 Key(".",size,alternatives = "!?…–",tap = ::type)
                                 Key(if (search) "✓" else ime.actionLabel,size,1.6f,true,gesture = "enter") {
-                                    if (search) panel = "clips"
+                                    if (search) panel = target
                                     else {
                                         ime.resetEdits()
                                         suppressAuto = false
@@ -221,7 +233,7 @@ private fun bottomInset(): Dp {
 }
 
 @Composable
-private fun Toolbar(ime: Keyboard, panel: String, query: String, hand: Int, order: String?, select: (String) -> Unit) {
+private fun Toolbar(ime: Keyboard, panel: String, query: String, target: String, hand: Int, order: String?, select: (String) -> Unit) {
     val c = LocalKeyColors.current
     val ink = c.board.ink()
     val hints = ime.hints
@@ -234,10 +246,10 @@ private fun Toolbar(ime: Keyboard, panel: String, query: String, hand: Int, orde
         verticalAlignment = Alignment.CenterVertically) {
         when {
             panel == "search" -> {
-                IconButton({ select("clips") }) { KeyLabel("▤",ink) }
-                Text(query.ifEmpty { "Поиск в буфере" }, Modifier.weight(1f).clickable { select("clips") }, color = ink,
+                IconButton({ select("return") }) { KeyLabel(if (target == "clips") "▤" else "⌕",ink) }
+                Text(query.ifEmpty { if (target == "clips") "Поиск в буфере" else "Название, код или текст" }, Modifier.weight(1f).clickable { select("return") }, color = ink,
                     maxLines = 1,overflow = TextOverflow.Ellipsis)
-                IconButton({ select("clips") }) { KeyLabel("✓",ink) }
+                IconButton({ select("return") }) { KeyLabel("✓",ink) }
             }
             hasContent && !showTools -> {
                 FilledTonalIconButton({ showTools = true }, Modifier.size(38.dp),
