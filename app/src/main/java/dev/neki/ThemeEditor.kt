@@ -99,6 +99,7 @@ fun Editor.ColorEditor() {
             } finally { busy = false }
         }
     }
+    Gallery()
     SectionTitle("Готовые сочетания")
     DesignRow()
     OutlinedButton({ change { applyDesign(null) } }) { Text("Сбросить палитру и фон") }
@@ -142,6 +143,23 @@ fun Editor.ColorEditor() {
             }
         }
     }
+    SectionTitle("Градиент фона")
+    Group {
+        Slide("Интенсивность",gradientMix,0,0..100,"%")
+        val end = p[gradientEnd]?.let { Color(it) } ?: scheme.action
+        var choosing by remember { mutableStateOf(false) }
+        TextButton({ choosing = true }) {
+            Box(Modifier.size(28.dp).background(Brush.linearGradient(listOf(scheme.board,end)),CircleShape))
+            Text("  Второй цвет")
+        }
+        if (choosing) ColorDialog("Второй цвет",end,{ choosing = false }) { value ->
+            change {
+                if (value == null) remove(gradientEnd) else this[gradientEnd] = value
+                if ((this[gradientMix] ?: 0) == 0) this[gradientMix] = 60
+            }
+            choosing = false
+        }
+    }
     SectionTitle("Изображение и прозрачность")
     Group {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -152,6 +170,7 @@ fun Editor.ColorEditor() {
             if (p[picture] != null) TextButton({ change { remove(picture) } }) { Text("Убрать") }
         }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (p[picture] != null) Slide("Размытие",photoBlur,0,0..24)
         if (p[picture] != null) Slide("Тонирование фото",pictureShade,42,0..100,"%")
         Slide("Непрозрачность фона",boardOpacity,100,0..100,"%")
         if (p[shapeKey] != 3) Slide("Непрозрачность клавиш",keyOpacity,100,0..100,"%")
@@ -204,6 +223,7 @@ fun Editor.ThemeShelf() {
             }
         }
     }
+    Gallery()
     SectionTitle("Сохранить текущее оформление")
     OutlinedTextField(name,{ name = it.take(42) },Modifier.fillMaxWidth(),
         label = { Text("Название темы") },singleLine = true)

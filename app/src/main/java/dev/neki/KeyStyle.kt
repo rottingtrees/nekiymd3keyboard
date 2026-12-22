@@ -10,6 +10,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
@@ -31,15 +34,22 @@ internal class KeyStyle(p: Preferences, val colors: KeyColors, val face: FontFam
     val size = (p[keyFont] ?: 21).toFloat()
     val smallSize = (p[hintSize] ?: 9).toFloat()
     val transform = if (p[slanted] == true) TextGeometricTransform(skewX = -.18f) else null
-    private val rounding = (p[radius] ?: 28).coerceIn(0,50)
+    private val rounding = (p[radius] ?: 34).coerceIn(0,50)
     val normal = RoundedCornerShape(when (p[shapeKey]) { 1 -> 0; 2 -> 50; else -> rounding })
-    val function = when (p[shapeKey]) {
+    val offsetX = (p[labelX] ?: 0).dp
+    val offsetY = (p[labelY] ?: 0).dp
+    val tinyX = (p[hintX] ?: 0).dp
+    val tinyY = (p[hintY] ?: 0).dp
+    val edge = (p[edgeWidth] ?: 1).dp
+    val shadow = (p[keyShadow] ?: 0).dp
+    val function = p[actionRadius]?.let { RoundedCornerShape(it) } ?: when (p[shapeKey]) {
         1,2 -> normal
         else -> RoundedCornerShape((rounding * 1.65f).roundToInt().coerceAtMost(50))
     }
     val transparent = p[shapeKey] == 3
     val border = p.enabled(1) && !transparent
     val opacity = if (transparent) 0f else (p[keyOpacity] ?: 100) / 100f
+    val specialOpacity = if (transparent) 0f else p[actionOpacity]?.div(100f) ?: opacity
     val glow = p[pressLight] != false
     private val profile = p.profile()
     val depth = if (profile == Profile.SAVER || p[motion] == false) 0f else (p[pressDepth] ?: 5) / 100f
@@ -115,19 +125,22 @@ internal fun KeyFace(label: String, alternatives: String, size: Dp, special: Boo
         } else Modifier)
         .drawWithCache {
             val outline = shape.createOutline(this.size, layoutDirection, this)
-            val idle = faceColor.copy(alpha = style.opacity)
+            val idle = faceColor.copy(alpha = if (special) style.specialOpacity else style.opacity)
             val flash = lerp(idle,c.active,if (style.transparent) .44f else .36f)
-            val stroke = Stroke(.9.dp.toPx())
+            val stroke = Stroke(style.edge.toPx())
+            val drop = style.shadow.toPx()
+            val shade = Color.Black.copy(alpha = .18f * idle.alpha)
             onDrawBehind {
+                if (drop > 0 && idle.alpha > 0) translate(top = drop) { drawOutline(outline,shade) }
                 drawOutline(outline,if (style.glow && touch.pressed) flash else idle)
                 if (style.border) drawOutline(outline,c.edge,style = stroke)
             }
         }, contentAlignment = Alignment.Center) {
-        Box(Modifier.offset(y = (band * .3f).dp)) {
+        Box(if (special) Modifier else Modifier.offset(style.offsetX,(band * .3f).dp + style.offsetY)) {
             KeyLabel(label,tint,if (special) 19.sp else letterSize.sp,style.face,style.transform)
         }
         if (hintBand && alternatives.isNotEmpty()) {
-            Text(alternatives.first().toString(),Modifier.align(Alignment.TopCenter).padding(top = 3.dp),
+            Text(alternatives.first().toString(),Modifier.align(Alignment.TopCenter).padding(top = 3.dp).offset(style.tinyX,style.tinyY),
                 fontFamily = style.small, fontSize = (smallSize / fontScale).sp,
                 lineHeight = ((smallSize + 1f) / fontScale).sp, color = c.hint, maxLines = 1)
         }
@@ -140,14 +153,32 @@ fun BoardBackground(p: Preferences, modifier: Modifier = Modifier, content: @Com
     val opacity = (p[boardOpacity] ?: 100) / 100f
     val id = p[picture]
     val ctx = LocalContext.current.applicationContext
-    Box(modifier.background(c.board.copy(alpha = opacity))) {
+    val mix = (p[gradientMix] ?: 0)/100f
+    val end = p[gradientEnd]?.let { Color(it) } ?: c.action
+    val base = c.board.copy(alpha = opacity)
+    val brush = remember(base,end,mix) {
+        if (mix == 0f) SolidColor(base)
+        else Brush.linearGradient(listOf(base,lerp(base,end.copy(alpha = opacity),mix)))
+    }
+    Box(modifier.background(brush)) {
         if (id != null) key(id) {
             val bitmap by produceState(Pictures.cached(id)) {
                 if (value == null) value = withContext(Dispatchers.IO) { Pictures.load(ctx,id) }
             }
             bitmap?.let { image ->
-                Image(remember(image) { image.asImageBitmap() }, null, Modifier.matchParentSize(),
+                val amount = p[photoBlur] ?: 0
+                val modern = android.os.Build.VERSION.SDK_INT >= 31
+                val preview by produceState(image,image,amount) {
+                    value = if (amount == 0 || modern) image else withContext(Dispatchers.Default) {
+                        val scale = (image.width.coerceAtLeast(image.height) / (1500f / amount)).coerceAtLeast(1f)
+                        android.graphics.Bitmap.createScaledBitmap(image,(image.width/scale).roundToInt().coerceAtLeast(1),
+                            (image.height/scale).roundToInt().coerceAtLeast(1),true)
+                    }
+                }
+                Image(remember(preview) { preview.asImageBitmap() }, null, Modifier.matchParentSize()
+                    .then(if (modern && amount > 0) Modifier.blur(amount.dp,BlurredEdgeTreatment.Rectangle) else Modifier),
                     contentScale = ContentScale.Crop, alpha = opacity)
+                if (mix > 0) Box(Modifier.matchParentSize().background(brush,alpha = mix))
                 Box(Modifier.matchParentSize().background(c.board.copy(alpha = (p[pictureShade] ?: 42) / 100f * opacity)))
             }
         }

@@ -54,7 +54,7 @@ internal fun Context.putAsset(data: ByteArray, type: String, verify: (File) -> U
 }
 
 object Pictures {
-    private val cache = LruCache<String,Bitmap>(2)
+    private val cache = LruCache<String,Bitmap>(1)
 
     fun cached(id: String) = cache.get(id)
     fun load(ctx: Context, id: String): Bitmap? {
@@ -100,9 +100,12 @@ object ThemeFiles {
         mode to 0..3, height to 40..68, radius to 0..50, spacing to 0..8,
         shapeKey to 0..3, keyFont to 16..26, hintSize to 7..12, letterWeight to 100..900,
         bottomSpace to 0..48, sideInset to 0..18, keyOpacity to 0..100, boardOpacity to 0..100,
-        pictureShade to 0..100, pressDepth to 0..18, pressSpeed to 0..100, bounce to 0..100
+        pictureShade to 0..100, pressDepth to 0..18, pressSpeed to 0..100, bounce to 0..100,
+        actionRadius to 0..50, actionOpacity to 0..100, labelX to -4..4, labelY to -6..6,
+        hintX to -8..8, hintY to -3..5, edgeWidth to 1..4, keyShadow to 0..4,
+        gradientMix to 0..100, photoBlur to 0..24
     )
-    private val colors = listOf(seed) + PaintPart.entries.map { it.key }
+    private val colors = listOf(seed,gradientEnd) + PaintPart.entries.map { it.key }
     private val switches = listOf(motion,pressLight,slanted) +
         listOf(0,1,2,11).map { booleanPreferencesKey(flags[it]) }
     private val strings = listOf(picture,mainFace,smallFace)

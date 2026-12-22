@@ -96,6 +96,12 @@ fun MutablePreferences.applyDesign(design: Design?) {
     remove(picture)
     remove(boardOpacity)
     remove(keyOpacity)
+    remove(actionOpacity)
+    remove(actionRadius)
+    remove(gradientEnd)
+    remove(gradientMix)
+    remove(keyShadow)
+    remove(photoBlur)
     this[booleanPreferencesKey(flags[0])] = design == null
     if (design == null) {
         remove(mode)
@@ -130,3 +136,59 @@ val spaceSwitch = booleanPreferencesKey("spaceSwitch")
 val spaceCursor = booleanPreferencesKey("spaceCursor")
 val wordErase = booleanPreferencesKey("wordErase")
 val cursorStep = intPreferencesKey("cursorStep")
+
+val actionRadius = intPreferencesKey("actionRadius")
+val actionOpacity = intPreferencesKey("actionOpacity")
+val labelX = intPreferencesKey("labelX")
+val labelY = intPreferencesKey("labelY")
+val hintX = intPreferencesKey("hintX")
+val hintY = intPreferencesKey("hintY")
+val edgeWidth = intPreferencesKey("edgeWidth")
+val keyShadow = intPreferencesKey("keyShadow")
+val gradientEnd = intPreferencesKey("gradientEnd")
+val gradientMix = intPreferencesKey("gradientMix")
+val photoBlur = intPreferencesKey("photoBlur")
+val toolbarOrder = stringPreferencesKey("toolbarOrder")
+
+enum class Tool(val id: String, val glyph: String, val title: String) {
+    BOARD("", "⌨","Клавиатура"), CLIPS("clips","▤","Буфер обмена"),
+    EMOJI("emoji","☺","Эмодзи"), SIGNS("unicode","Ω","Символы"),
+    HAND("hand","◫","Одна рука"), SETTINGS("settings","⚙","Настройки");
+
+    fun icon(hand: Int) = when {
+        this != HAND || hand == 0 -> glyph
+        hand == 1 -> "→"
+        else -> "←"
+    }
+}
+
+fun toolSequence(raw: String?): List<Tool> {
+    val order = raw?.split(',')?.mapNotNull { name -> Tool.entries.find { it.name == name } }.orEmpty()
+    return (order + Tool.entries).distinct()
+}
+
+enum class Look(val title: String, val palette: Int, val round: Int, val special: Int,
+                val fill: Int, val shadow: Int, val gradient: Int) {
+    EXPRESSIVE("Expressive",0,34,50,100,1,32),
+    MINIMAL("Minimal",1,24,42,0,0,0),
+    CLASSIC("Classic",2,12,16,100,2,0),
+    GLASS("Glass",3,32,46,46,1,68),
+    OLED("AMOLED",5,25,50,100,0,0)
+}
+
+fun MutablePreferences.applyLook(look: Look) {
+    val oldPhoto = this[picture]
+    applyDesign(designs[look.palette])
+    this[radius] = look.round
+    this[actionRadius] = look.special
+    this[keyOpacity] = look.fill
+    this[actionOpacity] = if (look == Look.GLASS) 78 else 100
+    this[keyShadow] = look.shadow
+    this[gradientMix] = look.gradient
+    this[gradientEnd] = designs[look.palette].action.toInt()
+    this[booleanPreferencesKey(flags[1])] = look == Look.GLASS || look == Look.CLASSIC
+    this[edgeWidth] = 1
+    this[photoBlur] = if (look == Look.GLASS) 12 else 0
+    if (look == Look.GLASS && oldPhoto != null) this[picture] = oldPhoto
+    if (look == Look.OLED) this[mode] = 3
+}

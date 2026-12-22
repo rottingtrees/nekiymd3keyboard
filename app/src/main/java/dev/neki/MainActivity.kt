@@ -74,7 +74,9 @@ enum class Page(val title: String, val icon: Int, val subtitle: String, val prev
     THEMES("Мои темы", R.drawable.ic_folder, "Сохранить и открыть", true),
     SPEED("Скорость", R.drawable.ic_speed, "Режим работы"),
     INPUT("Ввод", R.drawable.ic_settings, "Жесты и подсказки"),
-    WORDS("Словарь", R.drawable.ic_words, "Личные слова")
+    WORDS("Словарь", R.drawable.ic_words, "Личные слова"),
+    TOOLS("Панель", R.drawable.ic_panel, "Порядок кнопок"),
+    BACKUP("Перенос", R.drawable.ic_backup, "Резервная копия")
 }
 
 class Editor(val ctx: Context, val p: Preferences, val scope: CoroutineScope) {
@@ -127,6 +129,8 @@ private fun Studio(p: Preferences, selected: Boolean, enabled: Boolean) {
                             Page.SPEED -> PerformancePage()
                             Page.INPUT -> InputPage()
                             Page.WORDS -> WordPage()
+                            Page.TOOLS -> ToolbarEditor()
+                            Page.BACKUP -> BackupPage()
                         }
                     }
                     Spacer(Modifier.height(20.dp))
@@ -151,8 +155,9 @@ private fun Home(editor: Editor, selected: Boolean, enabled: Boolean, open: (Pag
             Image(painterResource(R.drawable.neki),null,Modifier.size(46.dp))
             Text("Neki", Modifier.weight(1f).padding(start = 10.dp),
                 style = MaterialTheme.typography.headlineLarge,fontWeight = FontWeight.Bold)
+            SearchSettings(open)
             Surface(shape = RoundedCornerShape(50), color = c.secondaryContainer) {
-                Text("1.6",Modifier.padding(horizontal = 14.dp, vertical = 6.dp),style = MaterialTheme.typography.labelLarge)
+                Text("1.7",Modifier.padding(horizontal = 14.dp, vertical = 6.dp),style = MaterialTheme.typography.labelLarge)
             }
         }
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp))
@@ -202,6 +207,7 @@ private fun Home(editor: Editor, selected: Boolean, enabled: Boolean, open: (Pag
             OutlinedButton({ ctx.getSystemService(InputMethodManager::class.java)!!.showInputMethodPicker() },
                 Modifier.fillMaxWidth()) { Text("Выбрать способ ввода") }
         }
+        editor.Gallery()
         SectionTitle("Быстрая смена темы")
         editor.DesignRow()
         OutlinedButton({ ctx.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) },
@@ -255,7 +261,9 @@ fun Editor.Toggle(label: String,k: Preferences.Key<Boolean>,default: Boolean) {
         .toggleable(value, role = Role.Switch, onValueChange = { save(k,it) }),
         verticalAlignment = Alignment.CenterVertically) {
         Text(label,Modifier.weight(1f).padding(end = 10.dp))
-        Switch(value,onCheckedChange = null)
+        Switch(value,onCheckedChange = null,thumbContent = if (value) ({
+            Icon(painterResource(R.drawable.ic_done),null,Modifier.size(16.dp))
+        }) else null)
     }
 }
 

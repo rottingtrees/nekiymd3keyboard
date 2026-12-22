@@ -94,9 +94,32 @@ fun Editor.KeyEditor() {
         }
     }
     Group {
-        if (chosen == 0) Slide("Скругление",radius,28,0..50,"%")
-        if (chosen != 3) Toggle(1)
+        if (chosen == 0) Slide("Скругление",radius,34,0..50,"%")
+        if (chosen != 3) {
+            Toggle(1)
+            if (p.enabled(1)) Slide("Толщина границы",edgeWidth,1,1..4)
+            Slide("Тень",keyShadow,0,0..4)
+        }
         Toggle(2)
+    }
+    if (chosen != 3) {
+        SectionTitle("Служебные клавиши")
+        Group {
+            Slide("Скругление",actionRadius,if (chosen == 1) 0 else if (chosen == 2) 50 else
+                (((p[radius] ?: 34) * 1.65f) + .5f).toInt().coerceAtMost(50),0..50,"%")
+            Slide("Непрозрачность",actionOpacity,p[keyOpacity] ?: 100,0..100,"%")
+            TextButton({ change { remove(actionRadius); remove(actionOpacity) } }) { Text("Автоматически") }
+        }
+    }
+    SectionTitle("Положение надписей")
+    Group {
+        Slide("Буквы по горизонтали",labelX,0,-4..4)
+        Slide("Буквы по вертикали",labelY,0,-6..6)
+        Slide("Подсказки по горизонтали",hintX,0,-8..8)
+        Slide("Подсказки по вертикали",hintY,0,-3..5)
+        TextButton({ change { remove(labelX); remove(labelY); remove(hintX); remove(hintY) } }) {
+            Text("Вернуть в центр")
+        }
     }
     SectionTitle("Размеры")
     Group {

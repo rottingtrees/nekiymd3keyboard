@@ -96,7 +96,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
                 else -> Alignment.Center
             }) {
             Column(Modifier.fillMaxWidth(if (hand == 0) 1f else .82f)) {
-                Toolbar(ime, panel, query, hand) { id ->
+                Toolbar(ime, panel, query, hand, p[toolbarOrder]) { id ->
                     when (id) {
                         "hand" -> hand = (hand + 1) % 3
                         "settings" -> ime.startActivity(Intent(ime,MainActivity::class.java)
@@ -107,7 +107,9 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
                 val area = size * rowCount
                 Column(Modifier.fillMaxWidth().then(if (panelMs > 0) Modifier.graphicsLayer {
                     alpha = .45f + .55f * transition.value
-                    translationY = (1f - transition.value) * 6.dp.toPx()
+                    translationY = (1f - transition.value) * 7.dp.toPx()
+                    scaleX = .975f + .025f * transition.value
+                    scaleY = scaleX
                 } else Modifier)) {
                     when (panel) {
                         "clips" -> Surface(shape = RoundedCornerShape(18.dp)) {
@@ -219,7 +221,7 @@ private fun bottomInset(): Dp {
 }
 
 @Composable
-private fun Toolbar(ime: Keyboard, panel: String, query: String, hand: Int, select: (String) -> Unit) {
+private fun Toolbar(ime: Keyboard, panel: String, query: String, hand: Int, order: String?, select: (String) -> Unit) {
     val c = LocalKeyColors.current
     val ink = c.board.ink()
     val hints = ime.hints
@@ -266,12 +268,13 @@ private fun Toolbar(ime: Keyboard, panel: String, query: String, hand: Int, sele
                 }
             }
             else -> {
-                listOf("⌨" to "", "▤" to "clips", "☺" to "emoji", "Ω" to "unicode",
-                    listOf("◫","→","←")[hand] to "hand", "⚙" to "settings").forEach { (title,id) ->
+                remember(order) { toolSequence(order) }.forEach { tool ->
+                    val id = tool.id
+                    val title = tool.icon(hand)
                     Surface(onClick = {
                         showTools = false
                         select(id)
-                    }, modifier = Modifier.weight(1f).padding(2.dp), shape = RoundedCornerShape(50),
+                    }, modifier = Modifier.weight(1f).padding(2.dp), shape = RoundedCornerShape(if (panel == id) 36 else 50),
                         color = if (panel == id) c.action else Color.Transparent,
                         contentColor = if (panel == id) c.symbol else ink.copy(alpha=.85f)) {
                         Box(Modifier.height(38.dp),contentAlignment = Alignment.Center) {

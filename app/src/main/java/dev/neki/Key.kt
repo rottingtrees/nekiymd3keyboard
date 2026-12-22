@@ -142,14 +142,16 @@ private fun BoxScope.KeyPreview(host: KeySurface) {
         val bubble = host.bubble ?: return@Canvas
         val start = Offset.Zero
         val cell = Size(38.dp.roundToPx().toFloat(),44.dp.toPx())
-        val corner = CornerRadius(16.dp.toPx())
-        drawRoundRect(c.inverseSurface,start,Size(cell.width * bubble.text.length,cell.height),corner)
+        val corner = CornerRadius(19.dp.toPx())
+        val plate = Size(cell.width * bubble.text.length,cell.height)
+        drawRoundRect(Color.Black.copy(alpha = .16f),Offset(0f,2.dp.toPx()),plate,corner)
+        drawRoundRect(if (bubble.selected < 0) c.primary else c.inverseSurface,start,plate,corner)
         bubble.text.forEachIndexed { i, ch ->
             val pos = Offset(start.x + i * cell.width,start.y)
             val selected = i == bubble.selected
             if (selected) drawRoundRect(c.primary,pos,cell,corner)
             val glyph = measurer.measure(ch.toString(),style = style,softWrap = false,maxLines = 1)
-            drawText(glyph,color = if (selected) c.onPrimary else c.inverseOnSurface,
+            drawText(glyph,color = if (selected || bubble.selected < 0) c.onPrimary else c.inverseOnSurface,
                 topLeft = pos + Offset((cell.width - glyph.size.width) * .5f,(cell.height - glyph.size.height) * .5f))
         }
     }
