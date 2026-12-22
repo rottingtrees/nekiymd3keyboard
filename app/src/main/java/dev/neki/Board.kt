@@ -82,7 +82,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
     fun type(text: String) {
         val value = if (layer != 0) text else if (upper()) text.uppercase() else text.lowercase()
         when {
-            search -> query += value
+            search -> if (target == "clips" || query.length < 256) query += value
             text == " " -> ime.typeSpace()
             else -> ime.send(value)
         }

@@ -44,10 +44,21 @@ private val modifiers = Regex("[🏻-🏿]")
 private data class Symbol(val value: String,val name: String = "")
 
 private object Catalog {
+    private val blocks = linkedMapOf<String,List<IntRange>>()
+    @Synchronized private fun spans(ctx: Context): Map<String,List<IntRange>> {
+        if (blocks.isEmpty()) ctx.assets.open("catalog/blocks.tsv").bufferedReader().useLines { lines ->
+            lines.forEach { row ->
+                blocks[row.substringBefore('\t')] = row.substringAfter('\t').split(',').map {
+                    it.substringBefore('-').toInt()..it.substringAfter('-').toInt()
+                }
+            }
+        }
+        return blocks
+    }
     private val indexes = mutableMapOf<Boolean,List<String>>()
     private fun file(emoji: Boolean) = if (emoji) "catalog/emoji.tsv" else "catalog/unicode.tsv"
     @Synchronized fun groups(ctx: Context,emoji: Boolean): List<String> = indexes.getOrPut(emoji) {
-        ctx.assets.open(file(emoji)).bufferedReader().useLines { lines ->
+        if (!emoji) spans(ctx).keys.toList() else ctx.assets.open(file(emoji)).bufferedReader().useLines { lines ->
             lines.map { it.substringBefore('\t') }.distinct().toList()
         }
     }
@@ -55,6 +66,11 @@ private object Catalog {
     suspend fun read(ctx: Context,emoji: Boolean,group: String,query: String,tone: Int): List<Symbol> {
         val output = ArrayList<Symbol>()
         val q = query.trim().lowercase()
+        if (!emoji && q.isEmpty()) {
+            return spans(ctx)[group].orEmpty().flatMap { range -> range.map { cp ->
+                Symbol(String(Character.toChars(cp)),group)
+            } }
+        }
         val number = q.removePrefix("u+").removePrefix("0x").takeIf { it.length in 2..6 }?.toIntOrNull(16)
         val term = q.split(' ').filter { it.isNotBlank() }
         val skin = tones.getOrNull(tone)
@@ -106,6 +122,7 @@ fun Characters(ime: Keyboard,p: Preferences,area: Dp,emoji: Boolean,query: Strin
     val sets = remember(p[collections]) { JSONObject(p[collections] ?: "{}") }
     val custom = sets.keys().asSequence().map { "◆ $it" }.toList()
 
+    var picker by remember { mutableStateOf(false) }
     var detail by remember { mutableStateOf<Symbol?>(null) }
     val favorite = p[favorites].orEmpty()
     val tone = p[toneKey] ?: 0
@@ -156,7 +173,12 @@ fun Characters(ime: Keyboard,p: Preferences,area: Dp,emoji: Boolean,query: Strin
                     Button({ insert(item.value) }) { Text("Вставить") }
                 }
                 Text(codeLabel(item.value),style = MaterialTheme.typography.labelMedium)
-                Text(item.name,maxLines=2)
+                val title = remember(item) {
+                    if (item.value.codePointCount(0,item.value.length) == 1)
+                        Character.getName(item.value.codePointAt(0)) ?: item.name
+                    else item.name
+                }
+                Text(title,maxLines=2)
                 Text(if (paint.hasGlyph(item.value)) "Есть в системном шрифте" else "Отображение целиком не гарантировано")
                 TextButton({ edit {
                     val old = this[favorites].orEmpty()
@@ -179,7 +201,20 @@ fun Characters(ime: Keyboard,p: Preferences,area: Dp,emoji: Boolean,query: Strin
             return@Column
         }
         val labels = listOf("Недавние","Избранное","Каомодзи","Шрифты") + custom + local.keys + groups
+        if (picker) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton({ picker = false }) { Text("Назад") }
+                Text(if (emoji) "Категории" else "Блоки Unicode",style = MaterialTheme.typography.titleMedium)
+            }
+            LazyVerticalGrid(GridCells.Adaptive(150.dp)) {
+                items(labels) { title ->
+                    TextButton({ clear(); choose(title); picker = false }) { Text(title,maxLines = 2) }
+                }
+            }
+            return@Column
+        }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            item { IconButton({ picker = true }) { KeyLabel("⋯",MaterialTheme.colorScheme.primary) } }
             item { FilledTonalButton(search) { Text(if (decorative) "Ввести текст" else "Поиск") } }
             if (query.isNotBlank()) item { TextButton(clear) { Text("× "+query.take(16)) } }
             if (emoji) item { TextButton({ edit { this[toneKey] = (tone+1)%7 } }) {

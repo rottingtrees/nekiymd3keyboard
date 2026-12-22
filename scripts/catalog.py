@@ -40,3 +40,16 @@ with (out/"unicode.tsv").open("w") as f:
             print(blocks[idx][2],format(n,"04X"),(title+" "+aliases(value)).strip(),sep="\t",file=f)
             count+=1
 print(count)
+# Assigned spans for immediate block browsing without parsing the search index.
+ranges = {}
+for line in (out/"unicode.tsv").read_text().splitlines():
+    name,code,_ = line.split("\t",2)
+    spans = ranges.setdefault(name,[])
+    n = int(code,16)
+    if spans and n == spans[-1][1]+1:
+        spans[-1][1] = n
+    else:
+        spans.append([n,n])
+with (out/"blocks.tsv").open("w") as f:
+    for name,spans in ranges.items():
+        print(name,",".join(f"{a}-{b}" for a,b in spans),sep="\t",file=f)
