@@ -76,7 +76,8 @@ enum class Page(val title: String, val icon: Int, val subtitle: String, val prev
     INPUT("Ввод", R.drawable.ic_settings, "Жесты и подсказки"),
     WORDS("Словарь", R.drawable.ic_words, "Слова и коллекции"),
     TOOLS("Панель", R.drawable.ic_panel, "Порядок кнопок"),
-    BACKUP("Перенос", R.drawable.ic_backup, "Резервная копия")
+    BACKUP("Перенос", R.drawable.ic_backup, "Резервная копия"),
+    DIAGNOSTICS("Диагностика", R.drawable.ic_diagnostics, "Журнал сбоев")
 }
 
 class Editor(val ctx: Context, val p: Preferences, val scope: CoroutineScope) {
@@ -131,6 +132,7 @@ private fun Studio(p: Preferences, selected: Boolean, enabled: Boolean) {
                             Page.WORDS -> WordPage()
                             Page.TOOLS -> ToolbarEditor()
                             Page.BACKUP -> BackupPage()
+                            Page.DIAGNOSTICS -> DiagnosticsPage()
                         }
                     }
                     Spacer(Modifier.height(20.dp))

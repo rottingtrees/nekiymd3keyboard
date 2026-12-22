@@ -92,6 +92,7 @@ private val searchIndex = mapOf(
     Page.THEMES to "сохранить импорт экспорт JSON",
     Page.WORDS to "личные слова добавить",
     Page.TOOLS to "инструменты порядок кнопок эмодзи символы",
+    Page.DIAGNOSTICS to "ошибки сбои журнал отчёты экспорт sentry",
     Page.BACKUP to "экспорт импорт резервная копия восстановление перенос архив"
 )
 
