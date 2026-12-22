@@ -35,7 +35,7 @@ class ThemeFilesTest {
             particleOpacity to 42,particleMix to 1057,mainFace to "caveat")
         corners.forEachIndexed { i,k -> source[k] = 8*i }
         assertEquals(source,ThemeFiles.decode(ThemeFiles.encode(source)))
-        assertEquals(source,Backup.decode(Backup.encode(source)))
+        assertEquals(source,ThemeFiles.snapshot(Backup.decode(Backup.encode(source))))
         assertEquals(listOf(0,5,10),source.selectedParticles())
         source[particleMix] = 16
         assertEquals(listOf(0),source.selectedParticles())

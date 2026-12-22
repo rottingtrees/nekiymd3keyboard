@@ -36,7 +36,7 @@ val builtInFonts = linkedMapOf(
 data class CatalogFace(val name: String, val russian: Boolean)
 
 object FontLibrary {
-    private val cache = LruCache<String,FontFamily>(18)
+    private val cache = LruCache<String,FontFamily>(28)
     @Volatile private var catalog: List<CatalogFace>? = null
 
     fun families(ctx: Context): List<CatalogFace> = catalog ?: ctx.assets.open("font_catalog.txt")
