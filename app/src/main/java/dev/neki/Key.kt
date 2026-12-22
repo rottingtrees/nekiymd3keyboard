@@ -38,9 +38,7 @@ private data class Bubble(
     val owner: Any, val left: Int, val top: Int, val text: String, val selected: Int
 )
 
-private class KeySurface(val feedback: KeyFeedback, p: Preferences) {
-    val burst = if (p[particles] == true && p[animations] != false &&
-        android.animation.ValueAnimator.areAnimatorsEnabled()) Burst(p) else null
+private class KeySurface(val feedback: KeyFeedback, p: Preferences, val burst: Burst?) {
     val order = PressOrder()
     val switchLanguage = p[spaceSwitch] != false
     val moveCursor = p[spaceCursor] != false
@@ -92,7 +90,12 @@ fun KeyHost(p: Preferences, session: Int = 0, content: @Composable () -> Unit) {
     val sound = p.enabled(4)
     val level = p[strength] ?: 35
     val feedback = remember(view,vibration,sound,level) { KeyFeedback(view,vibration,sound,level) }
-    val host = remember(feedback,p,session) { KeySurface(feedback,p) }
+    val settings = remember(p) { p.particleSettings() }
+    val burst = remember(settings,session) {
+        if (p[particles] == true && p[animations] != false && (p[particleOpacity] ?: 100) > 0 &&
+            android.animation.ValueAnimator.areAnimatorsEnabled()) Burst(p) else null
+    }
+    val host = remember(feedback,p,session,burst) { KeySurface(feedback,p,burst) }
     val weight = p[letterWeight] ?: 500
     val family = p[mainFace] ?: "system"
     val face = rememberFace(family,weight)

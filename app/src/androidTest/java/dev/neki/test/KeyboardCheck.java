@@ -289,6 +289,7 @@ public final class KeyboardCheck extends Instrumentation {
                 return editor != null && target.equals(String.valueOf(editor.getText())) ? editor : null;
             });
         }
+        boardControl("Все");
         float full = boardControl("Символы").x;
         tap(boardControl("Режим одной руки"));
         PointF moveLeft = boardControl("Переместить влево");
@@ -316,6 +317,22 @@ public final class KeyboardCheck extends Instrumentation {
         tap(boardControl("Обычный"));
         boardControl("Сменить язык");
         Bundle data = new Bundle();
+        tap(boardControl("?123"));
+        boardControl("ABC");
+        SystemClock.sleep(350);
+        tap(boardControl("_"));
+        tap(boardControl("=\\<"));
+        boardControl("%");
+        SystemClock.sleep(350);
+        tap(boardControl("["));
+        tap(boardControl("]"));
+        waitFor("both symbol pages", () -> {
+            ui.clearCache();
+            AccessibilityNodeInfo editor = field();
+            return editor != null && String.valueOf(editor.getText()).endsWith("_[]") ? editor : null;
+        });
+        tap(boardControl("ABC"));
+        boardControl("?123");
         data.putString("stream","Neki: one-handed layout and decorative typing verified. Unicode and emoji inserted into editor\n");
         sendStatus(0,data);
     }
@@ -697,7 +714,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("1.14");
+        clickText("1.14.1");
         waitFor("change log",() -> text("Что нового"));
         clickText("Закрыть");
         clickText("Оформление");

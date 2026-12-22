@@ -16,6 +16,7 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.*
 import org.json.*
 
+internal const val ALL_EMOJI = "Все"
 val favorites = stringSetPreferencesKey("favorites")
 val collections = stringPreferencesKey("collections")
 val symbolHistory = stringPreferencesKey("symbolHistory")
@@ -80,7 +81,7 @@ private object Catalog {
         ctx.assets.open(file(emoji)).bufferedReader().useLines { lines ->
             for ((i,line) in lines.withIndex()) {
                 if (i % 256 == 0) context.ensureActive()
-                if (q.isEmpty() && !line.startsWith("$group\t")) continue
+                if (q.isEmpty() && group != ALL_EMOJI && !line.startsWith("$group\t")) continue
                 val start = line.indexOf('\t')+1
                 val end = line.indexOf('\t',start)
                 val token = line.substring(start,end)
@@ -198,7 +199,7 @@ fun Characters(ime: Keyboard,p: Preferences,area: Dp,emoji: Boolean,query: Strin
             }
             return@Column
         }
-        val labels = listOf("Недавние","Избранное","Каомодзи") + custom + local.keys + groups
+        val labels = (if (emoji) listOf(ALL_EMOJI) else emptyList()) + listOf("Недавние","Избранное","Каомодзи") + custom + local.keys + groups
         if (picker) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton({ picker = false }) { Text("Назад") }
@@ -213,13 +214,16 @@ fun Characters(ime: Keyboard,p: Preferences,area: Dp,emoji: Boolean,query: Strin
         }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             item { IconButton({ picker = true }) { Glyph(R.drawable.ic_tools,"Категории символов") } }
+            if (emoji) item {
+                FilterChip(group == ALL_EMOJI && query.isBlank(),{ clear(); choose(ALL_EMOJI) },{ Text(ALL_EMOJI) })
+            }
             item { FilledTonalButton(search) { Text("Поиск") } }
             if (query.isNotBlank()) item { TextButton(clear) { Text("× "+query.take(16)) } }
             if (emoji) item { TextButton({ edit { this[toneKey] = (tone+1)%7 } }) {
                 Text(if (tone == 6) "Все тона" else "👍"+tones[tone])
             } }
             item { FilterChip(filter,{ edit { this[supportedOnly] = !filter } },{ Text("Есть в шрифте") }) }
-            items(labels) { label ->
+            items(if (emoji) labels.drop(1) else labels) { label ->
                 FilterChip(group == label && (query.isBlank()),{ clear(); choose(label) },{ Text(label) })
             }
         }

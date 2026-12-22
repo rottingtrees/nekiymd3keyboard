@@ -27,13 +27,6 @@ import android.os.SystemClock
 import androidx.compose.ui.platform.LocalConfiguration
 
 
-internal val symbols = listOf("1234567890","@#₽%&-*+()", "!?/:;’\"")
-private val extra = listOf("~`|•√π÷×¶∆","£€$¢^°={}","\\<>[]_©")
-internal val variants = mapOf('е' to "ё", 'ь' to "ъ", 'х' to "ъ", 'а' to "á", 'и' to "й",
-    'a' to "äáà", 's' to "ß", 'e' to "éèë", 'o' to "öó", 'u' to "üú",
-    'n' to "ñ", '-' to "–—", '?' to "¿", '"' to "«»", 'л' to ":", 'д' to ";",
-    'м' to "!", 'б' to "?", 'm' to "?", 'v' to "!")
-
 @Composable
 fun Board(ime: Keyboard, p: Preferences) {
     KeyHost(p,ime.session) { KeyboardBody(ime,p) }
@@ -89,8 +82,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
         }
     }
     val rows = when (layer) {
-        1 -> symbols
-        2 -> extra
+        1,2 -> symbolRows(layer,useRussian)
         else -> if (useRussian) russian else english
     }
     val digits = layer == 0 && p.enabled(2)
@@ -166,7 +158,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
                         }
                         else -> {
                             query = ""
-                            group = if (id == "emoji") "Лица" else "Стрелки"
+                            group = if (id == "emoji") ALL_EMOJI else "Стрелки"
                             panel = if (panel == id) "" else id
                         }
                     }
@@ -187,7 +179,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
                                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                                     Tool.FAVORITES -> { group = "Избранное"; panel = "unicode" }
                                     else -> {
-                                        group = if (tool == Tool.EMOJI) "Лица" else "Стрелки"
+                                        group = if (tool == Tool.EMOJI) ALL_EMOJI else "Стрелки"
                                         panel = tool.id
                                     }
                                 }
@@ -236,7 +228,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
                                     row.forEachIndexed { j,ch ->
                                         val options = (if (layer == 0 && i == 0)
                                             "1234567890-+".getOrNull(j)?.toString().orEmpty() else "") +
-                                            variants[ch].orEmpty()
+                                            keyVariants(layer,ch)
                                         Key(if (displayShift > 0) ch.uppercase() else ch.toString(),size,
                                             alternatives = if (displayShift > 0) options.uppercase() else options,
                                             swipe = if (layer == 0 && !search && style == null && p[glideEnabled] == true && ime.canGlide) {

@@ -81,8 +81,15 @@ private fun particlePath(shape: Int) = Path().apply {
     close()
 }
 
+internal fun Preferences.particleSettings() = listOf(
+    this[particles],this[animations],this[particleShape],this[particleMix],this[particleImage],
+    this[particleSpeed],this[particleCount],this[particleSize],this[particleMotion],
+    this[particleGravity],this[particleSpin],this[particleOpacity],this[particlePalette]
+)
+
 private class Speck {
     var shape = 0
+    var color = 0
     var born = -1L
     var origin = Offset.Zero
     var drift = Offset.Zero
@@ -92,12 +99,13 @@ private class Speck {
 
 // One reusable pool per visible keyboard. The frame clock sleeps between bursts.
 internal class Burst(val prefs: Preferences) {
-    private val pool = Array(64) { Speck() }
-    private var cursor = 0
+    private var colorIndex = 0
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private var clock by mutableLongStateOf(0L)
     private var until = 0L
     private val duration = 62000L / (prefs[particleSpeed] ?: 100)
+    // 16 particles per tap, 20 taps/s for the longest (2.48 s) animation.
+    private val pool = ParticlePool(duration,800,::Speck)
     private val shapes = prefs.selectedParticles()
     private var next = 0
     private val spinScale = (prefs[particleSpin] ?: 100)/100f
@@ -108,8 +116,9 @@ internal class Burst(val prefs: Preferences) {
     fun emit(origin: Offset) {
         val now = SystemClock.uptimeMillis()
         repeat(prefs[particleCount] ?: 6) {
-            val s = pool[cursor]
-            cursor = (cursor + 1) % pool.size
+            val s = pool.acquire(now) ?: return@repeat
+            s.color = colorIndex
+            colorIndex = (colorIndex + 1) % 12
             s.shape = shapes[next]
             next = (next+1)%shapes.size
             s.born = now
@@ -148,17 +157,20 @@ internal class Burst(val prefs: Preferences) {
         Canvas(modifier.clipToBounds().graphicsLayer()) {
             val now = clock
             val diameter = (prefs[particleSize] ?: 10).dp.toPx()
-            for (i in pool.indices) {
+            pool.expire(now)
+            for (i in 0 until pool.count) {
                 val s = pool[i]
                 val age = now - s.born
-                if (s.born < 0 || age !in 0L until duration) continue
+                if (age < 0L) continue
                 val t = age.toFloat() / duration
-                val point = s.origin + s.drift * (density*t) +
-                    Offset(0f,if (motion == 0) density*gravity*t*t else 0f)
-                val width = diameter*s.scale*(1f-.28f*t)
+                val radius = diameter*s.scale*.5f
+                val x = particleAxis(s.origin.x,s.drift.x*density*t,size.width,radius)
+                val y = particleAxis(s.origin.y,(s.drift.y + if (motion == 0) gravity*t else 0f)*density*t,
+                    size.height,radius)
+                val width = radius*2f*(1f-.28f*t)
                 val alpha = opacity * min(1f,(1f-t)*2f)
-                val tint = colors[i%colors.size].copy(alpha = alpha)
-                translate(point.x,point.y) {
+                val tint = colors[s.color%colors.size].copy(alpha = alpha)
+                translate(x,y) {
                     rotate(s.spin*spinScale*t,Offset.Zero) {
                         when {
                             s.shape == 4 && image != null -> {

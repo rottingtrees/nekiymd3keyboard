@@ -48,8 +48,8 @@ internal fun MovingBackground(p: Preferences, opacity: Float, modifier: Modifier
         val h = size.height
         val radius = size.maxDimension.coerceAtLeast(1f)*.48f
         val tones = listOf(colors.enter,colors.board.ink(),colors.action)
-        val glows = tones.map { Brush.radialGradient(listOf(it,it.copy(alpha = 0f)),Offset.Zero,radius) }
-        val path = Path()
+        val glows = if (effect != 1) emptyList() else tones.map { Brush.radialGradient(listOf(it,it.copy(alpha = 0f)),Offset.Zero,radius) }
+        val path = if (effect == 2) Path() else null
         val line = Stroke(3.dp.toPx())
         val dot = 2.dp.toPx()
         onDrawBehind {
@@ -63,7 +63,7 @@ internal fun MovingBackground(p: Preferences, opacity: Float, modifier: Modifier
                     drawCircle(glows[i],radius,Offset.Zero,alpha)
                     drawContext.canvas.restore()
                 }
-                2 -> for (i in 0..5) {
+                2 -> if (path != null) for (i in 0..5) {
                     val b = a+i*.64f
                     val y = h*(.1f+i*.16f)
                     path.reset()

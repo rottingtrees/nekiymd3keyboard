@@ -120,7 +120,7 @@ internal fun KeyFace(label: String, alternatives: String, size: Dp, special: Boo
     val fontScale = LocalDensity.current.fontScale
     val usable = size.value - style.gap * 2 - 1f
     // Reserve the same baseline for every letter, including those without a hint.
-    val hintBand = !special && usable >= 37f
+    val hintBand = !special && usable >= 37f && (alternatives.isNotEmpty() || label.firstOrNull()?.isLetter() == true)
     val smallSize = minOf(style.smallSize,usable * .23f)
     val band = if (hintBand) smallSize + 3f else 0f
     val letterSize = minOf(style.size, ((usable - band - 3f) / (1.16f * fontScale)).coerceAtLeast(12f))

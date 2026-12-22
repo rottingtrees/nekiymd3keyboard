@@ -41,10 +41,11 @@ fun KeyLabel(label: String, tint: Color, size: androidx.compose.ui.unit.TextUnit
              family: FontFamily = FontFamily.Default, transform: TextGeometricTransform? = null, modifier: Modifier = Modifier) {
     val icon = icons[label]
     if (icon == null) {
-        val textSize = if (label.length > 2) 13.sp else size
+        val switchPage = label == "?123" || label == "=\\<" || label == "ABC"
+        val textSize = if (switchPage) 14.sp else if (label.length > 2) 13.sp else size
         Text(label, modifier = modifier, color = tint, maxLines = 1, softWrap = false,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            style = TextStyle(fontFamily = family,fontSize = textSize,lineHeight = textSize * 1.12f,
+            style = TextStyle(fontFamily = if (switchPage) FontFamily.SansSerif else family,fontSize = textSize,lineHeight = textSize * 1.12f,
                 textGeometricTransform = transform))
     } else {
         Icon(painterResource(icon.first), icon.second, modifier.size(23.dp), tint)

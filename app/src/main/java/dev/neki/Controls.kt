@@ -39,8 +39,9 @@ private fun PreviewBoard(p: androidx.datastore.preferences.core.Preferences) {
     var sample by remember { mutableStateOf("") }
     var upper by remember { mutableStateOf(false) }
     var latin by remember { mutableStateOf(false) }
-    var numbers by remember { mutableStateOf(false) }
-    val rows = if (numbers) symbols else if (latin) english else russian
+    var layer by remember { mutableIntStateOf(0) }
+    val numbers = layer != 0
+    val rows = if (numbers) symbolRows(layer,!latin) else if (latin) english else russian
     val size = (p[height] ?: DEFAULT_ROW_HEIGHT).dp
     fun type(value: String) {
         sample = (sample + value).takeLast(30)
@@ -68,10 +69,16 @@ private fun PreviewBoard(p: androidx.datastore.preferences.core.Preferences) {
                     rows.forEachIndexed { i,row ->
                         val side = if (latin || numbers) 1.45f else 1.18f
                         Row {
-                            if (i == 2) Key(if (upper) "⬆" else "⇧",size,side,true) { upper = !upper }
+                            if (i == 2) Key(when (layer) {
+                                1 -> "=\\<"
+                                2 -> "?123"
+                                else -> if (upper) "⬆" else "⇧"
+                            },size,side,true) {
+                                if (numbers) layer = 3-layer else upper = !upper
+                            }
                             row.forEachIndexed { j,ch ->
                                 val options = (if (!numbers && i == 0) "1234567890-"[j].toString() else "") +
-                                    variants[ch].orEmpty()
+                                    keyVariants(layer,ch)
                                 Key(if (upper) ch.uppercase() else ch.toString(),size,
                                     alternatives = if (upper) options.uppercase() else options,tap = ::type)
                             }
@@ -81,8 +88,8 @@ private fun PreviewBoard(p: androidx.datastore.preferences.core.Preferences) {
                         }
                     }
                     Row {
-                        Key(if (numbers) "ABC" else "?123",size,1.5f,true) { numbers = !numbers }
-                        Key("🌐",size,1.1f,true) { latin = !latin; numbers = false }
+                        Key(if (numbers) "ABC" else "?123",size,1.5f,true) { layer = if (numbers) 0 else 1; upper = false }
+                        Key("🌐",size,1.1f,true) { latin = !latin; layer = 0; upper = false }
                         Key(",",size,alternatives = ";:«»",tap = ::type)
                         Key(if (latin) "English" else "Русский",size,4.5f,true,
                             gesture = "space",move = { if (it == 0) latin = !latin }) { type(" ") }
