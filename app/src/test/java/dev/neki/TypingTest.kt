@@ -6,6 +6,26 @@ import org.junit.Test
 class TypingTest {
     private val dictionary = LocalDictionary(listOf("привет", "приветствую", "приз", "пригласить", "hello"))
 
+    @Test fun disabledCapitalizationRespectsManualShift() {
+        for (before in listOf("", "текст. ", "how? ", "abc\n")) {
+            assertFalse(autoCapital(before,false))
+            assertTrue(autoCapital(before,true))
+        }
+        assertFalse(autoCapital(null,true))
+        assertEquals("i",glideCase("i",false,false,false))
+        assertEquals("I",glideCase("i",false,false,true))
+        assertEquals("Hello",glideCase("hello",true,false,false))
+        assertEquals("ПРИВЕТ",glideCase("привет",true,true,false))
+    }
+
+    @Test fun automaticCommaDoesNotSplitDecimalNumbers() {
+        for (before in listOf("да","yes","«слово»","(test)")) {
+            assertEquals(", ",commaText(before,true))
+            assertEquals(",",commaText(before,false))
+        }
+        for (before in listOf(null,""," ",",","3","цена 123")) assertEquals(",",commaText(before,true))
+    }
+
     @Test fun sentenceBoundaries() {
         listOf("", "Текст. ", "How? ", "Да!  ", "abc\n").forEach { assertTrue(sentenceStart(it)) }
         listOf("Слово ", "hi", "123.", "текст, ").forEach { assertFalse(sentenceStart(it)) }

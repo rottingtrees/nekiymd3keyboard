@@ -246,6 +246,7 @@ fun Editor.InputPage() {
     SectionTitle("Печать")
     Group {
         Toggle(8)
+        Toggle(14)
         Toggle(9)
         Toggle(5)
         Toggle(12)

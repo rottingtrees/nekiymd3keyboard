@@ -7,6 +7,21 @@ fun sentenceStart(before: String): Boolean {
     return last < 0 || before[last] in ".!?…"
 }
 
+fun autoCapital(before: String?, enabled: Boolean) =
+    enabled && before != null && sentenceStart(before)
+
+fun glideCase(word: String, capital: Boolean, caps: Boolean, automatic: Boolean) = when {
+    caps -> word.uppercase()
+    capital || (automatic && word == "i") -> word.replaceFirstChar { it.uppercase() }
+    else -> word
+}
+
+fun commaText(before: String?, enabled: Boolean): String {
+    val previous = before?.lastOrNull()
+    return if (enabled && previous != null && !previous.isDigit() &&
+        !previous.isWhitespace() && previous != ',') ", " else ","
+}
+
 fun doubleSpace(before: String, elapsed: Long) =
     elapsed in 0..400 && before.endsWith(' ') && before.getOrNull(before.lastIndex - 1)?.isLetterOrDigit() == true
 

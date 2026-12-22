@@ -48,8 +48,9 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
     var styleRussian by remember(ime.session) { mutableStateOf(false) }
     val useRussian = if (style == null) ime.russian else styleRussian
     var layer by remember(ime.session) { mutableIntStateOf(if (ime.numeric) 1 else 0) }
-    var shift by remember(ime.session) { mutableIntStateOf(0) }
-    var last by remember(ime.session) { mutableLongStateOf(0L) }
+    val autoCaps = p.enabled(8)
+    var shift by remember(ime.session,autoCaps) { mutableIntStateOf(0) }
+    var last by remember(ime.session,autoCaps) { mutableLongStateOf(0L) }
     var target by remember(ime.session) { mutableStateOf("clips") }
     var group by remember(ime.session) { mutableStateOf("Стрелки") }
     val search = panel == "search"
@@ -58,9 +59,9 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
         panel = "search"
         layer = 0
     }
-    var suppressAuto by remember(ime.session) { mutableStateOf(false) }
+    var suppressAuto by remember(ime.session,autoCaps) { mutableStateOf(false) }
     fun upper() = layer == 0 && (shift > 0 ||
-        (!search && p.enabled(8) && ime.capitalize && !suppressAuto))
+        (!search && autoCaps && ime.capitalize && !suppressAuto))
     val displayShift = if (shift == 2) 2 else if (upper()) 1 else 0
     val panelMs = p.panelDuration
     var priorPanel by remember(ime.session) { mutableStateOf(panel) }
@@ -102,8 +103,9 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
         val value = if (layer != 0) text else if (upper()) text.uppercase() else text.lowercase()
         when {
             search -> if (target == "clips" || query.length < 256) query += value
-            style != null -> ime.send(decorate(value,requireNotNull(style)))
+            text == "," -> ime.typeComma()
             text == " " -> ime.typeSpace()
+            style != null -> ime.send(decorate(value,requireNotNull(style)))
             layer == 0 && value.length == 1 && value[0].isLetter() -> ime.typeLetter(value)
             else -> ime.send(value)
         }

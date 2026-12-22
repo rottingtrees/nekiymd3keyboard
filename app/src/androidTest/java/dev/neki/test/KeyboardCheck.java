@@ -76,6 +76,7 @@ public final class KeyboardCheck extends Instrumentation {
             waitFor("active performance mode",() -> text("Максимальный"));
             runBurst("fast");
             checkLearning();
+            checkPunctuation();
             checkGlide();
             checkStudio();
             checkSymbols();
@@ -395,6 +396,49 @@ public final class KeyboardCheck extends Instrumentation {
         sendStatus(0,data);
     }
 
+    private void expectEditor(String expected) {
+        waitFor("editor text [" + expected + "]",() -> {
+            ui.clearCache();
+            AccessibilityNodeInfo editor = field();
+            return editor != null && expected.equals(String.valueOf(editor.getText())) ? editor : null;
+        });
+    }
+
+    private void setAutoCaps(boolean enabled) {
+        launch();
+        searchSettings("запятой");
+        clickText("Ввод");
+        String title = "Заглавные в начале предложения";
+        clickText(title);
+        waitFor("auto caps " + enabled,() -> {
+            AccessibilityNodeInfo toggle = control(title);
+            return toggle != null && toggle.isCheckable() && toggle.isChecked() == enabled ? toggle : null;
+        });
+    }
+
+    private void checkPunctuation() {
+        setAutoCaps(false);
+        launch();
+        openEditor("lowercase");
+        tap(boardControl("ф"));
+        tap(boardControl(","));
+        expectEditor("ф, ");
+        for (String key : new String[]{"Русский","ы",".","Русский","а"}) tap(boardControl(key));
+        expectEditor("ф, ы. а");
+        tap(boardControl("Сменить язык"));
+        for (String key : new String[]{".","English","q",",","w"}) tap(boardControl(key));
+        expectEditor("ф, ы. а. q, w");
+        tap(boardControl("Заглавные"));
+        tap(boardControl("e"));
+        expectEditor("ф, ы. а. q, wE");
+        tap(boardControl("Сменить язык"));
+        boardControl("Русский");
+        setAutoCaps(true);
+        Bundle data = new Bundle();
+        data.putString("stream","Neki: disabled auto caps, manual shift and comma spacing verified\n");
+        sendStatus(0,data);
+    }
+
     private void checkGlide() {
         ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK);
         SystemClock.sleep(600);
@@ -605,7 +649,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("1.12");
+        clickText("1.12.1");
         waitFor("change log",() -> text("Что нового"));
         clickText("Закрыть");
         clickText("Оформление");

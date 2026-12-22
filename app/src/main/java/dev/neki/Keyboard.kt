@@ -53,6 +53,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     private var typedWord = ""
     private var learned = emptySet<String>()
     private var pending: Correction? = null
+    private var autoSpacePending = false
     private var lastSpace = -1000L
     private var active = false
     private var previewExpiry: Job? = null
@@ -277,6 +278,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
             } ?: return@launch
             if (version != buffer.version || !active || privateField || currentInputConnection !== ic) return@launch
             if (text != buffer.before) {
+                autoSpacePending = false
                 buffer.reset(buffer.cursor, text)
                 if (pending?.matches(text) != true) pending = null
                 updateHints()
@@ -288,8 +290,8 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         lookup?.cancel()
         lookup = null
         val text = buffer.before.takeIf { active && !privateField }
-        capitalize = text != null && sentenceStart(text)
         val config = prefs
+        capitalize = autoCapital(text,config?.enabled(8) == true)
         if (text.isNullOrEmpty() || config?.enabled(12) != true) {
             startLookup.cancel()
             hints = Hints()
@@ -333,6 +335,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     }
 
     fun resetEdits() {
+        autoSpacePending = false
         typedWord = ""
         lastSpace = -1000L
         pending = null
@@ -373,11 +376,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     fun glide(trace: List<Knot>, capital: Boolean, caps: Boolean): Boolean {
         if (!active || !canGlide) return false
         val choices = dictionary.glide(trace,russian,buffer.before.orEmpty()).map { word ->
-            when {
-                caps -> word.uppercase()
-                capital || word == "i" -> word.replaceFirstChar { it.uppercase() }
-                else -> word
-            }
+            glideCase(word,capital,caps,prefs?.enabled(8) == true)
         }
         val word = choices.firstOrNull() ?: return false
         val last = buffer.before?.lastOrNull()
@@ -423,8 +422,17 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         }
     }
 
+    fun typeComma() {
+        val value = commaText(buffer.before,active && !privateField && prefs?.enabled(14) == true)
+        if (send(value)) autoSpacePending = value == ", "
+    }
+
     fun typeSpace() {
         val before = buffer.before
+        if (autoSpacePending && before?.endsWith(", ") == true) {
+            autoSpacePending = false
+            return
+        }
         if (before == null || privateField) {
             send(" ")
             return
