@@ -21,7 +21,7 @@ class BackupTest {
 
     @Test fun restoreInputSettingsAndWordsWithoutHistory() {
         val order = Tool.entries.reversed().joinToString(",") { it.name }
-        val source = mutablePreferencesOf(toolbarOrder to order, powerMode to 2, traceWidth to 11,
+        val source = mutablePreferencesOf(toolbarOrder to order, animations to false, panelMotion to false, themeMotion to true, powerMode to 2, traceWidth to 11,
             glideEnabled to true, spaceCursor to false, traceColor to -142455, personalWords to setOf("Пример","Neki"),
             booleanPreferencesKey(flags[7]) to false, recent to "secret-history")
         source.applyLook(Look.GLASS)

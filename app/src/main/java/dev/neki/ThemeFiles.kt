@@ -150,6 +150,9 @@ object ThemeFiles {
         return result
     }
 
+    fun snapshot(source: Preferences): Preferences =
+        mutablePreferencesOf().also { apply(it,source) }.toPreferences()
+
     fun apply(target: MutablePreferences, look: Preferences) {
         fun <T> replace(key: Preferences.Key<T>) {
             val value = look[key]

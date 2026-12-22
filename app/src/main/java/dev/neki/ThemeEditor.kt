@@ -24,7 +24,7 @@ fun Editor.DesignRow() {
     Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         designs.forEach { design ->
             val bg = Color(design.board)
-            Surface(onClick = { change { applyDesign(design) } },color = bg,contentColor = bg.ink(),
+            Surface(onClick = { applyTheme { applyDesign(design) } },color = bg,contentColor = bg.ink(),
                 shape = RoundedCornerShape(22.dp)) {
                 Column(Modifier.padding(11.dp),verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -102,10 +102,10 @@ fun Editor.ColorEditor() {
     Gallery()
     SectionTitle("Готовые сочетания")
     DesignRow()
-    OutlinedButton({ change { applyDesign(null) } }) { Text("Сбросить палитру и фон") }
+    OutlinedButton({ applyTheme { applyDesign(null) } }) { Text("Сбросить палитру и фон") }
     SectionTitle("Основная палитра")
     Options(listOf("Система","Светлая","Тёмная","AMOLED"),p[mode] ?: 0) { selected ->
-        change {
+        applyTheme {
             this[mode] = selected
             PaintPart.entries.forEach { remove(it.key) }
         }
@@ -170,6 +170,7 @@ fun Editor.ColorEditor() {
             if (p[picture] != null) TextButton({ change { remove(picture) } }) { Text("Убрать") }
         }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        p[picture]?.let { id -> PhotoPalette(id) }
         if (p[picture] != null) Slide("Размытие",photoBlur,0,0..24)
         if (p[picture] != null) Slide("Тонирование фото",pictureShade,42,0..100,"%")
         Slide("Непрозрачность фона",boardOpacity,100,0..100,"%")
@@ -177,7 +178,7 @@ fun Editor.ColorEditor() {
     }
     Note("За прозрачным фоном может быть виден цвет системного окна Android.")
     if (seedDialog) ColorDialog("Базовый цвет", Color(p[seed] ?: 0xff6556ba.toInt()), { seedDialog = false }) { rgb ->
-        change {
+        applyTheme {
             if (rgb == null) remove(seed) else this[seed] = rgb
             this[booleanPreferencesKey(flags[0])] = false
             PaintPart.entries.forEach { remove(it.key) }
@@ -215,7 +216,7 @@ fun Editor.ThemeShelf() {
         if (uri != null) scope.launch {
             try {
                 val look = withContext(Dispatchers.IO) { ThemeFiles.import(ctx,uri) }
-                ctx.store.edit { ThemeFiles.apply(it,look) }
+                applyTheme { ThemeFiles.apply(this,look) }
                 message("Тема применена. Её можно сохранить под своим именем.")
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
@@ -254,7 +255,7 @@ fun Editor.ThemeShelf() {
         Group {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(label,Modifier.weight(1f))
-                TextButton({ change { ThemeFiles.apply(this,look) } }) { Text("Применить") }
+                TextButton({ applyTheme { ThemeFiles.apply(this,look) } }) { Text("Применить") }
                 IconButton({ removeName = label }) { Glyph(R.drawable.ic_close,"Удалить тему") }
             }
         }
@@ -266,5 +267,41 @@ fun Editor.ThemeShelf() {
                 removeName = null
             }) { Text("Удалить") } },
             dismissButton = { TextButton({ removeName = null }) { Text("Отмена") } })
+    }
+}
+
+@Composable
+private fun Editor.PhotoPalette(id: String) {
+    val palette by produceState<List<Int>>(emptyList(),id) {
+        value = emptyList()
+        value = withContext(Dispatchers.IO) {
+            val source = Pictures.load(ctx,id) ?: return@withContext emptyList<Int>()
+            val sample = android.graphics.Bitmap.createScaledBitmap(source,64,64,true)
+            val pixels = IntArray(4096)
+            sample.getPixels(pixels,0,64,0,0,64,64)
+            photoSeeds(pixels)
+        }
+    }
+    if (palette.isEmpty()) return
+    Text("Палитра из фото",style = MaterialTheme.typography.titleSmall)
+    Row(Modifier.horizontalScroll(rememberScrollState())) {
+        palette.forEach { rgb ->
+            val color = Color(rgb)
+            IconButton({
+                applyTheme {
+                    this[seed] = rgb
+                    this[booleanPreferencesKey(flags[0])] = false
+                    PaintPart.entries.forEach { remove(it.key) }
+                }
+            }) {
+                Box(Modifier.size(36.dp).background(color,CircleShape)
+                    .border(1.dp,MaterialTheme.colorScheme.outline,CircleShape),
+                    contentAlignment = Alignment.Center) {
+                    val selected = p[seed] == rgb && !p.enabled(0)
+                    Glyph(if (selected) R.drawable.ic_done else R.drawable.ic_palette,
+                        "Цвет #%06X".format(rgb and 0xffffff),color.ink())
+                }
+            }
+        }
     }
 }

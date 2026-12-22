@@ -60,4 +60,44 @@ class ThemeFilesTest {
         val future = ThemeFiles.encode(emptyPreferences()).put("format","other")
         assertThrows(IllegalArgumentException::class.java) { ThemeFiles.decode(future) }
     }
+
+    @Test fun speedProfilesPreserveAllEffects() {
+        for (profile in Profile.entries) {
+            val p = mutablePreferencesOf(powerMode to profile.ordinal)
+            assertTrue(p.animateKeys && p.animateTheme && p.panelDuration > 0)
+            p[animations] = false
+            assertFalse(p.animateKeys || p.animateTheme || p.panelDuration > 0)
+            p[panelMotion] = false
+            p[animations] = true
+            assertTrue(p.animateKeys && p.animateTheme)
+            assertEquals(0,p.panelDuration)
+            assertEquals(profile,p.profile())
+        }
+    }
+
+    @Test fun undoBranchesExcludePrivateStateAndSpeed() {
+        val p = mutablePreferencesOf(radius to 12,personalWords to setOf("private"))
+        val history = ThemeHistory(p)
+        p[powerMode] = 2
+        history.record(p)
+        assertNull(history.previous)
+        p[radius] = 25
+        history.record(p)
+        assertNull(history.current[personalWords])
+        ThemeFiles.apply(p,history.step(false))
+        assertEquals(12,p[radius])
+        assertEquals(2,p[powerMode])
+        assertEquals(25,history.step(true)[radius])
+        history.step(false)
+        history.record(mutablePreferencesOf(radius to 44))
+        assertNull(history.next)
+        assertEquals(12,history.previous?.get(radius))
+    }
+
+    @Test fun photoPaletteKeepsDominantAndDistinctColors() {
+        val red = 0xffff0000.toInt()
+        val blue = 0xff0000ff.toInt()
+        assertEquals(listOf(red,blue),photoSeeds(intArrayOf(red-0x10000,blue,red,red)))
+        assertEquals(6,photoSeeds(IntArray(8) { (it and 1)*255 + (it and 2)*32768 + (it and 4)*4194304 }).size)
+    }
 }

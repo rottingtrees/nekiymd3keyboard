@@ -19,6 +19,12 @@ val smallFace = stringPreferencesKey("smallFace")
 val letterWeight = intPreferencesKey("letterWeight")
 val slanted = booleanPreferencesKey("slanted")
 val hintSize = intPreferencesKey("hintSize")
+val animations = booleanPreferencesKey("animations")
+val panelMotion = booleanPreferencesKey("panelMotion")
+val themeMotion = booleanPreferencesKey("themeMotion")
+val Preferences.animateKeys get() = this[animations] != false && this[motion] != false
+val Preferences.panelDuration get() = if (this[animations] != false && this[panelMotion] != false) 125 else 0
+val Preferences.animateTheme get() = this[animations] != false && this[themeMotion] != false
 val motion = booleanPreferencesKey("motion")
 val pressLight = booleanPreferencesKey("pressLight")
 val pressDepth = intPreferencesKey("pressDepth")
@@ -26,10 +32,10 @@ val pressSpeed = intPreferencesKey("pressSpeed")
 val bounce = intPreferencesKey("bounce")
 val powerMode = intPreferencesKey("powerMode")
 
-enum class Profile(val title: String, val hintWait: Long, val syncWait: Long, val panelMs: Int) {
-    SAVER("Экономичный", 115, 520, 0),
-    NORMAL("Сбалансированный", 42, 300, 125),
-    FAST("Максимальный", 70, 360, 0)
+enum class Profile(val title: String, val hintWait: Long, val syncWait: Long) {
+    SAVER("Экономичный", 115, 520),
+    NORMAL("Сбалансированный", 42, 300),
+    FAST("Максимальный", 70, 360)
 }
 
 fun Preferences.profile() = Profile.entries.getOrNull(this[powerMode] ?: 1) ?: Profile.NORMAL

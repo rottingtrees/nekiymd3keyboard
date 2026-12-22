@@ -547,6 +547,12 @@ public final class KeyboardCheck extends Instrumentation {
         checkMotion(true);
         tap(center(waitFor("motion switch",() -> control("Проваливание клавиш"))));
         checkMotion(false);
+        tap(center(waitFor("undo",() -> described("Отменить изменение"))));
+        checkMotion(true);
+        SystemClock.sleep(550);
+        tap(center(waitFor("redo",() -> described("Повторить изменение"))));
+        checkMotion(false);
+        SystemClock.sleep(550);
         ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK);
         waitFor("home",() -> text("Моя клавиатура"));
         clickText("Нажатия");

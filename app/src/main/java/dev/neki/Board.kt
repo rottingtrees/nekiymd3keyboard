@@ -61,7 +61,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
     fun upper() = layer == 0 && (shift > 0 ||
         (!search && p.enabled(8) && ime.capitalize && !suppressAuto))
     val displayShift = if (shift == 2) 2 else if (upper()) 1 else 0
-    val panelMs = p.profile().panelMs
+    val panelMs = p.panelDuration
     val transition = remember { Animatable(1f) }
     var firstFrame by remember(ime.session) { mutableStateOf(true) }
     LaunchedEffect(panel, layer, useRussian, ime.session, panelMs) {

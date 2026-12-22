@@ -51,10 +51,9 @@ internal class KeyStyle(p: Preferences, val colors: KeyColors, val face: FontFam
     val opacity = if (transparent) 0f else (p[keyOpacity] ?: 100) / 100f
     val specialOpacity = if (transparent) 0f else p[actionOpacity]?.div(100f) ?: opacity
     val glow = p[pressLight] != false
-    private val profile = p.profile()
-    val depth = if (profile == Profile.SAVER || p[motion] == false) 0f else (p[pressDepth] ?: 5) / 100f
+    val depth = if (!p.animateKeys) 0f else (p[pressDepth] ?: 5) / 100f
     private val speed = p[pressSpeed] ?: 55
-    val instant = speed == 100 || profile == Profile.FAST
+    val instant = speed == 100
     val release = spring<Float>(dampingRatio = 1f - (p[bounce] ?: 45) * .008f,
         stiffness = 240f + speed * 16f, visibilityThreshold = .001f)
 }
@@ -70,19 +69,12 @@ internal class KeyPress(private val scope: CoroutineScope, private val style: Ke
         private set
     private var job: Job? = null
 
-    fun finishReturn() {
-        if (pressed) return
-        job?.cancel()
-        job = null
-        scale = 1f
-    }
-
-    fun set(value: Boolean, snap: Boolean = false) {
+    fun set(value: Boolean) {
         if (value == pressed) return
         pressed = value
         if (style.depth == 0f) return
         job?.cancel()
-        if (value || style.instant || snap) {
+        if (value || style.instant) {
             scale = if (value) 1f - style.depth else 1f
         } else {
             job = scope.launch {

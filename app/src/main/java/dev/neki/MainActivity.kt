@@ -80,7 +80,14 @@ enum class Page(val title: String, val icon: Int, val subtitle: String, val prev
     DIAGNOSTICS("Диагностика", R.drawable.ic_diagnostics, "Журнал сбоев")
 }
 
-class Editor(val ctx: Context, val p: Preferences, val scope: CoroutineScope) {
+class Editor(val ctx: Context, val p: Preferences, val scope: CoroutineScope,
+             private val reveal: ThemeReveal) {
+    fun applyTheme(block: MutablePreferences.() -> Unit) {
+        val result = p.toMutablePreferences().apply(block)
+        if (result == p) return
+        if (p.animateTheme) reveal.capture()
+        change(block)
+    }
     var draft by mutableStateOf(p)
     fun change(block: MutablePreferences.() -> Unit) {
         scope.launch { ctx.store.edit { it.block() } }
@@ -94,7 +101,15 @@ private fun Studio(p: Preferences, selected: Boolean, enabled: Boolean) {
     var page by rememberSaveable { mutableStateOf<Page?>(null) }
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val editor = remember(p,ctx) { Editor(ctx,p,scope) }
+    val view = LocalView.current
+    val reveal = remember(view) { ThemeReveal(view) }
+    val history = remember { ThemeHistory(p) }
+    DisposableEffect(reveal) { onDispose { reveal.clear() } }
+    LaunchedEffect(p) {
+        history.record(p)
+        reveal.play()
+    }
+    val editor = remember(p,ctx,reveal) { Editor(ctx,p,scope,reveal) }
     val section = page
     BackHandler(section != null) { page = null }
     Surface(Modifier.fillMaxSize(),color = MaterialTheme.colorScheme.background) {
@@ -106,16 +121,35 @@ private fun Studio(p: Preferences, selected: Boolean, enabled: Boolean) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp,vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 FilledTonalIconButton({ page = null }) { Glyph(R.drawable.ic_back,"Назад") }
-                Text(section.title,Modifier.weight(1f).padding(start = 12.dp),
-                    style = MaterialTheme.typography.headlineSmall,fontWeight = FontWeight.SemiBold)
-                if (section.preview && section != Page.THEMES) {
-                    IconButton({ page = Page.THEMES }) { Glyph(Page.THEMES.icon,Page.THEMES.title) }
+                Text(if (section.preview) "Студия тем" else section.title,
+                    Modifier.weight(1f).padding(start = 12.dp),maxLines = 1,
+                    style = MaterialTheme.typography.titleLarge,fontWeight = FontWeight.SemiBold)
+                if (section.preview) {
+                    for (forward in listOf(false,true)) {
+                        val enabledStep = if (forward) history.next != null else history.previous != null
+                        IconButton({
+                            val target = history.step(forward)
+                            editor.applyTheme { ThemeFiles.apply(this,target) }
+                        },enabled = enabledStep) {
+                            Icon(painterResource(if (forward) R.drawable.ic_redo else R.drawable.ic_undo),
+                                if (forward) "Повторить изменение" else "Отменить изменение")
+                        }
+                    }
                 }
             }
+            if (section.preview) {
+                val tabs = Page.entries.filter { it.preview }
+                val active = tabs.indexOf(section)
+                ScrollableTabRow(selectedTabIndex = active,edgePadding = 4.dp) {
+                    tabs.forEach { tab ->
+                        Tab(section == tab,{ page = tab },text = { Text(tab.title,maxLines = 1) })
+                    }
+                }
+            }
+            val tall = LocalConfiguration.current.screenHeightDp >= 640
+            val docked = section.preview && tall && WindowInsets.ime.getBottom(LocalDensity.current) == 0
+            if (docked) LivePreview(editor)
             key(section) {
-                val tall = LocalConfiguration.current.screenHeightDp >= 590
-                val docked = section.preview && tall && WindowInsets.ime.getBottom(LocalDensity.current) == 0
-                if (docked) LivePreview(editor)
                 Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp,vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -159,7 +193,7 @@ private fun Home(editor: Editor, selected: Boolean, enabled: Boolean, open: (Pag
                 style = MaterialTheme.typography.headlineLarge,fontWeight = FontWeight.Bold)
             SearchSettings(open)
             Surface(shape = RoundedCornerShape(50), color = c.secondaryContainer) {
-                Text("1.8.2",Modifier.padding(horizontal = 14.dp, vertical = 6.dp),style = MaterialTheme.typography.labelLarge)
+                Text("1.9",Modifier.padding(horizontal = 14.dp, vertical = 6.dp),style = MaterialTheme.typography.labelLarge)
             }
         }
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp))

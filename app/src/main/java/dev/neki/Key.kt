@@ -52,24 +52,6 @@ private class KeySurface(val view: View, p: Preferences) {
     var tracing: Any? = null
     val showTrail = p[traceVisible] != false
     val fast = p.profile() == Profile.FAST
-    private var returning: KeyPress? = null
-
-    private val rhythm = TypingCadence()
-
-    fun startPress(touch: KeyPress, downTime: Long) {
-        rhythm.record(downTime)
-        returning?.finishReturn()
-        returning = null
-        touch.set(true)
-    }
-
-    fun release(touch: KeyPress, overlap: Boolean = false) {
-        if (!touch.pressed) return
-        returning?.finishReturn()
-        val snap = overlap || rhythm.rapid || fast
-        touch.set(false, snap)
-        returning = if (snap) null else touch
-    }
     val preview = p.enabled(11)
     val holdMillis = (p[holdTime] ?: 370).toLong()
     val repeatSpeed = p[deleteSpeed] ?: 100
@@ -202,13 +184,13 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                 }
                 fun press(): PressOrder.Press? {
                     host.order.settle()
-                    host.startPress(touch,first.uptimeMillis)
+                    touch.set(true)
                     val key = currentLabel
                     if (direct) action(key)
                     if (!special && host.preview) host.bubble = Bubble(owner,bubbleLeft(1),top,key,-1)
                     host.feedback()
                     return if (printable && !direct) host.order.begin {
-                        host.release(touch,overlap = true)
+                        touch.set(false)
                         host.hide(owner)
                         action(key)
                     } else null
@@ -268,7 +250,7 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                             if (!moved) {
                                 ticket?.detach()
                                 host.hide(owner)
-                                host.release(touch)
+                                touch.set(false)
                                 moved = true
                                 path = arrayListOf(origin)
                                 previous = first.position
@@ -339,7 +321,7 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                         host.revision++
                     }
                     ticket?.finish()
-                    host.release(touch)
+                    touch.set(false)
                     host.hide(owner)
                 }
             }

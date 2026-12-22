@@ -19,7 +19,7 @@ fun Editor.Gallery() {
             val scheme = designs[look.palette]
             val bg = Color(scheme.board)
             val action = Color(scheme.action)
-            Surface(onClick = { change { applyLook(look) } },shape = RoundedCornerShape(22.dp),
+            Surface(onClick = { applyTheme { applyLook(look) } },shape = RoundedCornerShape(22.dp),
                 color = bg,contentColor = bg.ink(),modifier = Modifier.width(156.dp)) {
                 Column(Modifier.background(Brush.linearGradient(listOf(bg,lerp(bg,action,look.gradient/100f))))
                     .padding(11.dp),verticalArrangement = Arrangement.spacedBy(4.dp)) {

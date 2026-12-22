@@ -150,11 +150,8 @@ fun Editor.MotionEditor() {
             }
         }
     }
-    if (p.profile() != Profile.NORMAL) {
-        Note("В этом режиме движения ограничены. Для полного эффекта выберите «Сбалансированный».")
-        TextButton({ save(powerMode,Profile.NORMAL.ordinal) }) { Text("Включить все эффекты") }
-    }
     Group {
+        Toggle("Анимации",animations,true)
         Toggle("Проваливание клавиш",motion,true)
         if (p[motion] != false) {
             Slide("Глубина",pressDepth,5,0..18,"%")
@@ -162,6 +159,11 @@ fun Editor.MotionEditor() {
             if ((p[pressSpeed] ?: 55) != 100) Slide("Упругость",bounce,45,0..100,"%")
         }
     }
+    Group {
+        Toggle("Переходы между панелями",panelMotion,true)
+        Toggle("Раскрытие темы",themeMotion,true)
+    }
+    Note("Общий переключатель приостанавливает движение клавиш, панелей и тем. Выбранные эффекты сохраняются.")
     Group {
         Toggle("Подсветка нажатия",pressLight,true)
         Toggle(11)
@@ -183,16 +185,16 @@ fun Editor.PerformancePage() {
                 Column(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(option.title,style = MaterialTheme.typography.titleMedium,fontWeight = FontWeight.Bold)
                     Text(when (option) {
-                        Profile.SAVER -> "Отключает движение клавиш и панелей, реже обновляет подсказки."
-                        Profile.NORMAL -> "Все эффекты и быстрые подсказки. Частоту экрана выбирает система."
-                        Profile.FAST -> "Буквы без дополнительных символов вводятся при касании. Мгновенный возврат клавиш, без переходов панелей. Запрашивает максимальную частоту экрана."
+                        Profile.SAVER -> "Реже обновляет подсказки и сверяет текст с редактором."
+                        Profile.NORMAL -> "Быстрые подсказки. Частоту экрана выбирает система."
+                        Profile.FAST -> "При выключенном свайп-вводе буквы без альтернатив вводятся сразу при касании. Запрашивает максимальную частоту экрана."
                     },style = MaterialTheme.typography.bodyMedium)
                 }
                 RadioButton(active,null,Modifier.padding(start = 12.dp))
             }
         }
     }
-    Note("Система может ограничить частоту обновления для экономии заряда. Режим не меняет сохранённые настройки нажатий.")
+    Note("Система может ограничить частоту обновления для экономии заряда. Анимации настраиваются отдельно в разделе «Нажатия».")
 }
 
 @Composable
