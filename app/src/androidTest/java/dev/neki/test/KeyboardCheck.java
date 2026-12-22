@@ -75,6 +75,7 @@ public final class KeyboardCheck extends Instrumentation {
             runBurst("fast");
             checkGlide();
             checkStudio();
+            checkSymbols();
             result.putString("stream","Neki: OK, settings and live preview verified\n");
             finish(Activity.RESULT_OK,result);
         } catch (Throwable error) {
@@ -237,6 +238,33 @@ public final class KeyboardCheck extends Instrumentation {
     private AccessibilityNodeInfo described(String label) {
         ui.clearCache();
         return find(ui.getRootInActiveWindow(),n -> label.equals(n.getContentDescription()));
+    }
+
+    private void checkSymbols() {
+        launch();
+        openEditor("symbols");
+        String expected = "";
+        for (String[] pair : new String[][] {{"Символы","←"},{"Эмодзи","😀"}}) {
+            tap(center(waitFor(pair[0],() -> {
+                ui.clearCache();
+                return find(keyboard(), n -> pair[0].equals(n.getContentDescription()));
+            })));
+            SystemClock.sleep(450);
+            tap(center(waitFor(pair[1],() -> {
+                ui.clearCache();
+                return find(keyboard(), n -> pair[1].equals(String.valueOf(n.getText())));
+            })));
+            expected += pair[1];
+            String target = expected;
+            waitFor("insert " + target,() -> {
+                ui.clearCache();
+                AccessibilityNodeInfo editor = field();
+                return editor != null && target.equals(String.valueOf(editor.getText())) ? editor : null;
+            });
+        }
+        Bundle data = new Bundle();
+        data.putString("stream","Neki: Unicode and emoji inserted into editor\n");
+        sendStatus(0,data);
     }
 
     private void checkStudio() {

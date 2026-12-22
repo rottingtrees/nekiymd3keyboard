@@ -78,4 +78,37 @@ class BackupTest {
             Backup.unpack(archive(root,null).inputStream(),folder.root)
         }
     }
+
+    @Test fun selectiveNekiFilePreservesOtherSections() {
+        val original = mutablePreferencesOf(personalWords to setOf("новое"), powerMode to 2,
+            favorites to setOf("★","👩🏾‍🚀"), collections to """{"Космос":["★"]}""")
+        val current = mutablePreferencesOf(powerMode to 0, personalWords to setOf("было"),recent to "old")
+        val file = Backup.snapshot(original,setOf("symbols","words")).put("themes",JSONObject()).put("fonts",JSONObject())
+        val bytes = ByteArrayOutputStream()
+        Backup.writeFile(bytes,file,folder.root)
+        val restored = Backup.merged(Backup.readFile(bytes.toByteArray().inputStream(),folder.root),current)
+        assertEquals(0,restored[powerMode])
+        assertEquals(original[personalWords],restored[personalWords])
+        assertEquals(original[collections],restored[collections])
+        assertEquals(original[favorites],restored[favorites])
+        assertEquals("old",restored[recent])
+        val onlySettings = Backup.merged(Backup.snapshot(original,setOf("settings")),current)
+        assertEquals(2,onlySettings[powerMode])
+        assertEquals(current[personalWords],onlySettings[personalWords])
+    }
+
+    @Test fun oldZipSupportedAndBadHeaderRejected() {
+        val bytes = ByteArrayOutputStream()
+        Backup.pack(bytes,manifest(),folder.root)
+        val old = Backup.readFile(bytes.toByteArray().inputStream(),folder.root)
+        assertEquals(setOf("Пример"),Backup.decode(old)[personalWords])
+        assertThrows(IllegalArgumentException::class.java) {
+            Backup.readFile("NEKI-7".byteInputStream(),folder.root)
+        }
+    }
+
+    @Test fun decoratedTextAndMultiCodepointLabels() {
+        assertEquals("𝐀𝐛𝟏 Привет",decorate("Ab1 Привет",0))
+        assertEquals("U+1F44D U+1F3FD",codeLabel("👍🏽"))
+    }
 }

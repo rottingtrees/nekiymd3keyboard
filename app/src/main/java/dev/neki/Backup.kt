@@ -21,13 +21,17 @@ import java.security.MessageDigest
 import java.util.zip.*
 
 internal object Backup {
+    val labels = linkedMapOf("settings" to "Настройки и текущее оформление","words" to "Личный словарь",
+        "themes" to "Сохранённые темы","fonts" to "Все добавленные шрифты","symbols" to "Избранное и коллекции")
+    val parts = labels.keys.toSet()
+    private val magic = "NEKI-1\n".toByteArray()
     private const val MB = 1024 * 1024
     private val integers = mapOf(
         holdTime to 200..800, deleteSpeed to 50..175, strength to 1..100, touchOffset to -2..2,
         powerMode to 0..2, cursorStep to 7..28, glideThreshold to 50..110, traceWidth to 2..12,
-        traceColor to Int.MIN_VALUE..Int.MAX_VALUE
+        toneKey to 0..6, traceColor to Int.MIN_VALUE..Int.MAX_VALUE
     )
-    private val switches = flags.map { booleanPreferencesKey(it) } +
+    private val switches = listOf(supportedOnly) + flags.map { booleanPreferencesKey(it) } +
         listOf(glideEnabled,traceVisible,spaceSwitch,spaceCursor,wordErase)
 
     fun encode(p: Preferences): JSONObject {
@@ -89,14 +93,78 @@ internal object Backup {
         }
     }
 
-    suspend fun export(ctx: Context, uri: Uri) {
-        val root = encode(ctx.store.data.first())
+    fun selected(root: JSONObject): Set<String> {
+        if (!root.has("parts")) return parts - "symbols"
+        val array = root.getJSONArray("parts")
+        return List(array.length()) { array.getString(it) }.toSet().also { require(it.isNotEmpty() && parts.containsAll(it)) }
+    }
+
+    fun snapshot(p: Preferences, selection: Set<String>): JSONObject {
+        require(selection.isNotEmpty() && parts.containsAll(selection))
+        val current = if ("settings" in selection) p.toMutablePreferences() else mutablePreferencesOf()
+        if ("words" in selection) current[personalWords] = p[personalWords].orEmpty() else current.remove(personalWords)
+        val root = encode(current).put("parts",JSONArray(selection.sorted()))
+        if ("symbols" in selection) {
+            root.put("favorites",JSONArray(p[favorites].orEmpty().sorted()))
+            root.put("collections",JSONObject(p[collections] ?: "{}"))
+        }
+        return root
+    }
+
+    fun merged(root: JSONObject,old: Preferences): Preferences {
+        val selection = selected(root)
+        val data = decode(root)
+        val result = if ("settings" in selection) data.toMutablePreferences() else old.toMutablePreferences()
+        for (key in listOf(recent,symbolHistory)) old[key]?.let { result[key] = it }
+        result[personalWords] = (if ("words" in selection) data else old)[personalWords].orEmpty()
+        if ("symbols" in selection) {
+            fun checked(array: JSONArray) = List(array.length()) { i ->
+                (array.get(i) as String).also { require(it.length in 1..1024) }
+            }
+            result[favorites] = checked(root.getJSONArray("favorites")).toSet()
+            val sets = root.getJSONObject("collections")
+            for (name in sets.keys()) {
+                require(name.isNotBlank() && name.length <= 36)
+                checked(sets.getJSONArray(name))
+            }
+            result[collections] = sets.toString()
+        } else {
+            old[favorites]?.let { result[favorites] = it }
+            old[collections]?.let { result[collections] = it }
+        }
+        return result
+    }
+
+    suspend fun manifest(ctx: Context,selection: Set<String>): JSONObject {
+        val root = snapshot(ctx.store.data.first(),selection)
         val themes = JSONObject()
-        ctx.savedThemes.data.first().asMap().forEach { (k,v) -> themes.put(k.name,JSONObject(v.toString())) }
+        if ("themes" in selection) ctx.savedThemes.data.first().asMap().forEach { (k,v) -> themes.put(k.name,JSONObject(v.toString())) }
         val fonts = JSONObject()
-        ctx.installedFonts.data.first().asMap().forEach { (k,v) -> fonts.put(k.name,v.toString()) }
         root.put("themes",themes).put("fonts",fonts)
-        requireNotNull(ctx.contentResolver.openOutputStream(uri,"wt")).use { pack(it,root,ctx.filesDir) }
+        val needed = assets(root)
+        ctx.installedFonts.data.first().asMap().forEach { (k,v) ->
+            if ("fonts" in selection || k.name+".font" in needed) fonts.put(k.name,v.toString())
+        }
+        return root
+    }
+
+    fun write(ctx: Context,uri: Uri,root: JSONObject) {
+        requireNotNull(ctx.contentResolver.openOutputStream(uri,"wt")).use { output ->
+            writeFile(output,root,ctx.filesDir)
+        }
+    }
+
+    internal fun writeFile(output: OutputStream,root: JSONObject,dir: File) {
+        output.write(magic)
+        pack(output,root,dir)
+    }
+
+    internal fun readFile(input: InputStream,dir: File): JSONObject = input.buffered().use { stream ->
+        stream.mark(magic.size + 1)
+        val legacy = stream.read() == 80
+        stream.reset()
+        if (!legacy) for (b in magic) require(stream.read() == b.toInt())
+        unpack(stream,dir)
     }
 
     internal fun pack(output: OutputStream, root: JSONObject, dir: File) {
@@ -158,8 +226,9 @@ internal object Backup {
     suspend fun restore(ctx: Context,uri: Uri) {
         val dir = java.nio.file.Files.createTempDirectory(ctx.cacheDir.toPath(),"restore").toFile()
         try {
-            val root = unpack(requireNotNull(ctx.contentResolver.openInputStream(uri)),dir)
-            val prefs = decode(root)
+            val root = readFile(requireNotNull(ctx.contentResolver.openInputStream(uri)),dir)
+            merged(root,emptyPreferences())
+            val selection = selected(root)
             val fonts = root.getJSONObject("fonts")
             val themes = root.getJSONObject("themes")
             for (file in requireNotNull(dir.listFiles())) {
@@ -169,22 +238,20 @@ internal object Backup {
             ctx.installedFonts.edit { store ->
                 for (id in fonts.keys()) store[stringPreferencesKey(id)] = fonts.getString(id)
             }
-            ctx.savedThemes.edit { store ->
+            if ("themes" in selection) ctx.savedThemes.edit { store ->
                 for (name in themes.keys()) {
                     val theme = ThemeFiles.decode(themes.getJSONObject(name))
                     store[stringPreferencesKey(name)] = ThemeFiles.encode(theme).toString()
                 }
             }
-            ctx.store.updateData { old ->
-                old[recent]?.let { prefs[recent] = it }
-                prefs
-            }
+            ctx.store.updateData { old -> merged(root,old) }
         } finally { dir.deleteRecursively() }
     }
 }
 
 @Composable
 fun Editor.BackupPage() {
+    var parts by remember { mutableStateOf(Backup.parts) }
     var busy by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<Uri?>(null) }
     fun process(uri: Uri, restore: Boolean) {
@@ -192,9 +259,9 @@ fun Editor.BackupPage() {
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    if (restore) Backup.restore(ctx,uri) else Backup.export(ctx,uri)
+                    if (restore) Backup.restore(ctx,uri) else Backup.write(ctx,uri,Backup.manifest(ctx,parts))
                 }
-                message(if (restore) "Настройки и словарь восстановлены" else "Резервная копия создана")
+                message(if (restore) "Копия восстановлена" else "Резервная копия создана")
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -202,25 +269,30 @@ fun Editor.BackupPage() {
             } finally { busy = false }
         }
     }
-    val saveFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) {
+    val saveFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) {
         if (it != null) process(it,false)
     }
     val openFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { pending = it }
     SectionTitle("Резервная копия")
     Group {
         Text("Личных слов · ${p[personalWords].orEmpty().size}",style = MaterialTheme.typography.titleLarge)
-        Note("В архив войдут настройки, словарь, темы, фоновые фото и добавленные шрифты. Буфер обмена и недавние символы останутся на устройстве.")
-        Button({ saveFile.launch("neki-backup.zip") },Modifier.fillMaxWidth(),enabled = !busy) {
-            Text("Сохранить ZIP")
+        Backup.labels.forEach { (id,label) ->
+            FilterChip(id in parts,{ parts = if (id in parts) parts-id else parts+id },{ Text(label) })
         }
-        OutlinedButton({ openFile.launch(arrayOf("application/zip","application/octet-stream","application/x-zip-compressed")) },
-            Modifier.fillMaxWidth(),enabled = !busy) { Text("Восстановить из ZIP") }
+        Note("Фоны и шрифты выбранных тем добавляются автоматически. История буфера и недавние символы не копируются.")
+        Button({ saveFile.launch("Neki.neki") },Modifier.fillMaxWidth(),enabled = !busy && parts.isNotEmpty()) {
+            Text("Сохранить .neki")
+        }
+        OutlinedButton({ openFile.launch(arrayOf("*/*")) },
+            Modifier.fillMaxWidth(),enabled = !busy) { Text("Открыть .neki или ZIP 1.7") }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     }
     Note("Архив не зашифрован. Храните его в безопасном месте вне папки приложения. Общий размер фото и шрифтов до 256 МБ.")
+    Note("Для ручного переноса выберите Google Диск в системном окне, если он доступен.")
+    AutoBackup(parts)
     pending?.let { uri ->
         AlertDialog(onDismissRequest = { pending = null },title = { Text("Применить копию?") },
-            text = { Text("Текущие настройки и личные слова заменятся. Темы с совпадающими именами обновятся. Остальные темы и шрифты сохранятся.") },
+            text = { Text("Настройки, слова и коллекции заменятся только для разделов, входящих в копию. Темы с совпадающими именами обновятся. Остальные темы и шрифты сохранятся.") },
             dismissButton = { TextButton({ pending = null }) { Text("Отмена") } },
             confirmButton = { Button({ pending = null; process(uri,true) }) { Text("Восстановить") } })
     }
