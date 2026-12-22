@@ -38,8 +38,8 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
     var query by remember(ime.session) { mutableStateOf("") }
     var hand by remember(ime.session) { mutableIntStateOf(0) }
     var style by remember(ime.session) { mutableStateOf<Int?>(null) }
-    var styleRussian by remember(ime.session) { mutableStateOf(false) }
-    val useRussian = if (style == null) ime.russian else styleRussian
+    val layout = if (style == null) ime.layout else remember { LetterLayout(Language.EN) }
+    val lang = layout.language
     var layer by remember(ime.session) { mutableIntStateOf(if (ime.numeric) 1 else 0) }
     val autoCaps = p.enabled(8)
     var shift by remember(ime.session,autoCaps) { mutableIntStateOf(0) }
@@ -59,20 +59,20 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
     val panelMs = p.panelDuration
     var priorPanel by remember(ime.session) { mutableStateOf(panel) }
     var priorLayer by remember(ime.session) { mutableIntStateOf(layer) }
-    var priorRussian by remember(ime.session) { mutableStateOf(useRussian) }
+    var priorLanguage by remember(ime.session) { mutableStateOf(lang) }
     val shiftX = remember(ime.session) { Animatable(0f) }
     val shiftY = remember(ime.session) { Animatable(0f) }
-    LaunchedEffect(panel, layer, useRussian, ime.session, panelMs) {
+    LaunchedEffect(panel, layer, lang, ime.session, panelMs) {
         val opening = panel != priorPanel
         val horizontal = when {
             opening -> 0f
             layer != priorLayer -> if (layer > priorLayer) 18f else -18f
-            useRussian != priorRussian -> if (useRussian) -18f else 18f
+            lang != priorLanguage -> if (!lang.latin) -18f else 18f
             else -> 0f
         }
         priorPanel = panel
         priorLayer = layer
-        priorRussian = useRussian
+        priorLanguage = lang
         shiftX.snapTo(0f)
         shiftY.snapTo(0f)
         if (panelMs > 0 && (opening || horizontal != 0f)) {
@@ -82,8 +82,8 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
         }
     }
     val rows = when (layer) {
-        1,2 -> symbolRows(layer,useRussian)
-        else -> if (useRussian) russian else english
+        1,2 -> symbolRows(layer,lang)
+        else -> layout.rows
     }
     val digits = layer == 0 && p.enabled(2)
     val rowCount = if (digits) 5 else 4
@@ -94,7 +94,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
     // A local callable reference can compare equal across input sessions even
     // when it closes over a different Shift state. Share the current lambda.
     val type: (String) -> Unit = { text ->
-        val value = if (layer != 0) text else if (upper()) text.uppercase() else text.lowercase()
+        val value = if (layer != 0) text else if (upper()) text.keyUpper() else text.lowercase()
         when {
             search -> if (target == "clips" || query.length < 256) query += value
             text.length == 1 && text[0] in punctuationMarks -> ime.typePunctuation(text[0])
@@ -108,7 +108,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
         suppressAuto = false
     }
     fun language() {
-        if (style == null) ime.russian = !ime.russian else styleRussian = !styleRussian
+        if (style == null) ime.nextLanguage() else style = null
         layer = 0
         shift = 0
     }
@@ -188,7 +188,6 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
                         "fonts" -> Surface(shape = RoundedCornerShape(20.dp)) {
                             DecorativePanel(area,query,::startSearch,{ query = "" },{ ime.send(it) }) {
                                 style = it
-                                styleRussian = false
                                 query = ""
                                 panel = ""
                                 layer = 0
@@ -207,7 +206,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
                                 "1234567890".forEach { Key(it.toString(),size,tap = type) }
                             }
                             rows.forEachIndexed { i, row ->
-                                val sideWeight = if (layer == 0 && useRussian) 1.18f else 1.45f
+                                val sideWeight = if (layer == 0) layout.side else 1.45f
                                 Row(Modifier.fillMaxWidth()) {
                                     if (i == 2) Key(if (layer > 0) {
                                         if (layer == 1) "=\\<" else "?123"
@@ -226,11 +225,10 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
                                         }
                                     }
                                     row.forEachIndexed { j,ch ->
-                                        val options = (if (layer == 0 && i == 0)
-                                            "1234567890-+".getOrNull(j)?.toString().orEmpty() else "") +
-                                            keyVariants(layer,ch)
-                                        Key(if (displayShift > 0) ch.uppercase() else ch.toString(),size,
-                                            alternatives = if (displayShift > 0) options.uppercase() else options,
+                                        val options = if (layer == 0) layout.options(i,j,ch) else keyVariants(layer,ch)
+                                        Key(if (displayShift > 0) ch.toString().keyUpper() else ch.toString(),size,
+                                            alternatives = if (displayShift > 0) options.keyUpper() else options,
+                                            layout = layout,
                                             swipe = if (layer == 0 && !search && style == null && p[glideEnabled] == true && ime.canGlide) {
                                                 { path ->
                                                     val accepted = ime.glide(path,upper(),shift == 2)
@@ -259,7 +257,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
                                 }
                                 Key("🌐",size,1.1f,true) { language() }
                                 Key(",",size,alternatives = ";:«»",tap = type)
-                                Key(if (useRussian) "Русский" else "English",size,4.5f,true,
+                                Key(lang.title,size,4.5f,true,
                                     gesture = "space",move = { n ->
                                         if (n == 0) language()
                                         else if (!search) ime.moveCursor(n)

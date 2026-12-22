@@ -38,10 +38,13 @@ fun LivePreview(p: androidx.datastore.preferences.core.Preferences, limit: Dp) {
 private fun PreviewBoard(p: androidx.datastore.preferences.core.Preferences) {
     var sample by remember { mutableStateOf("") }
     var upper by remember { mutableStateOf(false) }
-    var latin by remember { mutableStateOf(false) }
+    val langs = remember(p[languageOrder]) { Language.enabled(p[languageOrder]) }
+    var index by remember(langs) { mutableIntStateOf(0) }
+    val layout = remember(p,index) { p.layoutFor(langs[index]) }
+    val latin = layout.language.latin
     var layer by remember { mutableIntStateOf(0) }
     val numbers = layer != 0
-    val rows = if (numbers) symbolRows(layer,!latin) else if (latin) english else russian
+    val rows = if (numbers) symbolRows(layer,layout.language) else layout.rows
     val size = (p[height] ?: DEFAULT_ROW_HEIGHT).dp
     fun type(value: String) {
         sample = (sample + value).takeLast(30)
@@ -77,10 +80,9 @@ private fun PreviewBoard(p: androidx.datastore.preferences.core.Preferences) {
                                 if (numbers) layer = 3-layer else upper = !upper
                             }
                             row.forEachIndexed { j,ch ->
-                                val options = (if (!numbers && i == 0) "1234567890-"[j].toString() else "") +
-                                    keyVariants(layer,ch)
-                                Key(if (upper) ch.uppercase() else ch.toString(),size,
-                                    alternatives = if (upper) options.uppercase() else options,tap = ::type)
+                                val options = if (numbers) keyVariants(layer,ch) else layout.options(i,j,ch)
+                                Key(if (upper) ch.toString().keyUpper() else ch.toString(),size,
+                                    alternatives = if (upper) options.keyUpper() else options,tap = ::type)
                             }
                             if (i == 2) Key("⌫",size,side,true,gesture = "delete",move = { delta ->
                                 repeat(-delta) { sample = sample.trimEnd().dropLastWhile { !it.isWhitespace() } }
@@ -89,10 +91,10 @@ private fun PreviewBoard(p: androidx.datastore.preferences.core.Preferences) {
                     }
                     Row {
                         Key(if (numbers) "ABC" else "?123",size,1.5f,true) { layer = if (numbers) 0 else 1; upper = false }
-                        Key("🌐",size,1.1f,true) { latin = !latin; layer = 0; upper = false }
+                        Key("🌐",size,1.1f,true) { index = (index+1)%langs.size; layer = 0; upper = false }
                         Key(",",size,alternatives = ";:«»",tap = ::type)
-                        Key(if (latin) "English" else "Русский",size,4.5f,true,
-                            gesture = "space",move = { if (it == 0) latin = !latin }) { type(" ") }
+                        Key(layout.language.title,size,4.5f,true,
+                            gesture = "space",move = { if (it == 0) index = (index+1)%langs.size }) { type(" ") }
                         Key(".",size,alternatives = "!?…–",tap = ::type)
                         Key("↵",size,1.6f,true,gesture = "enter") { sample = "" }
                     }
@@ -269,8 +271,18 @@ fun Editor.InputPage() {
         Toggle(12)
         if (p.enabled(12)) Toggle(13)
         Toggle(6)
+        if (p.enabled(6)) {
+            Options(listOf("Бережно","Обычно","Активно"),p[correctionLevel] ?: 1) { save(correctionLevel,it) }
+            Note(when (p[correctionLevel] ?: 1) {
+                0 -> "Только известные опечатки."
+                2 -> "Также исправлять однозначное попадание на соседнюю клавишу в частых словах."
+                else -> "Учитывать пропуски, перестановки букв и контекст фразы."
+            })
+            Toggle("Исправлять раскладку RU ↔ EN",fixLayout,false)
+            if (p[fixLayout] == true) Note("Если включены оба языка, ghbdtn → привет. Раскладка остаётся прежней.")
+        }
     }
-    Note("Для отмены автоисправления сразу нажмите удаление. Подсказки учитывают текст в этом поле, история набора не сохраняется.")
+    Note("Для отмены автоисправления сразу нажмите удаление. Подсказки учитывают текст в этом поле, обучение включается отдельно в разделе «Словарь».")
     SectionTitle("Пробелы после знаков")
     Group {
         for (i in punctuationMarks.indices) Toggle(14 + i)
@@ -349,14 +361,14 @@ fun Editor.WordPage() {
         }
     }
     HorizontalDivider()
-    Note("Частотные словари · Robyn Speer, wordfreq 3.1.1 · CC BY-SA 4.0. По 50 000 слов на язык. Источники и лицензия в assets/words.json.")
+    Note("Словари · wordfreq, FrequencyWords и Universal Dependencies · CC BY-SA 4.0. Источники в assets/words.json и lexicons/SOURCES.md.")
 }
 
 @Composable
 private fun Editor.LearningSettings() {
     val stored by ctx.learningStore.data.collectAsState(initial = emptyPreferences())
     val enabled = stored[learningEnabled] == true
-    val storedWords = stored[learnedCounts].orEmpty()
+    val storedWords = remember(stored) { wordKeys.flatMap { stored[it].orEmpty() }.toSet() }
     val count = remember(storedWords) { learnedEntries(storedWords).size }
     var confirm by remember { mutableStateOf(false) }
     SectionTitle("Локальное обучение")
@@ -368,14 +380,14 @@ private fun Editor.LearningSettings() {
             Switch(enabled,onCheckedChange = null)
         }
         Text("Выучено слов: $count",style = MaterialTheme.typography.labelLarge)
-        TextButton({ confirm = true },enabled = storedWords.isNotEmpty()) { Text("Очистить выученное") }
+        TextButton({ confirm = true },enabled = storedWords.isNotEmpty() || !stored[learnedPairs].isNullOrEmpty()) { Text("Очистить выученное") }
     }
-    Note("После двух вводов вручную слово появляется в подсказках. Чтобы завершить слово, нажмите пробел. Слова и счётчики хранятся на устройстве и не входят в резервную копию.")
+    Note("После двух ручных вводов запоминаются слова и пары соседних слов. Чтобы завершить слово, нажмите пробел. Слова и счётчики хранятся на устройстве и не входят в резервную копию.")
     if (confirm) {
         AlertDialog(onDismissRequest = { confirm = false },title = { Text("Очистить выученное?") },
             text = { Text("Запомненные слова и счётчики будут удалены. Слова, добавленные вручную, сохранятся.") },
             confirmButton = { TextButton({
-                scope.launch { ctx.learningStore.edit { it.remove(learnedCounts) } }
+                scope.launch { ctx.learningStore.edit { state -> wordKeys.forEach { state.remove(it) }; state.remove(learnedPairs) } }
                 confirm = false
             }) { Text("Очистить") } },
             dismissButton = { TextButton({ confirm = false }) { Text("Отмена") } })

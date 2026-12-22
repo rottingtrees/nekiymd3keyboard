@@ -11,6 +11,18 @@ import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 
 class BackupTest {
+    @Test fun languagesAndCustomLayoutSurviveBackup() {
+        val key = rowKeys.getValue(Language.EN)
+        val p = mutablePreferencesOf(languageOrder to "fr,en",key to "qwertzuiop/asdfghjkl/yxcvbnm",
+            correctionLevel to 2,fixLayout to true)
+        val restored = Backup.decode(Backup.encode(p))
+        assertEquals("fr,en",restored[languageOrder])
+        assertEquals(p[key],restored[key])
+        assertEquals(true,restored[fixLayout])
+        assertEquals(2,restored[correctionLevel])
+        p[key] = "abc/abc/abc"
+        assertThrows(IllegalArgumentException::class.java) { Backup.decode(Backup.encode(p)) }
+    }
     @Test fun allLooksSurviveExport() {
         Look.entries.forEach { look ->
             val p = mutablePreferencesOf(labelX to -2, hintY to 3,edgeWidth to 2)

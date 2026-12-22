@@ -3,7 +3,7 @@ package dev.neki
 internal const val LEARNED_WORD_LIMIT = 512
 
 internal fun learnableWord(word: String): Boolean =
-    word.length in 3..32 && (word.all { it in 'a'..'z' } || word.all { it in 'а'..'я' || it == 'ё' })
+    word.length in 3..32 && Language.entries.any { it.accepts(word) }
 
 internal fun learnWord(entries: Set<String>, raw: String): Set<String> {
     val word = raw.lowercase()
@@ -26,3 +26,20 @@ internal fun learnedEntries(entries: Set<String>): Set<String> = entries.asSeque
     .map { it.substring(2) }
     .filter(::learnableWord)
     .toSet()
+
+// Only pairs of two manually completed words are counted. Require a repeat before suggesting.
+internal fun learnPair(entries: Set<String>, language: Language, left: String, right: String): Set<String> {
+    if (left.length !in 1..32 || right.length !in 2..32 ||
+        !language.accepts(left) || !language.accepts(right)) return entries
+    val key = "${language.code}:${left.lowercase()}:${right.lowercase()}"
+    if ("2:$key" in entries) return entries
+    if ("1:$key" in entries) return entries - "1:$key" + "2:$key"
+    if (entries.size < LEARNED_WORD_LIMIT) return entries + "1:$key"
+    val replace = entries.firstOrNull { it.startsWith("1:") } ?: return entries
+    return entries - replace + "1:$key"
+}
+
+internal fun nextWords(entries: Set<String>, language: Language) = entries.asSequence()
+    .filter { it.startsWith("2:${language.code}:") }
+    .map { it.substringAfter(':').substringAfter(':') }
+    .groupBy({ it.substringBefore(':') },{ it.substringAfter(':') })

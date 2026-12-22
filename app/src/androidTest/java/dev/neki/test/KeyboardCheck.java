@@ -101,6 +101,24 @@ public final class KeyboardCheck extends Instrumentation {
             openEditor("latency");
             tap(center(waitFor("test letter",() -> find(keyboard(), n -> "ф".equalsIgnoreCase(String.valueOf(n.getText())) || "q".equalsIgnoreCase(String.valueOf(n.getText()))))));
             waitFor("latency reading",() -> text("Букв 1 ·"));
+            launch();
+            searchSettings("украинский");
+            clickText("Языки");
+            tap(center(waitFor("enable Ukrainian",() -> described("Язык Українська"))));
+            waitFor("Ukrainian enabled",() -> {
+                AccessibilityNodeInfo box = described("Язык Українська");
+                return box != null && box.isChecked() ? box : null;
+            });
+            launch();
+            openEditor("languages");
+            boardControl("Русский");
+            tap(boardControl("Сменить язык"));
+            boardControl("English");
+            SystemClock.sleep(450);
+            tap(boardControl("Сменить язык"));
+            boardControl("Українська");
+            SystemClock.sleep(800);
+            swipeWord("привіт","Привіт");
             result.putString("stream","Neki: OK, settings and live preview verified\n");
             finish(Activity.RESULT_OK,result);
         } catch (Throwable error) {
@@ -756,7 +774,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("1.14.3");
+        clickText("1.16");
         waitFor("change log",() -> text("Что нового"));
         clickText("Закрыть");
         clickText("Оформление");

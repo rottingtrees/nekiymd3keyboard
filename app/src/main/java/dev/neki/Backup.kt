@@ -27,17 +27,19 @@ internal object Backup {
     private val magic = "NEKI-1\n".toByteArray()
     private const val MB = 1024 * 1024
     private val integers = mapOf(
+        correctionLevel to 0..2,
         holdTime to 200..800, deleteSpeed to 50..175, strength to 1..100, touchOffset to -2..2,
         powerMode to 0..2, cursorStep to 7..28, glideThreshold to 50..110, traceWidth to 2..12,
         toneKey to 0..6, traceColor to Int.MIN_VALUE..Int.MAX_VALUE
     )
-    private val switches = listOf(supportedOnly,animations,panelMotion,themeMotion) + flags.map { booleanPreferencesKey(it) } +
+    private val switches = listOf(fixLayout,supportedOnly,animations,panelMotion,themeMotion) + flags.map { booleanPreferencesKey(it) } +
         listOf(glideEnabled,traceVisible,spaceSwitch,spaceCursor,wordErase)
 
     fun encode(p: Preferences): JSONObject {
         val config = JSONObject()
         integers.keys.forEach { k -> p[k]?.let { config.put(k.name,it) } }
         switches.forEach { k -> p[k]?.let { config.put(k.name,it) } }
+        (rowKeys.values + languageOrder).forEach { k -> p[k]?.let { config.put(k.name,it) } }
         p[toolbarOrder]?.let { config.put(toolbarOrder.name,it) }
         return JSONObject().put("format","neki-backup-1").put("theme",ThemeFiles.encode(p))
             .put("settings",config).put("dictionary",JSONArray(p[personalWords].orEmpty().sorted()))
@@ -56,6 +58,18 @@ internal object Backup {
         }
         switches.forEach { key ->
             if (config.has(key.name)) result[key] = config.get(key.name) as Boolean
+        }
+        if (config.has(languageOrder.name)) {
+            val raw = config.getString(languageOrder.name)
+            require(Language.enabled(raw).joinToString(",") { it.code } == raw)
+            result[languageOrder] = raw
+        }
+        rowKeys.forEach { (lang,k) ->
+            if (config.has(k.name)) {
+                val raw = config.getString(k.name)
+                require(raw.length <= 38 && lang.valid(raw.split("/")))
+                result[k] = raw
+            }
         }
         if (config.has(toolbarOrder.name)) {
             val order = config.getString(toolbarOrder.name)

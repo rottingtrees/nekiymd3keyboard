@@ -86,6 +86,7 @@ enum class Page(val title: String, val icon: Int, val subtitle: String, val prev
     THEMES("Мои темы", R.drawable.ic_folder, "Сохранить и открыть", true),
     SPEED("Скорость", R.drawable.ic_speed, "Режим работы"),
     INPUT("Ввод", R.drawable.ic_settings, "Жесты и подсказки"),
+    LANGUAGES("Языки", R.drawable.ic_globe, "Порядок и раскладки"),
     WORDS("Словарь", R.drawable.ic_words, "Слова и коллекции"),
     TOOLS("Панель", R.drawable.ic_panel, "Порядок кнопок"),
     BACKUP("Перенос", R.drawable.ic_backup, "Резервная копия"),
@@ -188,6 +189,7 @@ private fun Studio(p: Preferences, selected: Boolean, enabled: Boolean) {
                             Page.FONTS -> FontsPage()
                             Page.SPEED -> PerformancePage()
                             Page.INPUT -> InputPage()
+                            Page.LANGUAGES -> LanguagePage()
                             Page.WORDS -> WordPage()
                             Page.TOOLS -> ToolbarEditor()
                             Page.BACKUP -> BackupPage()
@@ -246,7 +248,7 @@ private fun Home(editor: Editor, selected: Boolean, enabled: Boolean, entrance: 
         Text("Моя клавиатура",style = MaterialTheme.typography.titleLarge,fontWeight = FontWeight.SemiBold)
         val groups = listOf(
             listOf(Page.COLORS,Page.KEYS,Page.FONTS,Page.PRESS,Page.THEMES,Page.SPEED),
-            listOf(Page.INPUT,Page.WORDS,Page.TOOLS),
+            listOf(Page.INPUT,Page.WORDS,Page.TOOLS,Page.LANGUAGES),
             listOf(Page.BACKUP,Page.DIAGNOSTICS)
         )
         groups.forEachIndexed { group, pages ->

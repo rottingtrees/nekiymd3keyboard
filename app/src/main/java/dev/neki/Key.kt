@@ -134,8 +134,8 @@ private fun BoxScope.KeyPreview(host: KeySurface) {
     val accent = keys.colors.enter
     val onAccent = accent.ink()
     // Bound damage to the popup instead of a transparent keyboard-sized
-    // layer. The longest alternate strip has four cells on either layout.
-    Canvas(Modifier.align(AbsoluteAlignment.TopLeft).size(152.dp,44.dp).graphicsLayer {
+    // layer. The longest alternate strip has five cells including the digit.
+    Canvas(Modifier.align(AbsoluteAlignment.TopLeft).size(190.dp,44.dp).graphicsLayer {
         val bubble = host.bubble
         translationX = bubble?.left?.toFloat() ?: 0f
         translationY = bubble?.top?.toFloat() ?: 0f
@@ -168,7 +168,7 @@ private fun BoxScope.KeyPreview(host: KeySurface) {
 @Composable
 fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
     special: Boolean = false, alternatives: String = "", gesture: String = "",
-    swipe: ((List<Knot>) -> Boolean)? = null,
+    layout: LetterLayout? = null, swipe: ((List<Knot>) -> Boolean)? = null,
     move: (Int) -> Unit = { error("Unexpected gesture") }, tap: (String) -> Unit) {
     val host = LocalKeys.current
     val anchor = remember { Anchor() }
@@ -183,7 +183,7 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
     Box(Modifier.weight(width).height(size)
         .onPlaced { anchor.coordinates = it }
         .semantics { onClick { host.order.settle(); action(label); true } }
-        .pointerInput(label.lowercase(), alternatives.lowercase(), host, gesture, touch, swipe != null) {
+        .pointerInput(label.lowercase(), alternatives.lowercase(), host, gesture, touch, layout, swipe != null) {
             val direct = swipe == null && host.order.immediate(host.directEnabled,label,alternatives,special)
             val cursorPitch = host.step.toPx()
             val switchDistance = 38.dp.toPx()
@@ -232,9 +232,9 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                         } else null
                     }
                     var ticket = press()
-                    val origin = if (swipe != null) Glide.center(currentLabel.first()) else null
+                    val origin = if (swipe != null) layout?.center(currentLabel.first()) else null
                     val w = this.size.width.toFloat()
-                    val pitch = if (origin == null) 1f else Glide.pitch(currentLabel.first())
+                    val pitch = if (origin == null) 1f else requireNotNull(layout).pitch(currentLabel.first())
                     val h = this.size.height.toFloat()
                     val threshold = host.threshold * minOf(w,h)
                     val minSample = w*.08f

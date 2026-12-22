@@ -17,6 +17,7 @@ internal val variants = mapOf('е' to "ё", 'ь' to "ъ", 'х' to "ъ", 'а' to 
     'м' to "!", 'б' to "?", 'm' to "?", 'v' to "!")
 
 private val symbolVariants = mapOf(
+    '₴' to "₽€\$£", '₸' to "₽€\$£", '€' to "\$₽£¥",
     '₽' to "\$€£¥", '\$' to "₽€£¥", '#' to "№", '&' to "§", '*' to "×★",
     '/' to "\\÷", '\'' to "’‘`", '"' to "«»“”", '!' to "¡", '?' to "¿",
     '-' to "–—−", '+' to "±", '=' to "≠≈", '<' to "≤«", '>' to "≥»",
@@ -25,3 +26,10 @@ private val symbolVariants = mapOf(
 
 internal fun keyVariants(page: Int, ch: Char) =
     (if (page == 0) variants else symbolVariants)[ch].orEmpty()
+
+internal fun symbolRows(page: Int, language: Language): List<String> {
+    if (language == Language.RU || language == Language.EN) return symbolRows(page,language == Language.RU)
+    val currency = language.currency
+    return if (page == 1) firstEn.map { it.replace('$',currency) }
+    else secondEn.map { it.replace(if (currency == '€') '€' else '₽','$') }
+}

@@ -17,6 +17,7 @@ import android.os.Handler
 import android.os.Looper
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import java.io.IOException
 import android.os.SystemClock
 import kotlinx.coroutines.*
@@ -52,7 +53,62 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     private var skipCorrection = false
     private var learning = false
     private var typedWord = ""
-    private var learned = emptySet<String>()
+    private var learningState: Preferences = emptyPreferences()
+    private var previousTyped: String? = null
+    private var modelJob: Job? = null
+    private var languages = listOf(Language.RU,Language.EN)
+    var layout by mutableStateOf(LetterLayout(Language.RU))
+        private set
+    private var opposite: LetterLayout? = null
+
+    fun nextLanguage() {
+        val config = prefs ?: return
+        select(config,languages[(languages.indexOf(layout.language)+1)%languages.size])
+    }
+
+    override fun onCurrentInputMethodSubtypeChanged(newSubtype: InputMethodSubtype?) {
+        super.onCurrentInputMethodSubtypeChanged(newSubtype)
+        val code = newSubtype?.locale?.substringBefore('_') ?: return
+        val target = languages.find { it.code == code } ?: return
+        // The first language is controlled by the saved order at startup.
+        if (active) select(prefs ?: return,target)
+    }
+
+    private fun updateLocalWords() {
+        val lang = layout.language
+        dictionary.personal = prefs?.get(personalWords).orEmpty().filter(lang::accepts).toSet()
+        dictionary.learned = if (learning) learnedEntries(learningState[lang.countsKey()].orEmpty())
+            .filter(lang::accepts).toSet() else emptySet()
+        dictionary.learnedNext = if (learning) nextWords(learningState[learnedPairs].orEmpty(),lang) else emptyMap()
+    }
+
+    private fun select(config: Preferences,lang: Language) {
+        val selected = config.layoutFor(lang)
+        val other = when (lang) {
+            Language.RU -> Language.EN
+            Language.EN -> Language.RU
+            else -> null
+        }?.takeIf { it in languages && config[fixLayout] == true }?.let { config.layoutFor(it) }
+        if (selected == layout && other == opposite && modelJob != null) return
+        layout = selected
+        opposite = other
+        modelJob?.cancel()
+        resetEdits()
+        hints = Hints()
+        dictionary = LocalDictionary(emptyList())
+        modelJob = lifecycleScope.launch {
+            val loaded = withContext(Dispatchers.Default) {
+                val index = wordIndex(applicationContext,selected)
+                LocalDictionary(index).apply {
+                    if (other != null) conversion = LayoutConversion(selected,other,
+                        wordIndex(applicationContext,other).rank.keys)
+                }
+            }
+            dictionary = loaded
+            updateLocalWords()
+            updateHints()
+        }
+    }
     private var pending: Correction? = null
     private var autoSpacePending = false
     private var lastSpace = -1000L
@@ -68,7 +124,6 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         private set
     var session by mutableIntStateOf(0)
         private set
-    var russian by mutableStateOf(true)
     var numeric = false
     var actionLabel = "↵"
 
@@ -78,27 +133,26 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         controller.performRestore(null)
         lifecycle.currentState = Lifecycle.State.CREATED
         lifecycleScope.launch {
-            val loaded = withContext(Dispatchers.Default) { LocalDictionary(wordIndex(applicationContext)) }
-            loaded.personal = dictionary.personal
-            loaded.learned = learned
-            dictionary = loaded
-            updateHints()
-        }
-        lifecycleScope.launch {
             learningStore.data.collect { state ->
+                learningState = state
                 learning = state[learningEnabled] == true
-                learned = if (learning) learnedEntries(state[learnedCounts].orEmpty()) else emptySet()
-                dictionary.learned = learned
-                if (!learning) typedWord = ""
+                updateLocalWords()
+                if (!learning) {
+                    typedWord = ""
+                    previousTyped = null
+                }
             }
         }
         lifecycleScope.launch {
             store.data.collect { config ->
                 val changed = prefs?.enabled(10) != config.enabled(10) || recording != config.enabled(7)
-                if (prefs?.get(personalWords) != config[personalWords]) {
-                    dictionary.personal = config[personalWords].orEmpty()
-                }
+                val old = prefs
                 prefs = config
+                val order = Language.enabled(config[languageOrder])
+                val target = if (old == null || order != languages) order.first() else layout.language
+                languages = order
+                select(config,target)
+                if (old?.get(personalWords) != config[personalWords]) updateLocalWords()
                 val previous = profile
                 profile = config.profile()
                 if (previous != profile && active) requestRefreshRate()
@@ -316,8 +370,9 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         val words = dictionary
         val predict = prefs?.enabled(13) == true
         val autoCorrect = prefs?.enabled(6) == true
+        val level = prefs?.get(correctionLevel) ?: 1
         lookup = lifecycleScope.launch {
-            val result = withContext(Dispatchers.Default) { words.suggest(text,predict,autoCorrect) }
+            val result = withContext(Dispatchers.Default) { words.suggest(text,predict,autoCorrect,level) }
             if (version == buffer.version && active && !privateField) {
                 hintVersion = version
                 hints = result
@@ -339,6 +394,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     fun resetEdits() {
         autoSpacePending = false
         typedWord = ""
+        previousTyped = null
         lastSpace = -1000L
         pending = null
         skipCorrection = false
@@ -380,10 +436,10 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         if (!active || !canGlide) return false
         // No-personalization editors get only the built-in word list, without context or history.
         if (privateField) {
-            val word = dictionary.publicGlide(trace,russian) ?: return false
+            val word = dictionary.publicGlide(trace,!layout.language.latin) ?: return false
             return send(glideCase(word,capital,caps,false))
         }
-        val choices = dictionary.glide(trace,russian,buffer.before.orEmpty()).map { word ->
+        val choices = dictionary.glide(trace,!layout.language.latin,buffer.before.orEmpty()).map { word ->
             glideCase(word,capital,caps,prefs?.enabled(8) == true)
         }
         val word = choices.firstOrNull() ?: return false
@@ -438,7 +494,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
 
     private fun correctAtBoundary(before: String, current: String, separator: String): Boolean {
         if (skipCorrection || prefs?.enabled(6) != true || !canCorrect(before,current)) return false
-        val fixed = dictionary.automaticCorrection(current) ?: return false
+        val fixed = dictionary.automaticCorrection(current,prefs?.get(correctionLevel) ?: 1,before) ?: return false
         if (!replaceSuffix(current,fixed + separator)) return false
         resetEdits()
         pending = Correction(current,fixed,before.dropLast(current.length).takeLast(32),separator)
@@ -482,12 +538,17 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         val current = if (learning || prefs?.enabled(6) == true) before.takeLastWhile(Char::isLetter) else ""
         if (correctAtBoundary(before,current," ")) return
         val learn = learning && current.isNotEmpty() && current == typedWord && canCorrect(before,current)
-        if (send(" ") && learn) {
+        val lang = layout.language
+        val left = previousTyped
+        if (send(" ") && learn && lang.accepts(current)) {
+            previousTyped = current
             lifecycleScope.launch {
                 try {
                     learningStore.edit { state ->
                         if (state[learningEnabled] == true) {
-                            state[learnedCounts] = learnWord(state[learnedCounts].orEmpty(),current)
+                            val key = lang.countsKey()
+                            state[key] = learnWord(state[key].orEmpty(),current)
+                            if (left != null) state[learnedPairs] = learnPair(state[learnedPairs].orEmpty(),lang,left,current)
                         }
                     }
                 } catch (_: IOException) {
@@ -505,7 +566,11 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
             (if (suffix.isEmpty()) before.isEmpty() && buffer.cursor == 0 ||
                 before.lastOrNull()?.let { it.isWhitespace() || it in "«“(\"" } == true
             else before.endsWith(suffix)) && suffix.length < 32
-        if (send(value) && tracking) typedWord = suffix + value
+        val left = previousTyped
+        if (send(value) && tracking) {
+            typedWord = suffix + value
+            previousTyped = left
+        }
     }
 
     fun send(value: String): Boolean {
@@ -540,16 +605,19 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     }
 
     private companion object {
-        private var sharedIndex: WordIndex? = null
+        private val indexes = android.util.LruCache<LetterLayout,WordIndex>(3)
 
         @Synchronized
-        fun wordIndex(ctx: Context): WordIndex {
-            sharedIndex?.let { return it }
-            val data = JSONObject(ctx.assets.open("words.json").bufferedReader().use { it.readText() })
-            val priority = listOf("привет","приветствую","спасибо","пожалуйста","хорошо",
-                "клавиатура","сегодня","завтра","hello","thanks","please","keyboard")
-            return WordIndex((priority + data.getString("ru").split(' ') +
-                data.getString("en").split(' ')).distinct()).also { sharedIndex = it }
+        fun wordIndex(ctx: Context,layout: LetterLayout): WordIndex {
+            indexes.get(layout)?.let { return it }
+            val lang = layout.language
+            val words = if (lang == Language.RU || lang == Language.EN) {
+                val data = JSONObject(ctx.assets.open("words.json").bufferedReader().use { it.readText() })
+                val priority = if (lang == Language.RU) listOf("привет","приветствую","спасибо","пожалуйста",
+                    "хорошо","клавиатура","сегодня","завтра") else listOf("hello","thanks","please","keyboard")
+                (priority + data.getString(lang.code).split(' ')).distinct()
+            } else ctx.assets.open("lexicons/${lang.code}.txt").bufferedReader().use { it.readLines() }
+            return WordIndex(words,layout).also { indexes.put(layout,it) }
         }
     }
 }
