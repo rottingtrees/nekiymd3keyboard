@@ -68,9 +68,10 @@ fun ColorDialog(title: String, initial: Color, cancel: () -> Unit,
                     Button({ apply(code) },enabled = input.length == 6) { Text("Применить") }
                 }
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                    val limit = maxHeight * .46f
+                    val available = maxHeight
+                    val limit = available * .46f
                     Column {
-                        if (preview != null && maxHeight > 140.dp) {
+                        if (preview != null && available > 140.dp) {
                             preview(code,limit)
                         }
                         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(8.dp)) {
@@ -78,11 +79,11 @@ fun ColorDialog(title: String, initial: Color, cancel: () -> Unit,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Box(Modifier.size(46.dp).background(selected,CircleShape)
                                     .border(1.dp,MaterialTheme.colorScheme.outline,CircleShape))
-                            OutlinedTextField(input,{
-                                input = it.removePrefix("#").filter { ch -> ch.digitToIntOrNull(16) != null }.take(6).uppercase()
-                                if (input.length == 6) hsv = components(input.toInt(16) or 0xff000000.toInt())
-                            },singleLine = true, label = { Text("HEX") },prefix = { Text("#") },
-                                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters))
+                                OutlinedTextField(input,{
+                                    input = it.removePrefix("#").filter { ch -> ch.digitToIntOrNull(16) != null }.take(6).uppercase()
+                                    if (input.length == 6) hsv = components(input.toInt(16) or 0xff000000.toInt())
+                                },singleLine = true, label = { Text("HEX") },prefix = { Text("#") },
+                                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters))
                             }
                             Options(listOf("HSV","RGB"),if (rgb) 1 else 0) { rgb = it == 1 }
                             val labels = if (rgb) listOf("Красный","Зелёный","Синий") else listOf("Тон","Насыщенность","Яркость")
