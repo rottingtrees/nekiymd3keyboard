@@ -79,6 +79,7 @@ public final class KeyboardCheck extends Instrumentation {
             checkGlide();
             checkStudio();
             checkSymbols();
+            checkThemeLibrary();
             result.putString("stream","Neki: OK, settings and live preview verified\n");
             finish(Activity.RESULT_OK,result);
         } catch (Throwable error) {
@@ -599,6 +600,38 @@ public final class KeyboardCheck extends Instrumentation {
             SystemClock.sleep(150);
         }
         throw new AssertionError("Expected motion " + enabled + ", " + actual);
+    }
+
+    private void checkThemeLibrary() {
+        launch();
+        clickText("Оформление");
+        clickText("Элементы");
+        clickText("Буквы");
+        waitFor("color editor",() -> text("HSV"));
+        waitFor("keyboard inside color editor",() -> text("Нажмите любую букву"));
+        clickText("RGB");
+        waitFor("RGB sliders",() -> text("Красный"));
+        clickText("Отмена");
+        waitFor("design controls",() -> text("Цвета элементов"));
+        clickText("Сохранить");
+        Bundle args = new Bundle();
+        args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,"Neki 111");
+        waitFor("theme name",() -> {
+            ui.clearCache();
+            AccessibilityNodeInfo input = field();
+            return input != null && input.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args)
+                    ? input : null;
+        });
+        waitFor("named theme",() -> text("Neki 111"));
+        clickText("Сохранить тему");
+        waitFor("saved theme dialog dismissed",() -> text("Цвета элементов"));
+        launch();
+        clickText("Мои темы");
+        waitFor("saved theme after reopening",() -> text("Neki 111"));
+        waitFor("selected theme indicator",() -> described("Текущая тема"));
+        Bundle data = new Bundle();
+        data.putString("stream","Neki: color preview and saved theme verified\n");
+        sendStatus(0,data);
     }
 
     private void settings() {

@@ -148,6 +148,7 @@ private fun Studio(p: Preferences, selected: Boolean, enabled: Boolean) {
                     Modifier.weight(1f).padding(start = 12.dp),maxLines = 1,
                     style = MaterialTheme.typography.titleLarge,fontWeight = FontWeight.SemiBold)
                 if (section.preview) {
+                    SaveThemeButton(editor)
                     for (forward in listOf(false,true)) {
                         val enabledStep = if (forward) history.next != null else history.previous != null
                         IconButton({
@@ -169,14 +170,15 @@ private fun Studio(p: Preferences, selected: Boolean, enabled: Boolean) {
                     }
                 }
             }
-            val tall = LocalConfiguration.current.screenHeightDp >= 640
-            val docked = section.preview && tall && WindowInsets.ime.getBottom(LocalDensity.current) == 0
-            if (docked) LivePreview(editor)
+            if (section.preview) {
+                val available = LocalConfiguration.current.screenHeightDp.dp - 110.dp -
+                    with(LocalDensity.current) { WindowInsets.ime.getBottom(this).toDp() }
+                if (available > 120.dp) LivePreview(editor.draft,available * .46f)
+            }
             key(section) {
                 Column(Modifier.fillMaxWidth().weight(1f).then(entrance).verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp,vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (section.preview && !docked) LivePreview(editor)
                     with(editor) {
                         when (section) {
                             Page.COLORS -> ColorEditor()
@@ -284,6 +286,7 @@ private fun Home(editor: Editor, selected: Boolean, enabled: Boolean, entrance: 
             OutlinedButton({ ctx.getSystemService(InputMethodManager::class.java)!!.showInputMethodPicker() },
                 Modifier.fillMaxWidth()) { Text("Выбрать способ ввода") }
         }
+        editor.SavedCards(manage = false)
         editor.Gallery()
         SectionTitle("Быстрая смена темы")
         editor.DesignRow()

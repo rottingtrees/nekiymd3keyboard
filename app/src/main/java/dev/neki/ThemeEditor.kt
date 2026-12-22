@@ -1,6 +1,9 @@
 package dev.neki
 
 import android.os.Build
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import kotlin.math.roundToInt
@@ -47,7 +50,8 @@ fun Editor.DesignRow() {
 }
 
 @Composable
-fun ColorDialog(title: String, initial: Color, cancel: () -> Unit, apply: (Int?) -> Unit) {
+fun ColorDialog(title: String, initial: Color, cancel: () -> Unit,
+                preview: (@Composable (Int,Dp) -> Unit)? = null, apply: (Int?) -> Unit) {
     fun hex(code: Int) = "%06X".format(code and 0xffffff)
     fun components(code: Int) = FloatArray(3).also { android.graphics.Color.colorToHSV(code,it) }
     var hsv by remember { mutableStateOf(components(initial.toArgb())) }
@@ -55,46 +59,74 @@ fun ColorDialog(title: String, initial: Color, cancel: () -> Unit, apply: (Int?)
     var rgb by remember { mutableStateOf(false) }
     val code = if (input.length == 6) input.toInt(16) or 0xff000000.toInt() else android.graphics.Color.HSVToColor(hsv)
     val selected = Color(code)
-    AlertDialog(onDismissRequest = cancel,title = { Text(title) },text = {
-        Column(Modifier.verticalScroll(rememberScrollState())) {
-            Box(Modifier.fillMaxWidth().height(62.dp).background(selected,RoundedCornerShape(18.dp)),
-                contentAlignment = Alignment.Center) {
-                Text("Аа   Бб   123",fontSize = 24.sp,color = selected.ink())
-            }
-            Spacer(Modifier.height(10.dp))
-            OutlinedTextField(input,{
-                input = it.removePrefix("#").filter { ch -> ch.digitToIntOrNull(16) != null }.take(6).uppercase()
-                if (input.length == 6) hsv = components(input.toInt(16) or 0xff000000.toInt())
-            },singleLine = true, label = { Text("HEX") },prefix = { Text("#") },
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters))
-            Options(listOf("HSV","RGB"),if (rgb) 1 else 0) { rgb = it == 1 }
-            val labels = if (rgb) listOf("Красный","Зелёный","Синий") else listOf("Тон","Насыщенность","Яркость")
-            labels.forEachIndexed { index, label ->
-                val max = if (rgb) 255f else if (index == 0) 360f else 100f
-                val factor = if (index == 0) 1f else 100f
-                val current = if (rgb) rgbChannel(code,index).toFloat() else hsv[index] * factor
-                val suffix = if (rgb) "" else if (index == 0) "°" else "%"
+    Dialog(cancel,properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize(),color = MaterialTheme.colorScheme.surface) {
+            Column(Modifier.safeDrawingPadding().padding(horizontal = 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(label,Modifier.weight(1f),style = MaterialTheme.typography.labelLarge)
-                    Text("${current.roundToInt()}$suffix",style = MaterialTheme.typography.labelLarge)
+                    TextButton(cancel) { Text("Отмена") }
+                    Text(title,Modifier.weight(1f),maxLines = 1,style = MaterialTheme.typography.titleMedium)
+                    Button({ apply(code) },enabled = input.length == 6) { Text("Применить") }
                 }
-                Slider(current.coerceIn(0f,max),{ value ->
-                    if (rgb) {
-                        val next = withChannel(code,index,value.roundToInt())
-                        hsv = components(next)
-                        input = hex(next)
-                    } else {
-                        hsv = hsv.copyOf().apply { this[index] = value / factor }
-                        input = hex(android.graphics.Color.HSVToColor(hsv))
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    val limit = maxHeight * .46f
+                    Column {
+                        if (preview != null && maxHeight > 140.dp) {
+                            preview(code,limit)
+                        }
+                        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Box(Modifier.size(46.dp).background(selected,CircleShape)
+                                    .border(1.dp,MaterialTheme.colorScheme.outline,CircleShape))
+                            OutlinedTextField(input,{
+                                input = it.removePrefix("#").filter { ch -> ch.digitToIntOrNull(16) != null }.take(6).uppercase()
+                                if (input.length == 6) hsv = components(input.toInt(16) or 0xff000000.toInt())
+                            },singleLine = true, label = { Text("HEX") },prefix = { Text("#") },
+                                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters))
+                            }
+                            Options(listOf("HSV","RGB"),if (rgb) 1 else 0) { rgb = it == 1 }
+                            val labels = if (rgb) listOf("Красный","Зелёный","Синий") else listOf("Тон","Насыщенность","Яркость")
+                            labels.forEachIndexed { index, label ->
+                                val max = if (rgb) 255f else if (index == 0) 360f else 100f
+                                val factor = if (index == 0) 1f else 100f
+                                val current = if (rgb) rgbChannel(code,index).toFloat() else hsv[index] * factor
+                                val suffix = if (rgb) "" else if (index == 0) "°" else "%"
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(label,Modifier.weight(1f),style = MaterialTheme.typography.labelLarge)
+                                    Text("${current.roundToInt()}$suffix",style = MaterialTheme.typography.labelLarge)
+                                }
+                                Slider(current.coerceIn(0f,max),{ value ->
+                                    if (rgb) {
+                                        val next = withChannel(code,index,value.roundToInt())
+                                        hsv = components(next)
+                                        input = hex(next)
+                                    } else {
+                                        hsv = hsv.copyOf().apply { this[index] = value / factor }
+                                        input = hex(android.graphics.Color.HSVToColor(hsv))
+                                    }
+                                },valueRange = 0f..max)
+                            }
+                            TextButton({ apply(null) }) { Text("Вернуть автоматический цвет") }
+                        }
                     }
-                },valueRange = 0f..max)
+                }
             }
-            TextButton({ apply(null) }) { Text("Вернуть автоматический цвет") }
         }
-    },dismissButton = { TextButton(cancel) { Text("Отмена") } },
-        confirmButton = { Button({ apply(input.toInt(16) or 0xff000000.toInt()) },enabled = input.length == 6) {
-            Text("Применить")
-        } })
+    }
+}
+
+@Composable
+private fun Editor.PickColor(title: String, initial: Color, close: () -> Unit,
+                             update: MutablePreferences.(Int?) -> Unit) {
+    ColorDialog(title,initial,close,preview = { color,limit ->
+        val look = remember(p,color) {
+            p.toMutablePreferences().apply { update(color) }.toPreferences()
+        }
+        NekiTheme(look) { LivePreview(look,limit) }
+    }) { color ->
+        close()
+        applyTheme { update(color) }
+    }
 }
 
 @Composable
@@ -118,121 +150,157 @@ fun Editor.ColorEditor() {
             } finally { busy = false }
         }
     }
-    Gallery()
-    SectionTitle("Готовые сочетания")
-    DesignRow()
-    OutlinedButton({ applyTheme { applyDesign(null) } }) { Text("Сбросить палитру и фон") }
-    SectionTitle("Основная палитра")
-    Options(listOf("Система","Светлая","Тёмная","AMOLED"),p[mode] ?: 0) { selected ->
-        applyTheme {
-            this[mode] = selected
-            PaintPart.entries.forEach { remove(it.key) }
-        }
-    }
-    Group {
-        if (Build.VERSION.SDK_INT >= 31) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(flags[0],Modifier.weight(1f))
-                Switch(p.enabled(0),{ value ->
-                    change {
-                        this[booleanPreferencesKey(flags[0])] = value
-                        if (value) PaintPart.entries.forEach { remove(it.key) }
-                    }
-                })
+    var group by rememberSaveable { mutableIntStateOf(0) }
+    Options(listOf("Палитра","Элементы","Фон"),group) { group = it }
+    if (group == 0) {
+        SectionTitle("Готовые сочетания")
+        DesignRow()
+        OutlinedButton({ applyTheme { applyDesign(null) } }) { Text("Сбросить палитру и фон") }
+        SectionTitle("Основная палитра")
+        Options(listOf("Система","Светлая","Тёмная","AMOLED"),p[mode] ?: 0) { selected ->
+            applyTheme {
+                this[mode] = selected
+                PaintPart.entries.forEach { remove(it.key) }
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(30.dp).background(Color(p[seed] ?: 0xff6556ba.toInt()),CircleShape))
-            TextButton({ seedDialog = true }) { Text("Свой базовый цвет") }
+        Group {
+            if (Build.VERSION.SDK_INT >= 31) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(flags[0],Modifier.weight(1f))
+                    Switch(p.enabled(0),{ value ->
+                        change {
+                            this[booleanPreferencesKey(flags[0])] = value
+                            if (value) PaintPart.entries.forEach { remove(it.key) }
+                        }
+                    })
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(30.dp).background(Color(p[seed] ?: 0xff6556ba.toInt()),CircleShape))
+                TextButton({ seedDialog = true }) { Text("Свой базовый цвет") }
+            }
         }
-    }
-    Note("Смена основной палитры заменит индивидуальные цвета.")
-    SectionTitle("Цвета элементов")
-    for (pair in PaintPart.entries.chunked(2)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            pair.forEach { part ->
-                Surface(onClick = { editing = part },modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(18.dp),color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha=.56f)) {
-                    Row(Modifier.padding(10.dp),verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(26.dp).background(scheme.part(part),CircleShape)
-                            .border(1.dp,MaterialTheme.colorScheme.outline.copy(alpha=.42f),CircleShape))
-                        Text(part.title,Modifier.padding(start = 8.dp),style = MaterialTheme.typography.bodyMedium)
+        Note("Смена основной палитры заменит индивидуальные цвета.")
+        Gallery()
+    } else if (group == 1) {
+        SectionTitle("Цвета элементов")
+        for (pair in PaintPart.entries.chunked(2)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                pair.forEach { part ->
+                    Surface(onClick = { editing = part },modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(18.dp),color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha=.56f)) {
+                        Row(Modifier.padding(10.dp),verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(26.dp).background(scheme.part(part),CircleShape)
+                                .border(1.dp,MaterialTheme.colorScheme.outline.copy(alpha=.42f),CircleShape))
+                            Text(part.title,Modifier.padding(start = 8.dp),style = MaterialTheme.typography.bodyMedium)
+                        }
                     }
                 }
             }
         }
-    }
-    SectionTitle("Градиент фона")
-    Group {
-        Slide("Интенсивность",gradientMix,0,0..100,"%")
-        val angle = draft[gradientAngle]
-        val end = p[gradientEnd]?.let { Color(it) } ?: scheme.action
-        Box(Modifier.fillMaxWidth().height(48.dp).background(
-            gradientBrush(scheme.board,end,angle),RoundedCornerShape(16.dp)))
-        Slide("Угол",gradientAngle,45,0..360,"°") {
-            if ((this[gradientMix] ?: 0) == 0) this[gradientMix] = 60
-        }
-        Options(listOf("Авто","→","↘","↓","↙","←","↖","↑","↗"),
-            if (angle == null) 0 else if (angle % 45 == 0) 1 + angle % 360 / 45 else -1) { i ->
-            change {
-                if (i == 0) remove(gradientAngle) else this[gradientAngle] = (i - 1) * 45
+    } else {
+        SectionTitle("Градиент фона")
+        Group {
+            Slide("Интенсивность",gradientMix,0,0..100,"%")
+            val angle = draft[gradientAngle]
+            val end = p[gradientEnd]?.let { Color(it) } ?: scheme.action
+            Box(Modifier.fillMaxWidth().height(48.dp).background(
+                gradientBrush(scheme.board,end,angle),RoundedCornerShape(16.dp)))
+            Slide("Угол",gradientAngle,45,0..360,"°") {
                 if ((this[gradientMix] ?: 0) == 0) this[gradientMix] = 60
             }
-        }
-        var choosing by remember { mutableStateOf(false) }
-        TextButton({ choosing = true }) {
-            Box(Modifier.size(28.dp).background(gradientBrush(scheme.board,end,angle),CircleShape))
-            Text("  Второй цвет")
-        }
-        if (choosing) ColorDialog("Второй цвет",end,{ choosing = false }) { value ->
-            change {
+            Options(listOf("Авто","→","↘","↓","↙","←","↖","↑","↗"),
+                if (angle == null) 0 else if (angle % 45 == 0) 1 + angle % 360 / 45 else -1) { i ->
+                change {
+                    if (i == 0) remove(gradientAngle) else this[gradientAngle] = (i - 1) * 45
+                    if ((this[gradientMix] ?: 0) == 0) this[gradientMix] = 60
+                }
+            }
+            var choosing by remember { mutableStateOf(false) }
+            TextButton({ choosing = true }) {
+                Box(Modifier.size(28.dp).background(gradientBrush(scheme.board,end,angle),CircleShape))
+                Text("  Второй цвет")
+            }
+            if (choosing) PickColor("Второй цвет",end,{ choosing = false }) { value ->
                 if (value == null) remove(gradientEnd) else this[gradientEnd] = value
                 if ((this[gradientMix] ?: 0) == 0) this[gradientMix] = 60
             }
-            choosing = false
         }
-    }
-    SectionTitle("Изображение и прозрачность")
-    Group {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton({ image.launch(arrayOf("image/*")) },enabled = !busy) {
-                Glyph(R.drawable.ic_picture)
-                Text(if (p[picture] == null) " Выбрать фото" else " Сменить фото")
+        SectionTitle("Изображение и прозрачность")
+        Group {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton({ image.launch(arrayOf("image/*")) },enabled = !busy) {
+                    Glyph(R.drawable.ic_picture)
+                    Text(if (p[picture] == null) " Выбрать фото" else " Сменить фото")
+                }
+                if (p[picture] != null) TextButton({ change { remove(picture) } }) { Text("Убрать") }
             }
-            if (p[picture] != null) TextButton({ change { remove(picture) } }) { Text("Убрать") }
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            p[picture]?.let { id -> PhotoPalette(id) }
+            if (p[picture] != null) Slide("Размытие",photoBlur,0,0..24)
+            if (p[picture] != null) Slide("Тонирование фото",pictureShade,42,0..100,"%")
+            Slide("Непрозрачность фона",boardOpacity,100,0..100,"%")
+            if (p[shapeKey] != 3) Slide("Непрозрачность клавиш",keyOpacity,100,0..100,"%")
         }
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        p[picture]?.let { id -> PhotoPalette(id) }
-        if (p[picture] != null) Slide("Размытие",photoBlur,0,0..24)
-        if (p[picture] != null) Slide("Тонирование фото",pictureShade,42,0..100,"%")
-        Slide("Непрозрачность фона",boardOpacity,100,0..100,"%")
-        if (p[shapeKey] != 3) Slide("Непрозрачность клавиш",keyOpacity,100,0..100,"%")
+        Note("За прозрачным фоном может быть виден цвет системного окна Android.")
     }
-    Note("За прозрачным фоном может быть виден цвет системного окна Android.")
-    if (seedDialog) ColorDialog("Базовый цвет", Color(p[seed] ?: 0xff6556ba.toInt()), { seedDialog = false }) { rgb ->
-        applyTheme {
-            if (rgb == null) remove(seed) else this[seed] = rgb
-            this[booleanPreferencesKey(flags[0])] = false
-            PaintPart.entries.forEach { remove(it.key) }
-        }
-        seedDialog = false
+    if (seedDialog) PickColor("Базовый цвет", Color(p[seed] ?: 0xff6556ba.toInt()), { seedDialog = false }) { rgb ->
+        if (rgb == null) remove(seed) else this[seed] = rgb
+        this[booleanPreferencesKey(flags[0])] = false
+        PaintPart.entries.forEach { remove(it.key) }
     }
     editing?.let { part ->
-        ColorDialog(part.title,scheme.part(part),{ editing = null }) { rgb ->
-            change { if (rgb == null) remove(part.key) else this[part.key] = rgb }
-            editing = null
+        PickColor(part.title,scheme.part(part),{ editing = null }) { rgb ->
+            if (rgb == null) remove(part.key) else this[part.key] = rgb
         }
     }
 }
 
 @Composable
+fun SaveThemeButton(editor: Editor) {
+    var visible by rememberSaveable { mutableStateOf(false) }
+    TextButton({ visible = true }) { Text("Сохранить",maxLines = 1) }
+    if (!visible) return
+    var name by rememberSaveable { mutableStateOf("") }
+    var replace by rememberSaveable { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    val title = name.trim()
+    val close = { if (!saving) visible = false }
+    AlertDialog(onDismissRequest = close,title = {
+        Text(replace?.let { "Заменить «$it»?" } ?: "Новая тема")
+    },text = {
+        if (replace != null) Text("Прежнее оформление будет заменено текущим.")
+        else OutlinedTextField(name,{ name = it.take(42) },Modifier.fillMaxWidth(),
+            label = { Text("Название темы") },singleLine = true,enabled = !saving)
+    },dismissButton = {
+        TextButton({ if (replace != null) replace = null else close() },enabled = !saving) { Text("Отмена") }
+    },confirmButton = {
+        Button({
+            saving = true
+            editor.scope.launch {
+                try {
+                    val encoded = ThemeFiles.encode(editor.draft).toString()
+                    var conflict: String? = null
+                    editor.ctx.savedThemes.edit { shelf ->
+                        conflict = storeTheme(shelf,title,encoded,replace)
+                    }
+                    replace = conflict
+                    if (conflict == null) {
+                        visible = false
+                        editor.message("Тема сохранена")
+                    }
+                } catch (e: java.io.IOException) {
+                    editor.message("Не удалось сохранить тему")
+                } finally { saving = false }
+            }
+        },enabled = title.isNotEmpty() && !saving) {
+            Text(if (replace == null) "Сохранить тему" else "Заменить")
+        }
+    })
+}
+
+@Composable
 fun Editor.ThemeShelf() {
-    val collection by ctx.savedThemes.data.collectAsState(initial = emptyPreferences())
-    val items = remember(collection) {
-        collection.asMap().map { it.key.name to it.value.toString() }.sortedBy { it.first }
-    }
-    var name by remember { mutableStateOf("") }
-    var removeName by remember { mutableStateOf<String?>(null) }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) scope.launch {
             try {
@@ -256,20 +324,8 @@ fun Editor.ThemeShelf() {
             }
         }
     }
-    Gallery()
-    SectionTitle("Сохранить текущее оформление")
-    OutlinedTextField(name,{ name = it.take(42) },Modifier.fillMaxWidth(),
-        label = { Text("Название темы") },singleLine = true)
-    val title = name.trim()
-    val exists = items.any { it.first.equals(title,true) }
-    Button({
-        scope.launch {
-            ctx.savedThemes.edit { it[stringPreferencesKey(title)] = ThemeFiles.encode(p).toString() }
-            name = ""
-        }
-    },enabled = title.isNotEmpty() && !exists) {
-        Text(if (exists) "Это имя уже занято" else "Сохранить тему")
-    }
+    SavedCards(manage = true)
+    SectionTitle("Перенос темы")
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton({ load.launch(arrayOf("application/json","text/*","application/octet-stream")) }) {
             Glyph(R.drawable.ic_download)
@@ -281,26 +337,43 @@ fun Editor.ThemeShelf() {
         }
     }
     Note("Экспорт включает фоновое фото. Собственные шрифты устанавливаются отдельно. Слова и буфер в файл не попадают.")
-    if (items.isNotEmpty()) SectionTitle("Сохранённые")
+}
+
+@Composable
+fun Editor.SavedCards(manage: Boolean) {
+    val collection by ctx.savedThemes.data.collectAsState(initial = emptyPreferences())
+    val items = remember(collection) {
+        collection.asMap().map { it.key.name to it.value.toString() }.sortedBy { it.first }
+    }
+    if (items.isEmpty()) {
+        if (manage) Note("Здесь появятся ваши темы. Нажмите «Сохранить» вверху и введите название.")
+        return
+    }
+    val current = remember(p) { ThemeFiles.snapshot(p) }
+    var removeName by remember { mutableStateOf<String?>(null) }
+    SectionTitle(if (manage) "Сохранённые темы" else "Мои темы")
     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         items(items,key = { it.first }) { (label,raw) ->
             val look = remember(raw) { ThemeFiles.decode(JSONObject(raw)) }
-            Surface(Modifier.width(232.dp),shape = RoundedCornerShape(26.dp),
+            val active = look == current
+            Surface(onClick = { applyTheme { ThemeFiles.apply(this,look) } },
+                modifier = Modifier.width(196.dp),
+                border = if (active) BorderStroke(2.dp,MaterialTheme.colorScheme.primary) else null,
+                shape = RoundedCornerShape(26.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                 Column(Modifier.padding(10.dp)) {
                     NekiTheme(look) { ThemeMiniature(look) }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(label,Modifier.weight(1f).padding(start = 8.dp),maxLines = 2,
                             style = MaterialTheme.typography.titleMedium)
-                        IconButton({ removeName = label }) { Glyph(R.drawable.ic_close,"Удалить тему $label") }
-                    }
-                    FilledTonalButton({ applyTheme { ThemeFiles.apply(this,look) } },Modifier.fillMaxWidth()) {
-                        Text("Применить")
+                        if (active) Glyph(R.drawable.ic_done,"Текущая тема")
+                        if (manage) IconButton({ removeName = label }) { Glyph(R.drawable.ic_close,"Удалить тему $label") }
                     }
                 }
             }
         }
     }
+    if (manage) Note("Коснитесь карточки, чтобы применить тему.")
     removeName?.let { item ->
         AlertDialog(onDismissRequest = { removeName = null },title = { Text("Удалить «$item»?") },
             confirmButton = { TextButton({

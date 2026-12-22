@@ -17,8 +17,24 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 
 @Composable
-fun LivePreview(editor: Editor) {
-    val p = editor.draft
+fun LivePreview(p: androidx.datastore.preferences.core.Preferences, limit: Dp) {
+    // Scale the whole board, keeping key geometry and the number row intact.
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val rows = if (p.enabled(2)) 5 else 4
+    val natural = (50 + (p[bottomSpace] ?: 6) + rows * (p[height] ?: DEFAULT_ROW_HEIGHT)).dp
+    val scale = (limit / natural).coerceIn(.1f,1f)
+    Box(Modifier.fillMaxWidth(),contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.fillMaxWidth(scale)) {
+            CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides
+                Density(density.density * scale,density.fontScale)) {
+                PreviewBoard(p)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewBoard(p: androidx.datastore.preferences.core.Preferences) {
     var sample by remember { mutableStateOf("") }
     var upper by remember { mutableStateOf(false) }
     var latin by remember { mutableStateOf(false) }

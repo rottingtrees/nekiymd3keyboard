@@ -6,6 +6,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ThemeFilesTest {
+    @Test fun replaceOnlyAfterConfirmingOriginalName() {
+        val shelf = mutablePreferencesOf()
+        val first = ThemeFiles.encode(mutablePreferencesOf(radius to 20)).toString()
+        val second = ThemeFiles.encode(mutablePreferencesOf(radius to 40)).toString()
+        val key = stringPreferencesKey("Ночь")
+        assertNull(storeTheme(shelf,key.name,first,null))
+        assertEquals(key.name,storeTheme(shelf,"ночь",second,null))
+        assertEquals(first,shelf[key])
+        assertNull(storeTheme(shelf,"НОЧЬ",second,key.name))
+        assertEquals(second,shelf[key])
+        assertEquals(1,shelf.asMap().size)
+        assertThrows(IllegalArgumentException::class.java) { storeTheme(shelf," ",first,null) }
+    }
+
     @Test fun roundTripAllBuiltInDesigns() {
         for (design in designs) {
             val source = mutablePreferencesOf()

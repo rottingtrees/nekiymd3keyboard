@@ -189,3 +189,12 @@ object ThemeFiles {
         return p
     }
 }
+
+// Called inside one DataStore edit so checking the name and writing are atomic.
+internal fun storeTheme(shelf: MutablePreferences, title: String, encoded: String, confirmed: String?): String? {
+    require(title.isNotBlank() && title == title.trim())
+    val existing = shelf.asMap().keys.firstOrNull { it.name.equals(title,true) }?.name
+    if (existing != null && confirmed != existing) return existing
+    shelf[stringPreferencesKey(existing ?: title)] = encoded
+    return null
+}
