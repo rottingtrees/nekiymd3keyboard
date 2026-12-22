@@ -31,4 +31,15 @@ class GlideTest {
         dictionary.personal = setOf("fruend")
         assertNull(dictionary.correct("fruend"))
     }
+
+    @Test fun actualRowPitchMatchesKeyCenters() {
+        for (layout in listOf(english,russian)) {
+            for (row in layout) {
+                val first = requireNotNull(Glide.center(row.first()))
+                val last = requireNotNull(Glide.center(row.last()))
+                assertEquals(last.x,first.x + (row.length-1)*Glide.pitch(row.first()),.001f)
+            }
+        }
+        assertNull(Glide.center('猫'))
+    }
 }

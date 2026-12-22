@@ -74,6 +74,7 @@ public final class KeyboardCheck extends Instrumentation {
             waitFor("active performance mode",() -> text("Максимальный"));
             runBurst("fast");
             checkGlide();
+            checkStudio();
             result.putString("stream","Neki: OK, settings and live preview verified\n");
             finish(Activity.RESULT_OK,result);
         } catch (Throwable error) {
@@ -231,6 +232,40 @@ public final class KeyboardCheck extends Instrumentation {
             return keyboard();
         });
         SystemClock.sleep(700);
+    }
+
+    private AccessibilityNodeInfo described(String label) {
+        ui.clearCache();
+        return find(ui.getRootInActiveWindow(),n -> label.equals(n.getContentDescription()));
+    }
+
+    private void checkStudio() {
+        ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK);
+        SystemClock.sleep(600);
+        launch();
+        tap(center(waitFor("search button",() -> described("Поиск настроек"))));
+        waitFor("settings search",() -> text("Поиск настроек"));
+        Bundle args = new Bundle();
+        args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,"порядок");
+        require(waitFor("search field",this::field).performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args),
+                "Cannot enter search query");
+        waitFor("filtered list",() -> text("Шрифты") == null ? text("Панель") : null);
+        clickText("Панель");
+        waitFor("toolbar editor",() -> text("Исходный порядок"));
+        PointF first = center(waitFor("keyboard button",() -> described("Клавиатура вправо")));
+        tap(first);
+        waitFor("toolbar item moved",() -> {
+            AccessibilityNodeInfo node = described("Клавиатура вправо");
+            return node != null && center(node).y > first.y ? node : null;
+        });
+        clickText("Исходный порядок");
+        waitFor("toolbar reset",() -> {
+            AccessibilityNodeInfo node = described("Клавиатура вправо");
+            return node != null && Math.abs(center(node).y - first.y) < 3 ? node : null;
+        });
+        Bundle data = new Bundle();
+        data.putString("stream","Neki: settings search and toolbar reorder verified\n");
+        sendStatus(0,data);
     }
 
     private void checkGlide() {

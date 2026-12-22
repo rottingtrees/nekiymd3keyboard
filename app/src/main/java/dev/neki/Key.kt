@@ -212,7 +212,7 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                 var ticket = press()
                 val origin = if (swipe != null) Glide.center(currentLabel.first()) else null
                 val w = this.size.width.toFloat()
-                val pitch = if (currentLabel.first().lowercaseChar() in 'a'..'z') 1.1f else 1f
+                val pitch = if (origin == null) 1f else Glide.pitch(currentLabel.first())
                 val h = this.size.height.toFloat()
                 var path: MutableList<Knot>? = null
                 var previous = first.position

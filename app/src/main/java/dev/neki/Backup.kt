@@ -96,10 +96,14 @@ internal object Backup {
         val fonts = JSONObject()
         ctx.installedFonts.data.first().asMap().forEach { (k,v) -> fonts.put(k.name,v.toString()) }
         root.put("themes",themes).put("fonts",fonts)
-        val files = assets(root).map { File(ctx.filesDir,it) }
+        requireNotNull(ctx.contentResolver.openOutputStream(uri,"wt")).use { pack(it,root,ctx.filesDir) }
+    }
+
+    internal fun pack(output: OutputStream, root: JSONObject, dir: File) {
+        val files = assets(root).map { File(dir,it) }
         val manifest = root.toString().toByteArray()
         require(manifest.size <= 8*MB && files.all { it.isFile } && files.sumOf { it.length() } <= 256L*MB)
-        ZipOutputStream(requireNotNull(ctx.contentResolver.openOutputStream(uri,"wt")).buffered()).use { zip ->
+        ZipOutputStream(output.buffered()).use { zip ->
             zip.putNextEntry(ZipEntry("neki.json"))
             zip.write(manifest)
             zip.closeEntry()
@@ -113,12 +117,10 @@ internal object Backup {
 
     // Only filenames derived from validated settings are admitted. Stage the
     // entire archive before touching the current configuration.
-    private fun unpack(stream: InputStream, dir: File): JSONObject {
+    internal fun unpack(stream: InputStream, dir: File): JSONObject {
         ZipInputStream(stream.buffered()).use { zip ->
             require(zip.nextEntry?.name == "neki.json")
-            val bytes = object : FilterInputStream(zip) {
-                override fun close() = zip.closeEntry()
-            }.readBounded(8*MB)
+            val bytes = zip.readBlock(8*MB)
             val root = JSONObject(bytes.toString(Charsets.UTF_8))
             val expected = assets(root).toMutableSet()
             var total = 0L

@@ -4,6 +4,11 @@ import androidx.datastore.preferences.core.*
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
 
 class BackupTest {
     @Test fun allLooksSurviveExport() {
@@ -32,6 +37,45 @@ class BackupTest {
             val json = Backup.encode(emptyPreferences())
             json.getJSONObject("settings").put(key,value)
             assertThrows(IllegalArgumentException::class.java) { Backup.decode(json) }
+        }
+    }
+
+    @get:Rule val folder = TemporaryFolder()
+
+    private fun manifest(): JSONObject {
+        val p = mutablePreferencesOf(personalWords to setOf("Пример"), glideEnabled to true)
+        p.applyLook(Look.CLASSIC)
+        return Backup.encode(p).put("themes",JSONObject().put("Моя тема",ThemeFiles.encode(p)))
+            .put("fonts",JSONObject())
+    }
+
+    @Test fun archiveRoundTrip() {
+        val output = ByteArrayOutputStream()
+        val original = manifest()
+        Backup.pack(output,original,folder.root)
+        val restored = Backup.unpack(output.toByteArray().inputStream(),folder.root)
+        assertEquals(Backup.decode(original),Backup.decode(restored))
+        assertEquals(ThemeFiles.decode(original.getJSONObject("theme")),
+            ThemeFiles.decode(restored.getJSONObject("themes").getJSONObject("Моя тема")))
+    }
+
+    @Test fun refusesOutsideFilesAndMissingImages() {
+        fun archive(root: JSONObject, extra: String?): ByteArray {
+            val bytes = ByteArrayOutputStream()
+            ZipOutputStream(bytes).use { zip ->
+                zip.putNextEntry(ZipEntry("neki.json"))
+                zip.write(root.toString().toByteArray())
+                if (extra != null) zip.putNextEntry(ZipEntry(extra))
+            }
+            return bytes.toByteArray()
+        }
+        val root = manifest()
+        assertThrows(IllegalArgumentException::class.java) {
+            Backup.unpack(archive(root,"../unexpected").inputStream(),folder.root)
+        }
+        root.getJSONObject("theme").getJSONObject("look").put("picture","a".repeat(64))
+        assertThrows(IllegalArgumentException::class.java) {
+            Backup.unpack(archive(root,null).inputStream(),folder.root)
         }
     }
 }

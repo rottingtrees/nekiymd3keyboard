@@ -17,15 +17,23 @@ data class Knot(val x: Float,val y: Float) {
 // Coordinates use the full letter row as the unit of width, so a resized
 // keyboard and the one-handed layout share the same word index.
 object Glide {
-    private val centers = buildMap<Char,Knot> {
+    // Avoid boxing a Cyrillic character on each candidate lookup.
+    private val centers = arrayOfNulls<Knot>('ё'.code + 1)
+    private val pitches = FloatArray(centers.size)
+    init {
         for (layout in listOf(english,russian)) layout.forEachIndexed { y,row ->
             val inset = if (y != 2) 0f else if (layout == russian) 1.18f else 1.45f
-            row.forEachIndexed { i,c -> put(c,Knot(11f*(i+inset+.5f)/(row.length+2*inset),y.toFloat())) }
+            val pitch = 11f/(row.length + 2*inset)
+            row.forEachIndexed { i,c ->
+                pitches[c.code] = pitch
+                centers[c.code] = Knot(pitch*(i+inset+.5f),y.toFloat())
+            }
         }
-        put('ё',getValue('е'))
-        put('ъ',getValue('ь'))
+        centers['ё'.code] = centers['е'.code]
+        centers['ъ'.code] = centers['ь'.code]
     }
-    fun center(c: Char) = centers[c.lowercaseChar()]
+    fun center(c: Char) = centers.getOrNull(c.lowercaseChar().code)
+    fun pitch(c: Char) = pitches.getOrNull(c.lowercaseChar().code)?.takeIf { it > 0f } ?: 1f
 
     // Uniform arc-length sampling makes scores independent of finger speed.
     private fun sample(path: List<Knot>, out: FloatArray): Float {
@@ -65,6 +73,8 @@ object Glide {
             if (finish > 1.34f) return
             val first = center(word.first())?.distance(trace.first()) ?: return
             if (first > 1.28f) return
+            val minimum = .38f*(first*first+finish*finish) + prior
+            if (best.size == 3 && minimum >= best.last().second) return
             points.clear()
             for (c in word) {
                 if ((c in 'a'..'z') == ru) return
@@ -74,13 +84,15 @@ object Glide {
             if (points.size < 2) return
             val model = sample(points,template)
             if (model > length*2+2 || model < length*.4f) return
+            val base = minimum + .14f*abs(model-length)/(length+1f)
+            val budget = ((if (best.size == 3) best.last().second else 2.25f) - base)*24f
             var error = 0f
             for (i in raw.indices) {
                 val diff = raw[i]-template[i]
                 error += diff*diff
+                if (error > budget) return
             }
-            val cost = error/24f + .38f*(first*first+finish*finish) +
-                .14f*abs(model-length)/(length+1f) + prior
+            val cost = error/24f + base
             if (cost > 2.25f || (best.size == 3 && best.last().second <= cost)) return
             if (best.any { it.first == word }) return
             val slot = best.indexOfFirst { it.second > cost }

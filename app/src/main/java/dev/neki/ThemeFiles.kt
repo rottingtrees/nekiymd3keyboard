@@ -22,7 +22,10 @@ val Context.savedThemes by preferencesDataStore("saved-themes")
 // Never accept a filename, a URI or arbitrary preference keys from an imported theme.
 private val digestId = Regex("[a-f0-9]{64}")
 
-internal fun InputStream.readBounded(limit: Int): ByteArray = use { stream ->
+internal fun InputStream.readBounded(limit: Int): ByteArray = use { it.readBlock(limit) }
+
+internal fun InputStream.readBlock(limit: Int): ByteArray {
+    val stream = this
     val out = ByteArrayOutputStream()
     val block = ByteArray(16384)
     while (true) {
@@ -31,7 +34,7 @@ internal fun InputStream.readBounded(limit: Int): ByteArray = use { stream ->
         require(out.size() + n <= limit) { "Файл слишком большой" }
         out.write(block,0,n)
     }
-    out.toByteArray()
+    return out.toByteArray()
 }
 
 internal fun Context.assetFile(id: String, type: String): File {
