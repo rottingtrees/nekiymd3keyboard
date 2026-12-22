@@ -104,6 +104,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
             search -> if (target == "clips" || query.length < 256) query += value
             style != null -> ime.send(decorate(value,requireNotNull(style)))
             text == " " -> ime.typeSpace()
+            layer == 0 && value.length == 1 && value[0].isLetter() -> ime.typeLetter(value)
             else -> ime.send(value)
         }
         if (shift == 1) shift = 0

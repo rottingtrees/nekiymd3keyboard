@@ -31,6 +31,8 @@ object Glide {
         }
         centers['ё'.code] = centers['е'.code]
         centers['ъ'.code] = centers['ь'.code]
+        pitches['ё'.code] = pitches['е'.code]
+        pitches['ъ'.code] = pitches['ь'.code]
     }
     fun center(c: Char) = centers.getOrNull(c.lowercaseChar().code)
     fun pitch(c: Char) = pitches.getOrNull(c.lowercaseChar().code)?.takeIf { it > 0f } ?: 1f
@@ -59,7 +61,8 @@ object Glide {
         return length
     }
 
-    fun decode(trace: List<Knot>, ru: Boolean, index: WordIndex, personal: Set<String>): List<String> {
+    fun decode(trace: List<Knot>, ru: Boolean, index: WordIndex, personal: Set<String>,
+               learned: Set<String> = emptySet(), context: List<String> = emptyList()): List<String> {
         if (trace.size < 2) return emptyList()
         val raw = FloatArray(48)
         val length = sample(trace,raw)
@@ -67,13 +70,17 @@ object Glide {
         val template = FloatArray(raw.size)
         val points = ArrayList<Knot>(24)
         val best = ArrayList<Pair<String,Float>>(4)
+        val origin = trace.first()
+        val destination = trace.last()
+        val contextWords = context.take(6).toSet()
         fun score(word: String,prior: Float) {
             if (word.length !in 2..24 || (word.first() in 'a'..'z') == ru) return
-            val finish = center(word.last())?.distance(trace.last()) ?: return
+            val finish = center(word.last())?.distance(destination) ?: return
             if (finish > 1.34f) return
-            val first = center(word.first())?.distance(trace.first()) ?: return
+            val first = center(word.first())?.distance(origin) ?: return
             if (first > 1.28f) return
-            val minimum = .38f*(first*first+finish*finish) + prior
+            val boost = if (word in contextWords) .16f else 0f
+            val minimum = .38f*(first*first+finish*finish) + prior - boost
             if (best.size == 3 && minimum >= best.last().second) return
             points.clear()
             for (c in word) {
@@ -100,13 +107,18 @@ object Glide {
             if (best.size > 3) best.removeAt(3)
         }
         for (word in personal) score(word,-.08f)
+        for (word in learned) if (word !in personal) score(word,-.05f)
         for ((initial,groups) in index.byEndpoints) {
             if ((initial in 'a'..'z') == ru) continue
-            val origin = center(initial) ?: continue
-            if (origin.distance(trace.first()) > 1.28f) continue
+            val first = center(initial) ?: continue
+            if (first.distance(origin) > 1.28f) continue
             for ((end,words) in groups) {
-                if ((center(end) ?: continue).distance(trace.last()) > 1.34f) continue
-                for (word in words) score(word,.14f * index.rank.getValue(word)/index.rank.size)
+                if ((center(end) ?: continue).distance(destination) > 1.34f) continue
+                for (word in words) {
+                    if (word !in personal && word !in learned) {
+                        score(word,.14f * index.rank.getValue(word)/index.rank.size)
+                    }
+                }
             }
         }
         return best.map { it.first }

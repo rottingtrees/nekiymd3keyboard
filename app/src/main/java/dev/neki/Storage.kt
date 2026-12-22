@@ -7,6 +7,9 @@ import androidx.room.*
 import kotlinx.coroutines.flow.Flow
 
 val Context.store by preferencesDataStore("neki")
+internal val Context.learningStore by preferencesDataStore("learning")
+internal val learningEnabled = booleanPreferencesKey("enabled")
+internal val learnedCounts = stringSetPreferencesKey("counts")
 val seed = intPreferencesKey("seed")
 val mode = intPreferencesKey("mode")
 const val DEFAULT_ROW_HEIGHT = 58

@@ -1,6 +1,11 @@
 package dev.neki
 
 import androidx.compose.foundation.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -256,6 +261,7 @@ fun Editor.InputPage() {
 
 @Composable
 fun Editor.WordPage() {
+    LearningSettings()
     SectionTitle("Коллекции символов")
     var name by remember { mutableStateOf("") }
     val groups = org.json.JSONObject(p[collections] ?: "{}")
@@ -303,5 +309,35 @@ fun Editor.WordPage() {
         }
     }
     HorizontalDivider()
-    Note("Частотные словари · Robyn Speer, wordfreq 3.1.1 · CC BY-SA 4.0. По 20 000 слов на язык. Источники и лицензия в assets/words.json.")
+    Note("Частотные словари · Robyn Speer, wordfreq 3.1.1 · CC BY-SA 4.0. По 35 000 слов на язык. Источники и лицензия в assets/words.json.")
+}
+
+@Composable
+private fun Editor.LearningSettings() {
+    val stored by ctx.learningStore.data.collectAsState(initial = emptyPreferences())
+    val enabled = stored[learningEnabled] == true
+    val storedWords = stored[learnedCounts].orEmpty()
+    val count = remember(storedWords) { learnedEntries(storedWords).size }
+    var confirm by remember { mutableStateOf(false) }
+    SectionTitle("Локальное обучение")
+    Group {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(enabled,role = Role.Switch) { value ->
+            scope.launch { ctx.learningStore.edit { it[learningEnabled] = value } }
+        },verticalAlignment = Alignment.CenterVertically) {
+            Text("Запоминать набранные слова",Modifier.weight(1f))
+            Switch(enabled,onCheckedChange = null)
+        }
+        Text("Выучено слов: $count",style = MaterialTheme.typography.labelLarge)
+        TextButton({ confirm = true },enabled = storedWords.isNotEmpty()) { Text("Очистить выученное") }
+    }
+    Note("После двух вводов вручную слово появляется в подсказках. Чтобы завершить слово, нажмите пробел. Слова и счётчики хранятся на устройстве и не входят в резервную копию.")
+    if (confirm) {
+        AlertDialog(onDismissRequest = { confirm = false },title = { Text("Очистить выученное?") },
+            text = { Text("Запомненные слова и счётчики будут удалены. Слова, добавленные вручную, сохранятся.") },
+            confirmButton = { TextButton({
+                scope.launch { ctx.learningStore.edit { it.remove(learnedCounts) } }
+                confirm = false
+            }) { Text("Очистить") } },
+            dismissButton = { TextButton({ confirm = false }) { Text("Отмена") } })
+    }
 }

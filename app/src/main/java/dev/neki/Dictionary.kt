@@ -29,7 +29,13 @@ class LocalDictionary(private val index: WordIndex) : Dictionary {
     var personal: Set<String>
         get() = personalIndex.values.toSet()
         set(value) { personalIndex = value.associateBy { it.lowercase() } }
-    fun glide(trace: List<Knot>, ru: Boolean) = Glide.decode(trace,ru,index,personalIndex.keys)
+    @Volatile var learned: Set<String> = emptySet()
+    fun glide(trace: List<Knot>, ru: Boolean, before: String): List<String> {
+        val context = before.trimEnd()
+        val previous = context.takeLastWhile(Char::isLetter).lowercase()
+        val next = if (previous.isEmpty()) emptyList() else continuations(previous,context)
+        return Glide.decode(trace,ru,index,personalIndex.keys,learned,next)
+    }
     val ready get() = index.rank.isNotEmpty()
     private val fixes = mapOf(
         "здрвствуйте" to "здравствуйте", "здравствуте" to "здравствуйте",
@@ -42,7 +48,7 @@ class LocalDictionary(private val index: WordIndex) : Dictionary {
         "спасбо" to "спасибо", "спосибо" to "спасибо", "спасибл" to "спасибо",
         "севодня" to "сегодня", "сегодян" to "сегодня", "завтро" to "завтра",
         "пожалуста" to "пожалуйста", "пожалуйсто" to "пожалуйста", "хоршо" to "хорошо",
-        "щас" to "сейчас", "сейчса" to "сейчас", "потмоу" to "потому",
+        "сейчса" to "сейчас", "потмоу" to "потому",
         "teh" to "the", "helo" to "hello", "thnaks" to "thanks", "helllo" to "hello",
         "recieve" to "receive", "adn" to "and", "woudl" to "would", "tommorow" to "tomorrow",
         "becuase" to "because", "pleasr" to "please", "wiht" to "with", "wrold" to "world"
@@ -54,13 +60,24 @@ class LocalDictionary(private val index: WordIndex) : Dictionary {
         else -> word
     }
 
+    // Space applies curated fixes or an unambiguous doubled/transposed letter
+    // in a common word. Neighbour-key guesses remain optional suggestions.
+    fun automaticCorrection(word: String): String? {
+        if (word.drop(1).any(Char::isUpperCase)) return null
+        return correction(word,allowNeighbour = false)
+    }
+
     // Keep uncertain substitutions in the suggestion strip. A single wrong
     // neighbour can be corrected only if it identifies one common long word.
-    override fun correct(word: String): String? {
+    override fun correct(word: String) = correction(word,allowNeighbour = true)
+
+    private fun correction(word: String, allowNeighbour: Boolean): String? {
         if (word.length !in 3..20) return null
         val key = word.lowercase()
-        if (key in personalIndex) return null
-        fixes[key]?.let { return matchCase(it, word) }
+        if (key in personalIndex || key in learned) return null
+        fixes[key]?.let {
+            if (allowNeighbour || key !in rank || key in safeTypos) return matchCase(it,word)
+        }
         if (key in rank || key.length < 5 || !word.all(Char::isLetter) ||
             word.drop(1).any(Char::isUpperCase)) return null
         var answer: String? = null
@@ -71,7 +88,8 @@ class LocalDictionary(private val index: WordIndex) : Dictionary {
             if (answer != null && answer != candidate) return null
             answer = candidate
         }
-        if (answer == null && key.length >= 6) {
+        if (answer != null && !allowNeighbour && answer !in index.frequent) return null
+        if (answer == null && allowNeighbour && key.length >= 6) {
             val first = key.take(2)
             fun consider(candidate: String): Boolean {
                 if (candidate.length != key.length) return true
@@ -95,7 +113,7 @@ class LocalDictionary(private val index: WordIndex) : Dictionary {
 
     override fun complete(prefix: String) = suggest(prefix, predict = false).words
 
-    fun suggest(before: String, predict: Boolean = true): Hints {
+    fun suggest(before: String, predict: Boolean = true, autoCorrect: Boolean = false): Hints {
         val prefix = before.takeLastWhile(Char::isLetter)
         if (prefix.length > 64) return Hints()
         val key = prefix.lowercase()
@@ -118,16 +136,17 @@ class LocalDictionary(private val index: WordIndex) : Dictionary {
             }
         }
         fill(local.values)
+        fill(learned)
         val correction = correct(prefix)
         correction?.let { add(it) }
         fill(next)
         // For unknown words consider one insertion, deletion or keyboard
         // neighbour. Ambiguous matches are suggestions only.
-        val fuzzy = key.length in 4..18 && key !in rank && key !in local && correction == null
+        val fuzzy = key.length in 4..18 && key !in rank && key !in local && key !in learned && correction == null
         val noPrefix = fuzzy && result.size < 3 && common.orEmpty().none { it.startsWith(key) }
         if (!noPrefix) fill(common.orEmpty())
         if (fuzzy && result.size < 3) neighbours(key,next).forEach(::add)
-        return Hints(result, correction = correction)
+        return Hints(result, correction = if (autoCorrect) automaticCorrection(prefix) else null)
     }
 
     // For one edit in a word of length >= 4 either its first or last pair
@@ -160,17 +179,32 @@ class LocalDictionary(private val index: WordIndex) : Dictionary {
 
     private fun continuations(previous: String, stem: String): List<String> {
         val context = stem.trimEnd().lowercase()
-        val pair = context.substringBeforeLast(' ', "").substringAfterLast(' ') + " " + previous
-        // Repeated phrases in the current editor can outrank the bundled ones.
-        // Do not persist typed text or carry it between fields.
-        val preceding = context.dropLast(previous.length).split(' ', '\n', '\t')
-        val recent = preceding.zipWithNext().asReversed().mapNotNull { (a,b) ->
-            if (a == previous && b.length in 2..32 && b.all(Char::isLetter)) b else null
+        val sentence = context.substring(context.indexOfLast { it in ".!?…\n" } + 1)
+        val words = sentenceWords.findAll(sentence).map { it.value }.toList()
+        val pair = if (words.size >= 2) "${words[words.lastIndex - 1]} $previous" else ""
+        // Prioritize continuations seen after the same two words, then
+        // continuations after just the last word in the current sentence.
+        val repeatedPair = ArrayList<String>()
+        val repeatedWord = ArrayList<String>()
+        for (i in words.lastIndex - 1 downTo 0) {
+            if (words[i] != previous) continue
+            val candidate = words[i+1]
+            if (candidate.length !in 2..32 || !sameAlphabet(previous,candidate)) continue
+            if (i > 0 && "${words[i-1]} $previous" == pair) repeatedPair.add(candidate)
+            else repeatedWord.add(candidate)
         }
-        return (recent + phrases[pair].orEmpty() + phrases[previous].orEmpty()).distinct()
+        val triple = if (words.size >= 3) words.takeLast(3).joinToString(" ") else ""
+        return (repeatedPair + phrases[triple].orEmpty() + phrases[pair].orEmpty() + repeatedWord + phrases[previous].orEmpty()).distinct()
     }
 
+    private fun sameAlphabet(first: String, second: String): Boolean =
+        if (first.all { it in 'a'..'z' }) second.all { it in 'a'..'z' }
+        else second.all { it in 'а'..'я' || it == 'ё' }
+
     private companion object {
+        val sentenceWords = Regex("[a-zа-яё]+")
+        val safeTypos = setOf("teh","adn","tahnk","thnaks","helllo","woudl","becuase",
+            "превет","привте","првиет","спасбо","сегодян","сейчса","потмоу")
         val adjacent = buildMap<Char,String> {
             for (layout in listOf(listOf("йцукенгшщзх","фывапролджэ","ячсмитьбю"),
                 listOf("qwertyuiop","asdfghjkl","zxcvbnm"))) {
@@ -193,7 +227,6 @@ class LocalDictionary(private val index: WordIndex) : Dictionary {
             привет:как всем тебе
             привет как:дела ты настроение
             давай встретимся:завтра сегодня вечером
-            большое:спасибо удовольствие значение
             напомни:мне пожалуйста завтра
             как:дела ты это
             как у:тебя вас него
@@ -303,6 +336,26 @@ class LocalDictionary(private val index: WordIndex) : Dictionary {
             happy:birthday new holidays
             tomorrow:morning evening at
             sounds:good great like
+            как дела:сегодня вообще сейчас
+            я хочу:узнать сказать попробовать
+            спасибо большое:за тебе ещё
+            буду ждать:ответ завтра вечером
+            давай попробуем:снова сейчас завтра
+            мне кажется:что это так
+            можешь прислать:фото ссылку файл
+            у нас:есть будет всё
+            на следующей:неделе встрече странице
+            до завтра:утра тогда пока
+            how can:you we i
+            can we:meet talk start
+            please let:me us them
+            i think:that it we
+            let me know:if when how
+            on the way:home there back
+            would like:to a some
+            see you soon:then again tomorrow
+            can you please:send check help
+            looking at:the this it
         """.trimIndent().lines().associate { it.substringBefore(':') to it.substringAfter(':').split(' ') }
     }
 }

@@ -1,0 +1,53 @@
+package dev.neki
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class SmartInputTest {
+    @Test fun usesContextForSimilarSwipePaths() {
+        val words = WordIndex(listOf("to","too","two","про","просто"))
+        val path = "to".map { requireNotNull(Glide.center(it)) }
+        assertEquals("to",Glide.decode(path,false,words,emptySet()).first())
+        assertEquals("too",Glide.decode(path,false,words,emptySet(),context = listOf("too")).first())
+        assertEquals(Glide.pitch('е'),Glide.pitch('ё'),.001f)
+        assertEquals(Glide.pitch('ь'),Glide.pitch('ъ'),.001f)
+    }
+
+    @Test fun autoCorrectSeparatesGuessesFromEdits() {
+        val d = LocalDictionary(listOf("friend","привет","tomorrow","щас","teh","the"))
+        assertEquals("friend",d.suggest("fruend",autoCorrect = true).words.first())
+        assertNull(d.suggest("fruend",autoCorrect = true).correction)
+        assertEquals("the",d.automaticCorrection("teh"))
+        assertEquals("tomorrow",d.automaticCorrection("tomorrrow"))
+        assertNull(d.automaticCorrection("TEH"))
+        assertNull(d.automaticCorrection("щас"))
+        d.learned = setOf("tomorrrow","некита")
+        assertNull(d.automaticCorrection("tomorrrow"))
+        assertEquals("Некита",d.complete("Неки").first())
+        val swipe = "некита".map { requireNotNull(Glide.center(it)) }
+        assertEquals("некита",d.glide(swipe,true,"").first())
+    }
+
+    @Test fun repeatThresholdAndBoundedLearning() {
+        var entries = learnWord(emptySet(),"Неки")
+        assertTrue(learnedEntries(entries).isEmpty())
+        entries = learnWord(entries,"неки")
+        assertEquals(setOf("неки"),learnedEntries(entries))
+        assertEquals(entries,learnWord(entries,"неки123"))
+        repeat(600) {
+            val word = "слово" + ('а' + it / 30) + ('а' + it % 30)
+            entries = learnWord(entries,word)
+        }
+        assertEquals(LEARNED_WORD_LIMIT,entries.size)
+        assertTrue("неки" in learnedEntries(entries))
+        assertTrue(learnedEntries(emptySet()).isEmpty())
+    }
+
+    @Test fun suggestionsUseSentenceContext() {
+        val d = LocalDictionary(emptyList())
+        assertEquals("дела",d.suggest("Привет, как ").words.first())
+        assertEquals("что",d.suggest("Мне кажется ").words.first())
+        assertEquals("if",d.suggest("Let me know ").words.first())
+        assertEquals("you",d.suggest("How are. How are ").words.first())
+    }
+}

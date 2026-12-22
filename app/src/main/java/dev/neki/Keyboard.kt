@@ -16,6 +16,8 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import java.io.IOException
 import android.os.SystemClock
 import kotlinx.coroutines.*
 import org.json.JSONObject
@@ -47,6 +49,9 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     private var lookup: Job? = null
     private var hintVersion = -1L
     private var skipCorrection = false
+    private var learning = false
+    private var typedWord = ""
+    private var learned = emptySet<String>()
     private var pending: Correction? = null
     private var lastSpace = -1000L
     private var active = false
@@ -73,8 +78,17 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         lifecycleScope.launch {
             val loaded = withContext(Dispatchers.Default) { LocalDictionary(wordIndex(applicationContext)) }
             loaded.personal = dictionary.personal
+            loaded.learned = learned
             dictionary = loaded
             updateHints()
+        }
+        lifecycleScope.launch {
+            learningStore.data.collect { state ->
+                learning = state[learningEnabled] == true
+                learned = if (learning) learnedEntries(state[learnedCounts].orEmpty()) else emptySet()
+                dictionary.learned = learned
+                if (!learning) typedWord = ""
+            }
         }
         lifecycleScope.launch {
             store.data.collect { config ->
@@ -295,8 +309,9 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         val version = buffer.version
         val words = dictionary
         val predict = prefs?.enabled(13) == true
+        val autoCorrect = prefs?.enabled(6) == true
         lookup = lifecycleScope.launch {
-            val result = withContext(Dispatchers.Default) { words.suggest(text,predict) }
+            val result = withContext(Dispatchers.Default) { words.suggest(text,predict,autoCorrect) }
             if (version == buffer.version && active && !privateField) {
                 hintVersion = version
                 hints = result
@@ -315,6 +330,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     }
 
     fun resetEdits() {
+        typedWord = ""
         lastSpace = -1000L
         pending = null
         skipCorrection = false
@@ -353,7 +369,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
 
     fun glide(trace: List<Knot>, capital: Boolean, caps: Boolean): Boolean {
         if (!active || !canGlide) return false
-        val choices = dictionary.glide(trace,russian).map { word ->
+        val choices = dictionary.glide(trace,russian,buffer.before.orEmpty()).map { word ->
             when {
                 caps -> word.uppercase()
                 capital || word == "i" -> word.replaceFirstChar { it.uppercase() }
@@ -413,25 +429,46 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         val now = SystemClock.uptimeMillis()
         val elapsed = now - lastSpace
         val current = before.takeLastWhile(Char::isLetter)
-        val fixed = when {
-            skipCorrection || prefs?.enabled(6) != true || !canCorrect(before,current) -> null
-            hintVersion == buffer.version && hints.correction != null -> hints.correction
-            else -> dictionary.correct(current)
-        }
+        val fixed = if (!skipCorrection && prefs?.enabled(6) == true && canCorrect(before,current))
+            dictionary.automaticCorrection(current) else null
+        val learn = learning && current.isNotEmpty() && current == typedWord && canCorrect(before,current)
         resetEdits()
         if (prefs?.enabled(9) == true && doubleSpace(before,elapsed) && replaceSuffix(" ",". ")) return
         if (fixed != null && replaceSuffix(current, fixed + " ")) {
             pending = Correction(current, fixed, before.dropLast(current.length).takeLast(32))
-        } else send(" ")
+        } else if (send(" ") && learn) {
+            lifecycleScope.launch {
+                try {
+                    learningStore.edit { state ->
+                        if (state[learningEnabled] == true) {
+                            state[learnedCounts] = learnWord(state[learnedCounts].orEmpty(),current)
+                        }
+                    }
+                } catch (_: IOException) {
+                    // Typing is already committed. Retry learning on the next use.
+                }
+            }
+        }
         lastSpace = now
     }
 
-    fun send(value: String) {
-        val ic = currentInputConnection ?: return
+    fun typeLetter(value: String) {
+        val before = buffer.before
+        val suffix = typedWord
+        val tracking = learning && active && !privateField && before != null && buffer.cursor >= 0 &&
+            (if (suffix.isEmpty()) before.isEmpty() && buffer.cursor == 0 ||
+                before.lastOrNull()?.let { it.isWhitespace() || it in "«“(\"" } == true
+            else before.endsWith(suffix)) && suffix.length < 32
+        if (send(value) && tracking) typedWord = suffix + value
+    }
+
+    fun send(value: String): Boolean {
+        val ic = currentInputConnection ?: return false
         resetEdits()
         if (value.length <= 32000) {
-            if (ic.commitText(value,1)) edited(0,value)
-            return
+            val committed = ic.commitText(value,1)
+            if (committed) edited(0,value)
+            return committed
         }
         var start = 0
         while (start < value.length) {
@@ -441,6 +478,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
             start = end
         }
         if (start > 0) edited(0, if (start == value.length) value else value.substring(0,start))
+        return start == value.length
     }
 
     fun eraseWord() {

@@ -75,6 +75,7 @@ public final class KeyboardCheck extends Instrumentation {
             waitFor("home",() -> text("Моя клавиатура"));
             waitFor("active performance mode",() -> text("Максимальный"));
             runBurst("fast");
+            checkLearning();
             checkGlide();
             checkStudio();
             checkSymbols();
@@ -330,6 +331,56 @@ public final class KeyboardCheck extends Instrumentation {
         });
         Bundle data = new Bundle();
         data.putString("stream","Neki: settings search and toolbar reorder verified\n");
+        sendStatus(0,data);
+    }
+
+    private void openLearningSettings() {
+        launch();
+        tap(center(waitFor("search settings",() -> described("Поиск настроек"))));
+        Bundle args = new Bundle();
+        args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,"обучение");
+        require(waitFor("search field",this::field).performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args),
+                "Cannot find learning settings");
+        clickText("Словарь");
+        waitFor("local learning",() -> text("Локальное обучение"));
+    }
+
+    private void checkLearning() {
+        openLearningSettings();
+        String toggle = "Запоминать набранные слова";
+        clickText(toggle);
+        waitFor("learning enabled",() -> {
+            AccessibilityNodeInfo node = control(toggle);
+            return node != null && node.isChecked() ? node : null;
+        });
+        launch();
+        openEditor("learning");
+        for (int repeat = 0; repeat < 2; repeat++) {
+            for (String letter : new String[]{"ф","ы","ж","ф"}) tap(boardControl(letter));
+            tap(boardControl("Русский"));
+        }
+        waitFor("typed words",() -> {
+            ui.clearCache();
+            AccessibilityNodeInfo editor = field();
+            return editor != null && "Фыжф фыжф ".equals(String.valueOf(editor.getText())) ? editor : null;
+        });
+        launch();
+        openEditor("learned suggestion");
+        for (String letter : new String[]{"ф","ы","ж"}) tap(boardControl(letter));
+        boardControl("Фыжф");
+        openLearningSettings();
+        waitFor("one learned word",() -> text("Выучено слов: 1"));
+        clickText("Очистить выученное");
+        AccessibilityNodeInfo confirm = waitFor("clear dialog button",() -> {
+            ui.clearCache();
+            return find(ui.getRootInActiveWindow(), n ->
+                    "Очистить".equals(String.valueOf(n.getText())) && n.isClickable());
+        });
+        require(confirm.performAction(AccessibilityNodeInfo.ACTION_CLICK),"Clear was not confirmed");
+        waitFor("no learned words",() -> text("Выучено слов: 0"));
+        clickText(toggle);
+        Bundle data = new Bundle();
+        data.putString("stream","Neki: local learning, suggestion and clearing verified\n");
         sendStatus(0,data);
     }
 
