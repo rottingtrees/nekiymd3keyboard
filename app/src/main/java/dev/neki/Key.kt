@@ -27,7 +27,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -94,7 +94,7 @@ fun KeyHost(p: Preferences, session: Int = 0, content: @Composable () -> Unit) {
     val colors = remember(p,scheme) { keyboardColors(p,scheme) }
     val style = remember(p,colors,face,small) { KeyStyle(p,colors,face,small) }
     CompositionLocalProvider(LocalKeys provides host, LocalKeyStyle provides style, LocalKeyColors provides colors) {
-        Box(Modifier.fillMaxWidth().onGloballyPositioned { host.coordinates = it }) {
+        Box(Modifier.fillMaxWidth().onPlaced { host.coordinates = it }) {
             content()
             if (p[glideEnabled] == true && host.showTrail) {
                 val ink = p[traceColor]?.let { Color(it) } ?: scheme.primary
@@ -116,8 +116,11 @@ fun KeyHost(p: Preferences, session: Int = 0, content: @Composable () -> Unit) {
 @Composable
 private fun BoxScope.KeyPreview(host: KeySurface) {
     val c = MaterialTheme.colorScheme
-    val style = TextStyle(fontFamily = LocalKeyStyle.current.face, fontSize = 23.sp)
+    val keys = LocalKeyStyle.current
+    val style = TextStyle(fontFamily = keys.face, fontSize = 23.sp,textGeometricTransform = keys.transform)
     val measurer = rememberTextMeasurer(cacheSize = 64)
+    val accent = keys.colors.enter
+    val onAccent = accent.ink()
     // Bound damage to the popup instead of a transparent keyboard-sized
     // layer. The longest alternate strip has four cells on either layout.
     Canvas(Modifier.align(AbsoluteAlignment.TopLeft).size(152.dp,44.dp).graphicsLayer {
@@ -128,16 +131,22 @@ private fun BoxScope.KeyPreview(host: KeySurface) {
         val bubble = host.bubble ?: return@Canvas
         val start = Offset.Zero
         val cell = Size(38.dp.roundToPx().toFloat(),44.dp.toPx())
-        val corner = CornerRadius(19.dp.toPx())
+        val single = bubble.text.length == 1
+        val corner = CornerRadius((if (single) 15 else 21).dp.toPx())
         val plate = Size(cell.width * bubble.text.length,cell.height)
-        drawRoundRect(Color.Black.copy(alpha = .16f),Offset(0f,2.dp.toPx()),plate,corner)
-        drawRoundRect(if (bubble.selected < 0) c.primary else c.inverseSurface,start,plate,corner)
+        drawRoundRect(Color.Black.copy(alpha = .18f),Offset(0f,2.dp.toPx()),plate,corner)
+        drawRoundRect(if (bubble.selected < 0) accent else c.inverseSurface,start,plate,corner)
+        if (single) {
+            val y = cell.height - 3.dp.toPx()
+            drawLine(onAccent.copy(alpha = .65f),Offset(cell.width*.38f,y),Offset(cell.width*.62f,y),
+                strokeWidth = 2.dp.toPx(),cap = StrokeCap.Round)
+        }
         bubble.text.forEachIndexed { i, ch ->
             val pos = Offset(start.x + i * cell.width,start.y)
             val selected = i == bubble.selected
-            if (selected) drawRoundRect(c.primary,pos,cell,corner)
-            val glyph = measurer.measure(ch.toString(),style = style,softWrap = false,maxLines = 1)
-            drawText(glyph,color = if (selected || bubble.selected < 0) c.onPrimary else c.inverseOnSurface,
+            if (selected) drawRoundRect(accent,pos,cell,corner)
+            val glyph = measurer.measure(ch.toString(),style = style,softWrap = false,maxLines = 1, constraints = Constraints(maxWidth = cell.width.toInt()))
+            drawText(glyph,color = if (selected || bubble.selected < 0) onAccent else c.inverseOnSurface,
                 topLeft = pos + Offset((cell.width - glyph.size.width) * .5f,(cell.height - glyph.size.height) * .5f))
         }
     }
@@ -160,7 +169,7 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
     val style = LocalKeyStyle.current
     val touch = remember(style) { KeyPress(scope,style) }
     Box(Modifier.weight(width).height(size)
-        .onGloballyPositioned { anchor.coordinates = it }
+        .onPlaced { anchor.coordinates = it }
         .semantics { onClick { host.order.settle(); action(label); true } }
         .pointerInput(label.lowercase(), alternatives.lowercase(), host, gesture, touch, swipe != null) {
             val direct = swipe == null && host.order.immediate(host.fast,label,alternatives,special)
@@ -174,7 +183,7 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                 val position = if (!special && (host.preview || alternatives.isNotEmpty() || swipe != null)) {
                     val parent = host.coordinates
                     val key = anchor.coordinates
-                    if (parent != null && key != null) parent.localPositionOf(key,Offset.Zero) else Offset.Zero
+                    if (parent?.isAttached == true && key?.isAttached == true) parent.localPositionOf(key,Offset.Zero) else Offset.Zero
                 } else Offset.Zero
                 val center = position.x + this.size.width / 2f
                 val top = (position.y - rise).roundToInt().coerceAtLeast(0)

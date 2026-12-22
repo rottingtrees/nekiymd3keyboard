@@ -5,6 +5,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.*
@@ -62,14 +63,29 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
         (!search && p.enabled(8) && ime.capitalize && !suppressAuto))
     val displayShift = if (shift == 2) 2 else if (upper()) 1 else 0
     val panelMs = p.panelDuration
-    val transition = remember { Animatable(1f) }
-    var firstFrame by remember(ime.session) { mutableStateOf(true) }
+    var priorPanel by remember(ime.session) { mutableStateOf(panel) }
+    var priorLayer by remember(ime.session) { mutableIntStateOf(layer) }
+    var priorRussian by remember(ime.session) { mutableStateOf(useRussian) }
+    val shiftX = remember(ime.session) { Animatable(0f) }
+    val shiftY = remember(ime.session) { Animatable(0f) }
     LaunchedEffect(panel, layer, useRussian, ime.session, panelMs) {
-        if (firstFrame || panelMs == 0) transition.snapTo(1f) else {
-            transition.snapTo(0f)
-            transition.animateTo(1f,tween(panelMs))
+        val opening = panel != priorPanel
+        val horizontal = when {
+            opening -> 0f
+            layer != priorLayer -> if (layer > priorLayer) 18f else -18f
+            useRussian != priorRussian -> if (useRussian) -18f else 18f
+            else -> 0f
         }
-        firstFrame = false
+        priorPanel = panel
+        priorLayer = layer
+        priorRussian = useRussian
+        shiftX.snapTo(0f)
+        shiftY.snapTo(0f)
+        if (panelMs > 0 && (opening || horizontal != 0f)) {
+            val axis = if (opening) shiftY else shiftX
+            axis.snapTo(if (!opening) horizontal else if (panel.isEmpty()) -10f else 14f)
+            axis.animateTo(0f,tween(panelMs + 40))
+        }
     }
     val rows = when (layer) {
         1 -> symbols
@@ -147,10 +163,9 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
                 }
                 val area = size * rowCount
                 Column(Modifier.fillMaxWidth().then(if (panelMs > 0) Modifier.graphicsLayer {
-                    alpha = .45f + .55f * transition.value
-                    translationY = (1f - transition.value) * 7.dp.toPx()
-                    scaleX = .975f + .025f * transition.value
-                    scaleY = scaleX
+                    translationX = shiftX.value.dp.toPx()
+                    translationY = shiftY.value.dp.toPx()
+                    alpha = 1f - (kotlin.math.abs(shiftX.value) + kotlin.math.abs(shiftY.value)) * .021f
                 } else Modifier)) {
                     when (panel) {
                         "clips" -> Surface(shape = RoundedCornerShape(18.dp)) {
@@ -279,7 +294,7 @@ private fun Toolbar(ime: Keyboard, panel: String, query: String, target: String,
     val hasContent = panel.isEmpty() && (offerPaste || hints.words.isNotEmpty())
     var showTools by remember(panel,hasContent) { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().height(46.dp).padding(horizontal = 5.dp,vertical = 3.dp)
-        .background(c.board.copy(alpha = .64f),RoundedCornerShape(50)),
+        .background(lerp(c.board,ink,.065f).copy(alpha = .86f),RoundedCornerShape(50)),
         verticalAlignment = Alignment.CenterVertically) {
         when {
             panel == "search" -> {
@@ -320,12 +335,18 @@ private fun Toolbar(ime: Keyboard, panel: String, query: String, target: String,
                 remember(order) { toolSequence(order) }.forEach { tool ->
                     val id = tool.id
                     val title = tool.icon(hand)
+                    val active = panel == id || (tool == Tool.HAND && hand != 0)
+                    val fill = when {
+                        active -> c.action
+                        tool == Tool.SETTINGS -> lerp(c.board,ink,.13f)
+                        else -> Color.Transparent
+                    }
                     Surface(onClick = {
                         showTools = false
                         select(id)
-                    }, modifier = Modifier.weight(1f).padding(2.dp), shape = RoundedCornerShape(if (panel == id) 36 else 50),
-                        color = if (panel == id) c.action else Color.Transparent,
-                        contentColor = if (panel == id) c.symbol else ink.copy(alpha=.85f)) {
+                    }, modifier = Modifier.weight(if (active) 1.16f else 1f).padding(2.dp),
+                        shape = RoundedCornerShape(if (active) 32 else 50),
+                        color = fill,contentColor = if (active) c.symbol else ink.copy(alpha=.90f)) {
                         Box(Modifier.height(38.dp),contentAlignment = Alignment.Center) {
                             KeyLabel(title,LocalContentColor.current)
                         }

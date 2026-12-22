@@ -58,6 +58,7 @@ public final class KeyboardCheck extends Instrumentation {
         Bundle result = new Bundle();
         try {
             ui = getUiAutomation();
+            require(android.animation.ValueAnimator.areAnimatorsEnabled(),"Android animations disabled");
             AccessibilityServiceInfo info = ui.getServiceInfo();
             info.eventTypes = AccessibilityEvent.TYPES_ALL_MASK;
             info.notificationTimeout = 0;
@@ -315,6 +316,7 @@ public final class KeyboardCheck extends Instrumentation {
         waitFor("filtered list",() -> text("Шрифты") == null ? text("Панель") : null);
         clickText("Панель");
         waitFor("toolbar editor",() -> text("Исходный порядок"));
+        SystemClock.sleep(350);
         PointF first = center(waitFor("keyboard button",() -> described("Клавиатура вправо")));
         tap(first);
         waitFor("toolbar item moved",() -> {

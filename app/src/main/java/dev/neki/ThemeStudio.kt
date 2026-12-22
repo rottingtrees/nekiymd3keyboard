@@ -44,7 +44,9 @@ class ThemeReveal(private val view: View) {
         running?.cancel()
         old = null
     }
-    fun capture() {
+    private var origin: Pair<Float,Float>? = null
+    fun capture(point: Pair<Float,Float>?) {
+        origin = point
         clear()
         if (!ValueAnimator.areAnimatorsEnabled() || !view.isLaidOut || view.width <= 0 || view.height <= 0) return
         val scale = minOf(1f,1440f / maxOf(view.width,view.height))
@@ -61,9 +63,11 @@ class ThemeReveal(private val view: View) {
     fun play() {
         val bitmap = old ?: return
         old = null
-        val x = view.width * .5f
-        val y = view.height * .32f
-        val radius = hypot(x,view.height - y)
+        val location = IntArray(2)
+        view.getLocationOnScreen(location)
+        val x = origin?.let { (it.first - location[0]).coerceIn(0f,view.width.toFloat()) } ?: view.width * .5f
+        val y = origin?.let { (it.second - location[1]).coerceIn(0f,view.height.toFloat()) } ?: view.height * .32f
+        val radius = hypot(maxOf(x,view.width - x),maxOf(y,view.height - y)) + 1f
         val overlay = object : BitmapDrawable(view.resources,bitmap) {
             private val mask = Path()
             fun expand(progress: Float) {
@@ -82,7 +86,7 @@ class ThemeReveal(private val view: View) {
         overlay.paint.isFilterBitmap = true
         view.overlay.add(overlay)
         running = ValueAnimator.ofFloat(0f,1f).apply {
-            duration = 480
+            duration = 440
             interpolator = DecelerateInterpolator()
             addUpdateListener { overlay.expand(it.animatedValue as Float) }
             addListener(object : AnimatorListenerAdapter() {

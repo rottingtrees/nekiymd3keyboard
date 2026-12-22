@@ -10,6 +10,7 @@ class ThemeFilesTest {
         for (design in designs) {
             val source = mutablePreferencesOf()
             source.applyDesign(design)
+            source[gradientAngle] = 315
             source[smallFace] = "rubik"
             source[mainFace] = "c".repeat(64)
             source[picture] = "a".repeat(64)

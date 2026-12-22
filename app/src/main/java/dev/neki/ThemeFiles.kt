@@ -106,7 +106,7 @@ object ThemeFiles {
         pictureShade to 0..100, pressDepth to 0..18, pressSpeed to 0..100, bounce to 0..100,
         actionRadius to 0..50, actionOpacity to 0..100, labelX to -4..4, labelY to -6..6,
         hintX to -8..8, hintY to -3..5, edgeWidth to 1..4, keyShadow to 0..4,
-        gradientMix to 0..100, photoBlur to 0..24
+        gradientAngle to 0..360, gradientMix to 0..100, photoBlur to 0..24
     )
     private val colors = listOf(seed,gradientEnd) + PaintPart.entries.map { it.key }
     private val switches = listOf(motion,pressLight,slanted) +

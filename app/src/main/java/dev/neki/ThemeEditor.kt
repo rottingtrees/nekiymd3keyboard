@@ -1,6 +1,9 @@
 package dev.neki
 
 import android.os.Build
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import kotlin.math.roundToInt
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
@@ -49,7 +52,9 @@ fun ColorDialog(title: String, initial: Color, cancel: () -> Unit, apply: (Int?)
     fun components(code: Int) = FloatArray(3).also { android.graphics.Color.colorToHSV(code,it) }
     var hsv by remember { mutableStateOf(components(initial.toArgb())) }
     var input by remember { mutableStateOf(hex(initial.toArgb())) }
-    val selected = Color(android.graphics.Color.HSVToColor(hsv))
+    var rgb by remember { mutableStateOf(false) }
+    val code = if (input.length == 6) input.toInt(16) or 0xff000000.toInt() else android.graphics.Color.HSVToColor(hsv)
+    val selected = Color(code)
     AlertDialog(onDismissRequest = cancel,title = { Text(title) },text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Box(Modifier.fillMaxWidth().height(62.dp).background(selected,RoundedCornerShape(18.dp)),
@@ -62,12 +67,26 @@ fun ColorDialog(title: String, initial: Color, cancel: () -> Unit, apply: (Int?)
                 if (input.length == 6) hsv = components(input.toInt(16) or 0xff000000.toInt())
             },singleLine = true, label = { Text("HEX") },prefix = { Text("#") },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters))
-            listOf("Тон","Насыщенность","Яркость").forEachIndexed { index, label ->
-                val max = if (index == 0) 360f else 1f
-                Text(label,style = MaterialTheme.typography.labelMedium,modifier = Modifier.padding(top = 8.dp))
-                Slider(hsv[index],{ value ->
-                    hsv = hsv.copyOf().apply { this[index] = value }
-                    input = hex(android.graphics.Color.HSVToColor(hsv))
+            Options(listOf("HSV","RGB"),if (rgb) 1 else 0) { rgb = it == 1 }
+            val labels = if (rgb) listOf("Красный","Зелёный","Синий") else listOf("Тон","Насыщенность","Яркость")
+            labels.forEachIndexed { index, label ->
+                val max = if (rgb) 255f else if (index == 0) 360f else 100f
+                val factor = if (index == 0) 1f else 100f
+                val current = if (rgb) rgbChannel(code,index).toFloat() else hsv[index] * factor
+                val suffix = if (rgb) "" else if (index == 0) "°" else "%"
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(label,Modifier.weight(1f),style = MaterialTheme.typography.labelLarge)
+                    Text("${current.roundToInt()}$suffix",style = MaterialTheme.typography.labelLarge)
+                }
+                Slider(current.coerceIn(0f,max),{ value ->
+                    if (rgb) {
+                        val next = withChannel(code,index,value.roundToInt())
+                        hsv = components(next)
+                        input = hex(next)
+                    } else {
+                        hsv = hsv.copyOf().apply { this[index] = value / factor }
+                        input = hex(android.graphics.Color.HSVToColor(hsv))
+                    }
                 },valueRange = 0f..max)
             }
             TextButton({ apply(null) }) { Text("Вернуть автоматический цвет") }
@@ -146,10 +165,23 @@ fun Editor.ColorEditor() {
     SectionTitle("Градиент фона")
     Group {
         Slide("Интенсивность",gradientMix,0,0..100,"%")
+        val angle = draft[gradientAngle]
         val end = p[gradientEnd]?.let { Color(it) } ?: scheme.action
+        Box(Modifier.fillMaxWidth().height(48.dp).background(
+            gradientBrush(scheme.board,end,angle),RoundedCornerShape(16.dp)))
+        Slide("Угол",gradientAngle,45,0..360,"°") {
+            if ((this[gradientMix] ?: 0) == 0) this[gradientMix] = 60
+        }
+        Options(listOf("Авто","→","↘","↓","↙","←","↖","↑","↗"),
+            if (angle == null) 0 else if (angle % 45 == 0) 1 + angle % 360 / 45 else -1) { i ->
+            change {
+                if (i == 0) remove(gradientAngle) else this[gradientAngle] = (i - 1) * 45
+                if ((this[gradientMix] ?: 0) == 0) this[gradientMix] = 60
+            }
+        }
         var choosing by remember { mutableStateOf(false) }
         TextButton({ choosing = true }) {
-            Box(Modifier.size(28.dp).background(Brush.linearGradient(listOf(scheme.board,end)),CircleShape))
+            Box(Modifier.size(28.dp).background(gradientBrush(scheme.board,end,angle),CircleShape))
             Text("  Второй цвет")
         }
         if (choosing) ColorDialog("Второй цвет",end,{ choosing = false }) { value ->
@@ -250,13 +282,22 @@ fun Editor.ThemeShelf() {
     }
     Note("Экспорт включает фоновое фото. Собственные шрифты устанавливаются отдельно. Слова и буфер в файл не попадают.")
     if (items.isNotEmpty()) SectionTitle("Сохранённые")
-    items.forEach { (label,raw) ->
-        val look = remember(raw) { ThemeFiles.decode(JSONObject(raw)) }
-        Group {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(label,Modifier.weight(1f))
-                TextButton({ applyTheme { ThemeFiles.apply(this,look) } }) { Text("Применить") }
-                IconButton({ removeName = label }) { Glyph(R.drawable.ic_close,"Удалить тему") }
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        items(items,key = { it.first }) { (label,raw) ->
+            val look = remember(raw) { ThemeFiles.decode(JSONObject(raw)) }
+            Surface(Modifier.width(232.dp),shape = RoundedCornerShape(26.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                Column(Modifier.padding(10.dp)) {
+                    NekiTheme(look) { ThemeMiniature(look) }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(label,Modifier.weight(1f).padding(start = 8.dp),maxLines = 2,
+                            style = MaterialTheme.typography.titleMedium)
+                        IconButton({ removeName = label }) { Glyph(R.drawable.ic_close,"Удалить тему $label") }
+                    }
+                    FilledTonalButton({ applyTheme { ThemeFiles.apply(this,look) } },Modifier.fillMaxWidth()) {
+                        Text("Применить")
+                    }
+                }
             }
         }
     }
@@ -300,6 +341,43 @@ private fun Editor.PhotoPalette(id: String) {
                     val selected = p[seed] == rgb && !p.enabled(0)
                     Glyph(if (selected) R.drawable.ic_done else R.drawable.ic_palette,
                         "Цвет #%06X".format(rgb and 0xffffff),color.ink())
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemeMiniature(look: Preferences) {
+    val c = keyboardColors(look,MaterialTheme.colorScheme)
+    val keyRadius = when (look[shapeKey]) {
+        1 -> 0
+        2 -> 50
+        else -> look[radius] ?: 34
+    }
+    val keyShape = RoundedCornerShape(keyRadius)
+    val actionShape = RoundedCornerShape(look[actionRadius] ?: (keyRadius * 1.65f).roundToInt().coerceAtMost(50))
+    CompositionLocalProvider(LocalKeyColors provides c) {
+        BoardBackground(look,Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))) {
+            Column(Modifier.padding(8.dp),verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                val rows = if (look.enabled(2)) listOf("1234567890") + russian else russian
+                rows.forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        row.forEach { letter ->
+                            val fill = if (look[shapeKey] == 3) Color.Transparent
+                                else c.key.copy(alpha = (look[keyOpacity] ?: 100)/100f)
+                            Box(Modifier.weight(1f).height(21.dp).background(fill,keyShape),
+                                contentAlignment = Alignment.Center) {
+                                Text(letter.toString(),fontSize = 9.sp,lineHeight = 11.sp,color = c.ink,maxLines = 1)
+                            }
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    listOf(c.action,c.space,c.enter).forEachIndexed { i,color ->
+                        Box(Modifier.weight(if (i == 1) 3f else 1f).height(20.dp)
+                            .background(color.copy(alpha = (look[actionOpacity] ?: 100)/100f),actionShape))
+                    }
                 }
             }
         }

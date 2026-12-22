@@ -4,6 +4,10 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.view.MotionEvent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
@@ -34,6 +38,14 @@ import kotlinx.coroutines.*
 import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
+    var revealOrigin: Pair<Float,Float>? = null
+        private set
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_UP) revealOrigin = event.rawX to event.rawY
+        return super.dispatchTouchEvent(event)
+    }
+
     private var selected by mutableStateOf(false)
     private var enabled by mutableStateOf(false)
 
@@ -85,7 +97,7 @@ class Editor(val ctx: Context, val p: Preferences, val scope: CoroutineScope,
     fun applyTheme(block: MutablePreferences.() -> Unit) {
         val result = p.toMutablePreferences().apply(block)
         if (result == p) return
-        if (p.animateTheme) reveal.capture()
+        if (p.animateTheme) reveal.capture((ctx as? MainActivity)?.revealOrigin)
         change(block)
     }
     var draft by mutableStateOf(p)
@@ -111,11 +123,20 @@ private fun Studio(p: Preferences, selected: Boolean, enabled: Boolean) {
     }
     val editor = remember(p,ctx,reveal) { Editor(ctx,p,scope,reveal) }
     val section = page
+    val arrival = remember(section) { Animatable(if (p[animations] != false) 0f else 1f) }
+    LaunchedEffect(arrival) {
+        if (arrival.value < 1f) arrival.animateTo(1f,tween(210))
+    }
+    val entrance = if (p[animations] == false) Modifier else Modifier.graphicsLayer {
+        val remaining = 1f - arrival.value
+        alpha = 1f - .35f * remaining
+        translationX = (if (section == null) -14 else 18).dp.toPx() * remaining
+    }
     BackHandler(section != null) { page = null }
     Surface(Modifier.fillMaxSize(),color = MaterialTheme.colorScheme.background) {
         Column(Modifier.safeDrawingPadding()) {
             if (section == null) {
-                Home(editor,selected,enabled) { page = it }
+                Home(editor,selected,enabled,entrance) { page = it }
                 return@Column
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp,vertical = 6.dp),
@@ -150,7 +171,7 @@ private fun Studio(p: Preferences, selected: Boolean, enabled: Boolean) {
             val docked = section.preview && tall && WindowInsets.ime.getBottom(LocalDensity.current) == 0
             if (docked) LivePreview(editor)
             key(section) {
-                Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
+                Column(Modifier.fillMaxWidth().weight(1f).then(entrance).verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp,vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (section.preview && !docked) LivePreview(editor)
@@ -182,10 +203,10 @@ fun Glyph(id: Int, label: String? = null, color: Color = LocalContentColor.curre
 }
 
 @Composable
-private fun Home(editor: Editor, selected: Boolean, enabled: Boolean, open: (Page) -> Unit) {
+private fun Home(editor: Editor, selected: Boolean, enabled: Boolean, entrance: Modifier, open: (Page) -> Unit) {
     val c = MaterialTheme.colorScheme
     val ctx = editor.ctx
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(18.dp),
+    Column(Modifier.fillMaxWidth().then(entrance).verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Image(painterResource(R.drawable.neki),null,Modifier.size(46.dp))
@@ -193,15 +214,21 @@ private fun Home(editor: Editor, selected: Boolean, enabled: Boolean, open: (Pag
                 style = MaterialTheme.typography.headlineLarge,fontWeight = FontWeight.Bold)
             SearchSettings(open)
             Surface(shape = RoundedCornerShape(50), color = c.secondaryContainer) {
-                Text("1.9",Modifier.padding(horizontal = 14.dp, vertical = 6.dp),style = MaterialTheme.typography.labelLarge)
+                Text(BuildConfig.VERSION_NAME,Modifier.padding(horizontal = 14.dp, vertical = 6.dp),style = MaterialTheme.typography.labelLarge)
             }
         }
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp))
             .background(Brush.linearGradient(listOf(c.primaryContainer,c.tertiaryContainer)))
             .padding(18.dp),verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(if (selected) "Neki активна" else if (enabled) "Выберите Neki" else "Подключите Neki",
-                color = c.onPrimaryContainer,style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(38.dp).background(c.primary,RoundedCornerShape(14.dp)),
+                    contentAlignment = Alignment.Center) {
+                    Glyph(if (selected) R.drawable.ic_done else R.drawable.ic_keyboard,color = c.onPrimary)
+                }
+                Text(if (selected) "Neki активна" else if (enabled) "Выберите Neki" else "Подключите Neki",
+                    Modifier.weight(1f).padding(start = 12.dp),color = c.onPrimaryContainer,
+                    style = MaterialTheme.typography.titleLarge,fontWeight = FontWeight.SemiBold)
+            }
             if (!enabled) {
                 Text("История буфера хранится на устройстве. Её можно отключить в разделе «Ввод».",
                     color = c.onPrimaryContainer, style = MaterialTheme.typography.bodyMedium)
@@ -215,25 +242,37 @@ private fun Home(editor: Editor, selected: Boolean, enabled: Boolean, open: (Pag
             TestEditor()
         }
         Text("Моя клавиатура",style = MaterialTheme.typography.titleLarge,fontWeight = FontWeight.SemiBold)
-        for (pair in Page.entries.chunked(2)) {
-            Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                pair.forEach { section ->
-                    Surface(onClick = { open(section) }, modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(24.dp),color = c.surfaceVariant.copy(alpha = .54f)) {
-                        Column(Modifier.padding(14.dp),verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
-                                val soft = section.ordinal % 3 == 1
-                                Box(Modifier.size(42.dp).background(if (soft) c.tertiaryContainer else c.primaryContainer,
-                                    RoundedCornerShape(if (soft) 50 else 36)),contentAlignment = Alignment.Center) {
-                                    Glyph(section.icon,color = if (soft) c.onTertiaryContainer else c.onPrimaryContainer)
+        val groups = listOf(
+            listOf(Page.COLORS,Page.KEYS,Page.FONTS,Page.PRESS,Page.THEMES,Page.SPEED),
+            listOf(Page.INPUT,Page.WORDS,Page.TOOLS),
+            listOf(Page.BACKUP,Page.DIAGNOSTICS)
+        )
+        groups.forEachIndexed { group, pages ->
+            if (group > 0) SectionTitle(if (group == 1) "Набор текста" else "Данные и поддержка")
+            Column(Modifier.clip(RoundedCornerShape(28.dp)),verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                for (pair in pages.chunked(2)) {
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        pair.forEach { section ->
+                            val featured = section == Page.COLORS || section == Page.THEMES
+                            Surface(onClick = { open(section) },modifier = Modifier.weight(1f).fillMaxHeight(),
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (featured) c.secondaryContainer else c.surfaceContainerHigh) {
+                                Column(Modifier.padding(12.dp),verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Box(Modifier.size(38.dp).background(
+                                            if (featured) c.secondary else c.primaryContainer,
+                                            RoundedCornerShape(if (featured) 50 else 14)),
+                                            contentAlignment = Alignment.Center) {
+                                            Glyph(section.icon,color = if (featured) c.onSecondary else c.onPrimaryContainer)
+                                        }
+                                        Spacer(Modifier.weight(1f))
+                                        Glyph(R.drawable.ic_chevron,color = c.onSurfaceVariant)
+                                    }
+                                    Text(section.title,style = MaterialTheme.typography.titleMedium,fontWeight = FontWeight.Bold)
+                                    Text(if (section == Page.SPEED) editor.p.profile().title else section.subtitle,
+                                        color = c.onSurfaceVariant,style = MaterialTheme.typography.bodySmall)
                                 }
-                                Spacer(Modifier.weight(1f))
-                                Glyph(R.drawable.ic_chevron,color = c.onSurfaceVariant)
                             }
-                            Text(section.title,style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold)
-                            Text(if (section == Page.SPEED) editor.p.profile().title else section.subtitle,
-                                color = c.onSurfaceVariant,style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
@@ -305,7 +344,7 @@ fun Editor.Toggle(label: String,k: Preferences.Key<Boolean>,default: Boolean) {
 
 @Composable
 fun Editor.Slide(title: String,k: Preferences.Key<Int>,default: Int,range: IntRange,unit: String = "dp",
-                 step: Int = 1) {
+                 step: Int = 1, after: (MutablePreferences.() -> Unit)? = null) {
     val value = p[k] ?: default
     var current by remember(k,value) { mutableIntStateOf(value) }
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -316,10 +355,10 @@ fun Editor.Slide(title: String,k: Preferences.Key<Int>,default: Int,range: IntRa
         val next = ((it / step).roundToInt() * step).coerceIn(range)
         if (current != next) {
             current = next
-            draft = p.toMutablePreferences().apply { this[k] = next }
+            draft = p.toMutablePreferences().apply { this[k] = next; after?.invoke(this) }
         }
     },valueRange = range.first.toFloat()..range.last.toFloat(),
-        onValueChangeFinished = { save(k,current) })
+        onValueChangeFinished = { change { this[k] = current; after?.invoke(this) } })
 }
 
 @Composable

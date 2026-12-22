@@ -5,7 +5,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -35,16 +36,16 @@ internal class KeyStyle(p: Preferences, val colors: KeyColors, val face: FontFam
     val smallSize = (p[hintSize] ?: 9).toFloat()
     val transform = if (p[slanted] == true) TextGeometricTransform(skewX = -.18f) else null
     private val rounding = (p[radius] ?: 34).coerceIn(0,50)
-    val normal = RoundedCornerShape(when (p[shapeKey]) { 1 -> 0; 2 -> 50; else -> rounding })
+    val normal = when (p[shapeKey]) { 1 -> 0; 2 -> 50; else -> rounding }
     val offsetX = (p[labelX] ?: 0).dp
     val offsetY = (p[labelY] ?: 0).dp
     val tinyX = (p[hintX] ?: 0).dp
     val tinyY = (p[hintY] ?: 0).dp
     val edge = (p[edgeWidth] ?: 1).dp
     val shadow = (p[keyShadow] ?: 0).dp
-    val function = p[actionRadius]?.let { RoundedCornerShape(it) } ?: when (p[shapeKey]) {
+    val function = p[actionRadius] ?: when (p[shapeKey]) {
         1,2 -> normal
-        else -> RoundedCornerShape((rounding * 1.65f).roundToInt().coerceAtMost(50))
+        else -> (rounding * 1.65f).roundToInt().coerceAtMost(50)
     }
     val transparent = p[shapeKey] == 3
     val border = p.enabled(1) && !transparent
@@ -54,8 +55,9 @@ internal class KeyStyle(p: Preferences, val colors: KeyColors, val face: FontFam
     val depth = if (!p.animateKeys) 0f else (p[pressDepth] ?: 5) / 100f
     private val speed = p[pressSpeed] ?: 55
     val instant = speed == 100
+    val press = androidx.compose.animation.core.tween<Float>(48)
     val release = spring<Float>(dampingRatio = 1f - (p[bounce] ?: 45) * .008f,
-        stiffness = 240f + speed * 16f, visibilityThreshold = .001f)
+        stiffness = 240f + speed * 16f, visibilityThreshold = .0025f)
 }
 
 internal val LocalKeyStyle = staticCompositionLocalOf<KeyStyle> { error("Missing key style") }
@@ -74,12 +76,15 @@ internal class KeyPress(private val scope: CoroutineScope, private val style: Ke
         pressed = value
         if (style.depth == 0f) return
         job?.cancel()
-        if (value || style.instant) {
-            scale = if (value) 1f - style.depth else 1f
-        } else {
-            job = scope.launch {
-                animate(scale,1f,animationSpec = style.release) { position,_ -> scale = position }
-            }
+        val target = if (value) 1f - style.depth else 1f
+        if (style.instant) {
+            scale = target
+            return
+        }
+        if (value) scale = minOf(scale,1f - style.depth * .55f)
+        val spec = if (value) style.press else style.release
+        job = scope.launch {
+            animate(scale,target,animationSpec = spec) { position,_ -> scale = position }
         }
     }
 }
@@ -102,7 +107,7 @@ internal fun KeyFace(label: String, alternatives: String, size: Dp, special: Boo
         accent || (gesture == "space" && c.action != c.space) -> faceColor.ink()
         else -> c.symbol
     }
-    val shape = if (special) style.function else style.normal
+    val rounding = if (special) style.function else style.normal
     val fontScale = LocalDensity.current.fontScale
     val usable = size.value - style.gap * 2 - 1f
     // Reserve the same baseline for every letter, including those without a hint.
@@ -116,25 +121,40 @@ internal fun KeyFace(label: String, alternatives: String, size: Dp, special: Boo
             scaleY = touch.scale
         } else Modifier)
         .drawWithCache {
-            val outline = shape.createOutline(this.size, layoutDirection, this)
+            val resting = this.size.minDimension * rounding / 100f
+            val delta = if (resting == 0f) this.size.minDimension * .18f else -resting * .55f
             val idle = faceColor.copy(alpha = if (special) style.specialOpacity else style.opacity)
             val flash = lerp(idle,c.active,if (style.transparent) .44f else .36f)
             val stroke = Stroke(style.edge.toPx())
             val drop = style.shadow.toPx()
             val shade = Color.Black.copy(alpha = .18f * idle.alpha)
             onDrawBehind {
-                if (drop > 0 && idle.alpha > 0) translate(top = drop) { drawOutline(outline,shade) }
-                drawOutline(outline,if (style.glow && touch.pressed) flash else idle)
-                if (style.border) drawOutline(outline,c.edge,style = stroke)
+                val amount = if (style.depth == 0f) 0f else ((1f - touch.scale) / style.depth).coerceIn(0f,1f)
+                val corner = CornerRadius(resting + delta * amount)
+                if (drop > 0 && idle.alpha > 0) translate(top = drop) { drawRoundRect(shade,cornerRadius = corner) }
+                drawRoundRect(if (style.glow && touch.pressed) flash else idle,cornerRadius = corner)
+                if (style.border) drawRoundRect(c.edge,cornerRadius = corner,style = stroke)
             }
         }, contentAlignment = Alignment.Center) {
-        Box(if (special) Modifier else Modifier.offset(style.offsetX,(band * .3f).dp + style.offsetY)) {
-            KeyLabel(label,tint,if (special) 19.sp else letterSize.sp,style.face,style.transform)
-        }
+        KeyLabel(label,tint,if (special) 19.sp else letterSize.sp,style.face,style.transform,
+            if (special) Modifier else Modifier.offset(style.offsetX,(band * .38f).dp + style.offsetY))
         if (hintBand && alternatives.isNotEmpty()) {
-            Text(alternatives.first().toString(),Modifier.align(Alignment.TopCenter).padding(top = 3.dp).offset(style.tinyX,style.tinyY),
+            Text(alternatives.first().toString(),Modifier.align(Alignment.TopCenter).padding(top = 2.dp).offset(style.tinyX,style.tinyY),
                 fontFamily = style.small, fontSize = (smallSize / fontScale).sp,
                 lineHeight = ((smallSize + 1f) / fontScale).sp, color = c.hint, maxLines = 1)
+        }
+    }
+}
+
+internal fun gradientBrush(base: Color, end: Color, degrees: Int?): Brush {
+    if (degrees == null) return Brush.linearGradient(listOf(base,end))
+    return object : ShaderBrush() {
+        override fun createShader(size: Size): Shader {
+            val (dx,dy) = gradientVector(size.width,size.height,degrees)
+            val cx = size.width / 2
+            val cy = size.height / 2
+            return android.graphics.LinearGradient(cx-dx,cy-dy,cx+dx,cy+dy,
+                base.toArgb(),end.toArgb(),android.graphics.Shader.TileMode.CLAMP)
         }
     }
 }
@@ -148,9 +168,10 @@ fun BoardBackground(p: Preferences, modifier: Modifier = Modifier, content: @Com
     val mix = (p[gradientMix] ?: 0)/100f
     val end = p[gradientEnd]?.let { Color(it) } ?: c.action
     val base = c.board.copy(alpha = opacity)
-    val brush = remember(base,end,mix) {
+    val angle = p[gradientAngle]
+    val brush = remember(base,end,mix,angle) {
         if (mix == 0f) SolidColor(base)
-        else Brush.linearGradient(listOf(base,lerp(base,end.copy(alpha = opacity),mix)))
+        else gradientBrush(base,lerp(base,end.copy(alpha = opacity),mix),angle)
     }
     Box(modifier.background(brush)) {
         if (id != null) key(id) {

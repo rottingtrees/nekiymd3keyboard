@@ -19,6 +19,11 @@ adb install "$apk" | grep Success
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 adb shell settings put secure show_ime_with_hard_keyboard 1
+if [[ -n "$GITHUB_ACTIONS" ]]; then
+    adb shell settings put global animator_duration_scale 1.0
+    adb shell settings get global animator_duration_scale | grep -Eq "^1(\.0)?[[:space:]]*$"
+    echo "::notice::Neki: Android animator scale 1x"
+fi
 timeout 60s adb shell am start -W dev.neki/.MainActivity
 # PackageManager delivers the IME registration asynchronously after installation.
 for attempt in {1..30}; do
