@@ -20,10 +20,32 @@ class TypingTest {
 
     @Test fun automaticCommaDoesNotSplitDecimalNumbers() {
         for (before in listOf("да","yes","«слово»","(test)")) {
-            assertEquals(", ",commaText(before,true))
-            assertEquals(",",commaText(before,false))
+            assertEquals(", ",punctuationText(before,',',true))
+            assertEquals(",",punctuationText(before,',',false))
         }
-        for (before in listOf(null,""," ",",","3","цена 123")) assertEquals(",",commaText(before,true))
+        for (before in listOf(null,""," ",",","3","цена 123")) assertEquals(",",punctuationText(before,',',true))
+    }
+
+    @Test fun punctuationRespectsEachSwitchAndStructuredText() {
+        for (mark in punctuationMarks) {
+            assertEquals("$mark ",punctuationText("слово",mark,true))
+            assertEquals("$mark",punctuationText("word",mark,false))
+            assertEquals("$mark",punctuationText("name@example.org",mark,true))
+            assertEquals("$mark",punctuationText("https://example.org",mark,true))
+        }
+        assertEquals(":",punctuationText("12",':',true))
+        assertEquals(".",punctuationText("3",'.',true))
+        assertEquals("! ",punctuationText("серьёзно?",'!',true))
+        assertTrue(sentenceStart("Готово! "))
+        assertFalse(sentenceStart("План: "))
+    }
+
+    @Test fun undoRequiresTheSamePunctuationAndContext() {
+        val correction = Correction("превет","привет","всем ",", ")
+        assertTrue(correction.matches("всем привет, "))
+        assertFalse(correction.matches("всем привет! "))
+        assertFalse(correction.matches("всем привет, я"))
+        assertFalse(correction.matches("мой привет, "))
     }
 
     @Test fun sentenceBoundaries() {

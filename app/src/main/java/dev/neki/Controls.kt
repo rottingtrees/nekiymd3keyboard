@@ -246,7 +246,6 @@ fun Editor.InputPage() {
     SectionTitle("Печать")
     Group {
         Toggle(8)
-        Toggle(14)
         Toggle(9)
         Toggle(5)
         Toggle(12)
@@ -254,6 +253,11 @@ fun Editor.InputPage() {
         Toggle(6)
     }
     Note("Для отмены автоисправления сразу нажмите удаление. Подсказки учитывают текст в этом поле, история набора не сохраняется.")
+    SectionTitle("Пробелы после знаков")
+    Group {
+        for (i in punctuationMarks.indices) Toggle(14 + i)
+    }
+    Note("В числах и времени пробелы не добавляются. Знаки подряд, например ?!, остаются вместе.")
     SectionTitle("Касания")
     Group {
         Slide("Удержание",holdTime,370,200..800,"мс",10)
@@ -327,7 +331,7 @@ fun Editor.WordPage() {
         }
     }
     HorizontalDivider()
-    Note("Частотные словари · Robyn Speer, wordfreq 3.1.1 · CC BY-SA 4.0. По 35 000 слов на язык. Источники и лицензия в assets/words.json.")
+    Note("Частотные словари · Robyn Speer, wordfreq 3.1.1 · CC BY-SA 4.0. По 50 000 слов на язык. Источники и лицензия в assets/words.json.")
 }
 
 @Composable

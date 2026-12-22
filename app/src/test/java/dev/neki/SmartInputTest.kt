@@ -28,6 +28,18 @@ class SmartInputTest {
         assertEquals("некита",d.glide(swipe,true,"").first())
     }
 
+    @Test fun missingLettersRequireASingleCommonMatch() {
+        val d = LocalDictionary(listOf("keyboard","клавиатура","painting","planting"))
+        assertEquals("Keyboard",d.automaticCorrection("Keyboad"))
+        assertEquals("клавиатура",d.automaticCorrection("клавиатра"))
+        assertNull(d.automaticCorrection("panting"))
+        assertNull(d.automaticCorrection("клавиАтра"))
+        d.personal = setOf("клавиатра")
+        assertNull(d.automaticCorrection("клавиатра"))
+        assertEquals("day",d.suggest("Have a great ").words.first())
+        assertEquals("встречи",d.suggest("До скорой ").words.first())
+    }
+
     @Test fun repeatThresholdAndBoundedLearning() {
         var entries = learnWord(emptySet(),"Неки")
         assertTrue(learnedEntries(entries).isEmpty())

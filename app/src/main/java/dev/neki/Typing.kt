@@ -16,10 +16,16 @@ fun glideCase(word: String, capital: Boolean, caps: Boolean, automatic: Boolean)
     else -> word
 }
 
-fun commaText(before: String?, enabled: Boolean): String {
-    val previous = before?.lastOrNull()
-    return if (enabled && previous != null && !previous.isDigit() &&
-        !previous.isWhitespace() && previous != ',') ", " else ","
+// Order matches the existing comma preference and the six following switches.
+const val punctuationMarks = ",.!?:;…"
+
+fun punctuationText(before: String?, mark: Char, enabled: Boolean): String {
+    val last = before?.lastOrNull() ?: return mark.toString()
+    if (!enabled || last.isWhitespace() || (last.isDigit() && mark in ",.:") ||
+        (last == ',' && mark == ',')) return mark.toString()
+    val token = before.takeLastWhile { !it.isWhitespace() }
+    if ('@' in token || "://" in token || token.startsWith("www.",true)) return mark.toString()
+    return "$mark "
 }
 
 fun doubleSpace(before: String, elapsed: Long) =
@@ -55,8 +61,10 @@ class TypingCadence {
     fun hintDelay(normal: Long) = if (rapid) maxOf(120L,normal) else normal
 }
 
-data class Correction(val original: String, val replacement: String, val before: String) {
-    fun matches(context: String) = context.endsWith(before + replacement + " ")
+data class Correction(val original: String, val replacement: String, val before: String,
+                      val separator: String = " ") {
+    val committed get() = replacement + separator
+    fun matches(context: String) = context.endsWith(before + committed)
 }
 
 // No unbounded wait for a previous finger. A second press settles the earlier

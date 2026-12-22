@@ -380,7 +380,8 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         }
         val word = choices.firstOrNull() ?: return false
         val last = buffer.before?.lastOrNull()
-        val space = last != null && (last.isLetterOrDigit() || last in ".,!?;:»)")
+        val space = last != null && (last.isLetterOrDigit() || last in "»)" ||
+            (last in punctuationMarks && spacingEnabled(last)))
         val version = buffer.version
         send(if (space) " $word" else word)
         if (version == buffer.version) return false
@@ -398,7 +399,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         val prefix = before.takeLastWhile(Char::isLetter)
         if (prefix.isEmpty() && !hints.nextWord) return
         resetEdits()
-        replaceSuffix(prefix, word + " ")
+        autoSpacePending = replaceSuffix(prefix, word + " ")
     }
 
     fun backspace() {
@@ -406,7 +407,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         resetEdits()
         val before = buffer.before
         if (undo != null && undo.matches(before.orEmpty()) &&
-            replaceSuffix(undo.replacement + " ", undo.original)) {
+            replaceSuffix(undo.committed,undo.original)) {
             skipCorrection = true
             return
         }
@@ -422,14 +423,41 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         }
     }
 
-    fun typeComma() {
-        val value = commaText(buffer.before,active && !privateField && prefs?.enabled(14) == true)
-        if (send(value)) autoSpacePending = value == ", "
+    private fun spacingEnabled(mark: Char): Boolean {
+        val index = punctuationMarks.indexOf(mark)
+        return index >= 0 && prefs?.enabled(14 + index) == true
+    }
+
+    private fun correctAtBoundary(before: String, current: String, separator: String): Boolean {
+        if (skipCorrection || prefs?.enabled(6) != true || !canCorrect(before,current)) return false
+        val fixed = dictionary.automaticCorrection(current) ?: return false
+        if (!replaceSuffix(current,fixed + separator)) return false
+        resetEdits()
+        pending = Correction(current,fixed,before.dropLast(current.length).takeLast(32),separator)
+        return true
+    }
+
+    fun typePunctuation(mark: Char) {
+        val before = buffer.before
+        if (!active || privateField || before == null) {
+            send(mark.toString())
+            return
+        }
+        // Only remove a space that this IME just inserted, never a manual one.
+        val join = autoSpacePending && before.endsWith(' ')
+        val stem = if (join) before.dropLast(1) else before
+        val value = punctuationText(stem,mark,spacingEnabled(mark))
+        if (join && replaceSuffix(" ",value)) {
+            resetEdits()
+        } else if (join || !correctAtBoundary(before,before.takeLastWhile(Char::isLetter),value)) {
+            if (!send(value)) return
+        }
+        autoSpacePending = value.endsWith(' ')
     }
 
     fun typeSpace() {
         val before = buffer.before
-        if (autoSpacePending && before?.endsWith(", ") == true) {
+        if (autoSpacePending && before?.endsWith(" ") == true) {
             autoSpacePending = false
             return
         }
@@ -439,15 +467,14 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         }
         val now = SystemClock.uptimeMillis()
         val elapsed = now - lastSpace
-        val current = before.takeLastWhile(Char::isLetter)
-        val fixed = if (!skipCorrection && prefs?.enabled(6) == true && canCorrect(before,current))
-            dictionary.automaticCorrection(current) else null
+        if (prefs?.enabled(9) == true && doubleSpace(before,elapsed) && replaceSuffix(" ",". ")) {
+            resetEdits()
+            return
+        }
+        val current = if (learning || prefs?.enabled(6) == true) before.takeLastWhile(Char::isLetter) else ""
+        if (correctAtBoundary(before,current," ")) return
         val learn = learning && current.isNotEmpty() && current == typedWord && canCorrect(before,current)
-        resetEdits()
-        if (prefs?.enabled(9) == true && doubleSpace(before,elapsed) && replaceSuffix(" ",". ")) return
-        if (fixed != null && replaceSuffix(current, fixed + " ")) {
-            pending = Correction(current, fixed, before.dropLast(current.length).takeLast(32))
-        } else if (send(" ") && learn) {
+        if (send(" ") && learn) {
             lifecycleScope.launch {
                 try {
                     learningStore.edit { state ->

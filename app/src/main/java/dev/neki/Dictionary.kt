@@ -8,7 +8,23 @@ interface Dictionary {
 // Only the public word list is shared. Personal entries belong to the IME instance.
 class WordIndex(words: List<String>) {
     val byInitial = words.groupBy { it.first() }
-    val byEndpoints = byInitial.mapValues { (_,group) -> group.groupBy { it.last() } }
+    // Compute geometry on the dictionary loader thread. Store primitive
+    // arrays per endpoint pair instead of a separate template for every word.
+    internal class Bucket(val words: List<String>, ranks: Map<String,Int>) {
+        val length = FloatArray(words.size) { Glide.pathLength(words[it]) }
+        val priority = FloatArray(words.size) {
+            val rank = ranks.getValue(words[it])
+            0.20f * rank / (rank + 6000f)
+        }
+    }
+    internal val byEndpoints = run {
+        var latin = 0
+        var russian = 0
+        val ranks = words.associateWith { if (it.first() in 'a'..'z') latin++ else russian++ }
+        byInitial.mapValues { (_,group) ->
+            group.groupBy { it.last() }.mapValues { (_,bucket) -> Bucket(bucket,ranks) }
+        }
+    }
     val byPair = words.groupBy { it.take(2) }
     val byEnding = words.groupBy { it.takeLast(2) }
     val frequent = buildSet {
@@ -38,6 +54,10 @@ class LocalDictionary(private val index: WordIndex) : Dictionary {
     }
     val ready get() = index.rank.isNotEmpty()
     private val fixes = mapOf(
+        "пожайлуста" to "пожалуйста", "извеняюсь" to "извиняюсь", "вобщем" to "в общем",
+        "помошь" to "помощь", "счасстье" to "счастье", "позжее" to "позже",
+        "definitly" to "definitely", "tommorrow" to "tomorrow", "alot" to "a lot",
+        "adress" to "address", "succesful" to "successful", "langauge" to "language",
         "здрвствуйте" to "здравствуйте", "здравствуте" to "здравствуйте",
         "пожалуйтса" to "пожалуйста", "превед" to "привет",
         "клавитура" to "клавиатура",
@@ -89,6 +109,19 @@ class LocalDictionary(private val index: WordIndex) : Dictionary {
             answer = candidate
         }
         if (answer != null && !allowNeighbour && answer !in index.frequent) return null
+        // Allow a single missing internal letter in a longer word only if
+        // the complete lexicon gives one answer and it is a common word.
+        if (answer == null && key.length >= 7) {
+            for (candidate in index.byEndpoints[key.first()]?.get(key.last())?.words.orEmpty()) {
+                if (candidate.length != key.length + 1) continue
+                var i = 1
+                while (i < key.length && key[i] == candidate[i]) i++
+                if (!candidate.regionMatches(i+1,key,i,key.length-i)) continue
+                if (answer != null && answer != candidate) return null
+                answer = candidate
+            }
+            if (answer != null && !allowNeighbour && answer !in index.frequent) return null
+        }
         if (answer == null && allowNeighbour && key.length >= 6) {
             val first = key.take(2)
             fun consider(candidate: String): Boolean {
@@ -225,6 +258,21 @@ class LocalDictionary(private val index: WordIndex) : Dictionary {
         }
 
         val phrases = """
+            как у тебя:дела настроение прошёл
+            увидимся:завтра вечером позже
+            до скорой:встречи
+            не могу:сейчас говорить найти
+            я на:работе месте связи
+            я в:пути дороге магазине
+            буду через:минуту час пять
+            хорошего:дня вечера настроения
+            добрый вечер:как всем
+            thank you for:your the helping
+            have a great:day time weekend
+            on my way:home to back
+            how are you:doing today feeling
+            i will be:there back home
+            i am on:my the
             привет:как всем тебе
             привет как:дела ты настроение
             давай встретимся:завтра сегодня вечером

@@ -37,10 +37,21 @@ object Glide {
     fun center(c: Char) = centers.getOrNull(c.lowercaseChar().code)
     fun pitch(c: Char) = pitches.getOrNull(c.lowercaseChar().code)?.takeIf { it > 0f } ?: 1f
 
+    internal fun pathLength(word: String): Float {
+        var last = center(word.first()) ?: return 0f
+        var total = 0f
+        for (i in 1 until word.length) {
+            val next = center(word[i]) ?: return 0f
+            total += next.distance(last)
+            last = next
+        }
+        return total
+    }
+
     // Uniform arc-length sampling makes scores independent of finger speed.
-    private fun sample(path: List<Knot>, out: FloatArray): Float {
-        var length = 0f
-        for (i in 1 until path.size) length += path[i].distance(path[i-1])
+    private fun sample(path: List<Knot>, out: FloatArray, knownLength: Float = 0f): Float {
+        var length = knownLength
+        if (length == 0f) for (i in 1 until path.size) length += path[i].distance(path[i-1])
         if (length < .01f) return 0f
         var edge = 1
         var start = 0f
@@ -73,15 +84,13 @@ object Glide {
         val origin = trace.first()
         val destination = trace.last()
         val contextWords = context.take(6).toSet()
-        fun score(word: String,prior: Float) {
+        fun score(word: String,prior: Float, model: Float, endpointCost: Float) {
             if (word.length !in 2..24 || (word.first() in 'a'..'z') == ru) return
-            val finish = center(word.last())?.distance(destination) ?: return
-            if (finish > 1.34f) return
-            val first = center(word.first())?.distance(origin) ?: return
-            if (first > 1.28f) return
+            if (model > length*2+2 || model < length*.4f) return
             val boost = if (word in contextWords) .16f else 0f
-            val minimum = .38f*(first*first+finish*finish) + prior - boost
-            if (best.size == 3 && minimum >= best.last().second) return
+            val base = endpointCost + prior - boost + .19f*abs(model-length)/(length+1f)
+            val budget = ((if (best.size == 3) best.last().second else 2.25f) - base)*24f
+            if (budget <= 0f) return
             points.clear()
             for (c in word) {
                 if ((c in 'a'..'z') == ru) return
@@ -89,10 +98,7 @@ object Glide {
                 if (point != points.lastOrNull()) points.add(point)
             }
             if (points.size < 2) return
-            val model = sample(points,template)
-            if (model > length*2+2 || model < length*.4f) return
-            val base = minimum + .14f*abs(model-length)/(length+1f)
-            val budget = ((if (best.size == 3) best.last().second else 2.25f) - base)*24f
+            sample(points,template,model)
             var error = 0f
             for (i in raw.indices) {
                 val diff = raw[i]-template[i]
@@ -106,19 +112,37 @@ object Glide {
             best.add(if (slot < 0) best.size else slot,word to cost)
             if (best.size > 3) best.removeAt(3)
         }
-        for (word in personal) score(word,-.08f)
-        for (word in learned) if (word !in personal) score(word,-.05f)
+        fun endpoints(first: Char,last: Char): Float? {
+            val start = center(first)?.distance(origin) ?: return null
+            if (start > 1.28f) return null
+            val end = center(last)?.distance(destination) ?: return null
+            if (end > 1.34f) return null
+            return .38f*(start*start + end*end)
+        }
+        fun local(word: String,prior: Float) {
+            if (word.length !in 2..24) return
+            val cost = endpoints(word.first(),word.last()) ?: return
+            score(word,prior,pathLength(word),cost)
+        }
+        for (word in personal) local(word,-.08f)
+        for (word in learned) if (word !in personal) local(word,-.05f)
+        // Visit the closest endpoint pairs first to tighten the early exit budget.
+        val buckets = ArrayList<Pair<Float,WordIndex.Bucket>>()
         for ((initial,groups) in index.byEndpoints) {
             if ((initial in 'a'..'z') == ru) continue
-            val first = center(initial) ?: continue
-            if (first.distance(origin) > 1.28f) continue
-            for ((end,words) in groups) {
-                if ((center(end) ?: continue).distance(destination) > 1.34f) continue
-                for (word in words) {
-                    if (word !in personal && word !in learned) {
-                        score(word,.14f * index.rank.getValue(word)/index.rank.size)
-                    }
-                }
+            if ((center(initial) ?: continue).distance(origin) > 1.28f) continue
+            for ((end,bucket) in groups) {
+                val cost = endpoints(initial,end) ?: continue
+                buckets.add(cost to bucket)
+            }
+        }
+        buckets.sortBy { it.first }
+        for ((cost,bucket) in buckets) {
+            if (best.size == 3 && cost - .16f >= best.last().second) break
+            for (i in bucket.words.indices) {
+                val word = bucket.words[i]
+                if (word !in personal && word !in learned)
+                    score(word,bucket.priority[i],bucket.length[i],cost)
             }
         }
         return best.map { it.first }

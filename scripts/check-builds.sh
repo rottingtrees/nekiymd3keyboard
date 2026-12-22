@@ -1,14 +1,23 @@
 #!/usr/bin/env bash
 set -euo pipefail
-if [[ -d baseline ]]; then
+if [[ -d baseline-121 ]]; then
+    export BASELINE_VERSION=1.12.1
+    baseline=baseline-121
+    digest=9c949a9fac8ac8d0d487c70a965d0901c4026abb95f317073b296bff81e39ed4
+else
+    export BASELINE_VERSION=1.11
+    baseline=baseline
+    digest=e255fdf397b0512f15c72fdc43bfa58fd420318da31166667e3eb16bf73f4410
+fi
+if [[ -d "$baseline" ]]; then
     export COMPARE=1
     # Test the archived release with its matching instrumentation signature.
     (
-        cd baseline
+        cd "$baseline"
         cp release/app-release.apk .
         cp androidTest/debug/app-debug-androidTest.apk .
-        echo "e255fdf397b0512f15c72fdc43bfa58fd420318da31166667e3eb16bf73f4410  app-release.apk" | sha256sum -c -
-        BUILD_LABEL=1.11 bash ../scripts/smoke-ime.sh
+        echo "$digest  app-release.apk" | sha256sum -c -
+        BUILD_LABEL="$BASELINE_VERSION" bash ../scripts/smoke-ime.sh
     )
     adb uninstall dev.neki.test
     adb uninstall dev.neki
@@ -18,11 +27,11 @@ BUILD_LABEL=current bash scripts/smoke-ime.sh
 
 if [[ ${COMPARE:-0} == 1 ]]; then
     # Keep both measurements in one annotation even when the runner caps notices.
-    python3 - <<'PYTHON'
+    python3 - "$baseline" <<'PYTHON'
 from pathlib import Path
-import re
+import re, os, sys
 lines = []
-for version, path in [('1.11','baseline/result.txt'),('current','result.txt')]:
+for version, path in [(os.environ['BASELINE_VERSION'],sys.argv[1]+'/result.txt'),('current','result.txt')]:
     results = re.findall(r'Neki: ((?:balanced|fast) verified [^\r\n]+)',Path(path).read_text())
     assert len(results) == 2, f"Missing latency measurements for {version}"
     lines.extend(f"{version} {result}" for result in results)

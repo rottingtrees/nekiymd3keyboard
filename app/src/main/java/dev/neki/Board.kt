@@ -105,7 +105,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences) {
         val value = if (layer != 0) text else if (upper()) text.uppercase() else text.lowercase()
         when {
             search -> if (target == "clips" || query.length < 256) query += value
-            text == "," -> ime.typeComma()
+            text.length == 1 && text[0] in punctuationMarks -> ime.typePunctuation(text[0])
             text == " " -> ime.typeSpace()
             style != null -> ime.send(decorate(value,requireNotNull(style)))
             layer == 0 && value.length == 1 && value[0].isLetter() -> ime.typeLetter(value)

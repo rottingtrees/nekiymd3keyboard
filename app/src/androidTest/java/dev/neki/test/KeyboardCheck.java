@@ -286,6 +286,7 @@ public final class KeyboardCheck extends Instrumentation {
         tap(boardControl("На всю ширину"));
         boardControl("Режим одной руки");
         require(Math.abs(boardControl("Символы").x - full) < 3,"Full width lost");
+        SystemClock.sleep(400);
         tap(boardControl("Инструменты"));
         tap(boardControl("Шрифты"));
         tap(boardControl("𝐀𝐛𝐜 𝟏𝟐𝟑"));
@@ -445,6 +446,19 @@ public final class KeyboardCheck extends Instrumentation {
         tap(boardControl("Сменить язык"));
         boardControl("Русский");
         setAutoCaps(true);
+        clickText("Автоисправление");
+        waitFor("correction enabled",() -> {
+            AccessibilityNodeInfo toggle = control("Автоисправление");
+            return toggle != null && toggle.isChecked() ? toggle : null;
+        });
+        launch();
+        openEditor("undo punctuation correction");
+        for (String key : new String[]{"п","р","е","в","е","т",","}) tap(boardControl(key));
+        expectEditor("Привет, ");
+        tap(boardControl("Удалить"));
+        expectEditor("Превет");
+        tap(boardControl("Русский"));
+        expectEditor("Превет ");
         Bundle data = new Bundle();
         data.putString("stream","Neki: disabled auto caps, manual shift and comma spacing verified\n");
         sendStatus(0,data);
@@ -594,13 +608,23 @@ public final class KeyboardCheck extends Instrumentation {
         sendStatus(0,data);
         if (mode.equals("fast")) verifyDirectPress(keys.get(0),expected + "ф");
         else {
-            pair(keys.get(0),keys.get(0));
+            PointF same = keys.get(0);
+            long down = SystemClock.uptimeMillis();
+            int second = 1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT;
+            inject(down,MotionEvent.ACTION_DOWN,same);
+            for (int n = 0; n < 2; n++) {
+                SystemClock.sleep(40);
+                inject(down,MotionEvent.ACTION_POINTER_DOWN | second,same,same);
+                SystemClock.sleep(30);
+                inject(down,MotionEvent.ACTION_POINTER_UP | second,same,same);
+            }
+            inject(down,MotionEvent.ACTION_UP,same);
             waitFor("same key with two thumbs",() -> {
                 ui.clearCache();
                 AccessibilityNodeInfo editor = field();
-                return editor != null && (expected + "фф").equals(String.valueOf(editor.getText())) ? editor : null;
+                return editor != null && (expected + "ффф").equals(String.valueOf(editor.getText())) ? editor : null;
             });
-            verifyDirectPress(keys.get(0),expected + "ффф");
+            verifyDirectPress(keys.get(0),expected + "фффф");
         }
     }
 
@@ -660,7 +684,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("1.12.1");
+        clickText("1.13");
         waitFor("change log",() -> text("Что нового"));
         clickText("Закрыть");
         clickText("Оформление");

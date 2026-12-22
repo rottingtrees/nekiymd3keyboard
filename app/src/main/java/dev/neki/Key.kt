@@ -7,8 +7,6 @@ import android.os.Vibrator
 import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -185,167 +183,172 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
             val direct = swipe == null && host.order.immediate(host.directEnabled,label,alternatives,special)
             val cell = 38.dp.roundToPx()
             val rise = 44.dp.toPx()
-            awaitEachGesture {
-                var first = awaitFirstDown()
-                first.consume()
-                val printable = !special || gesture == "space"
-                val owner = touch
-                // Settle older taps and dispatch before coordinate transforms or haptics.
-                host.order.settle()
-                if (direct) action(currentLabel)
-                val position = if (host.burst != null || !special && (host.preview || alternatives.isNotEmpty() || swipe != null)) {
-                    val parent = host.coordinates
-                    val key = anchor.coordinates
-                    if (parent?.isAttached == true && key?.isAttached == true) parent.localPositionOf(key,Offset.Zero) else Offset.Zero
-                } else Offset.Zero
-                val center = position.x + this.size.width / 2f
-                val top = (position.y - rise).roundToInt().coerceAtLeast(0)
-                fun bubbleLeft(length: Int): Int {
-                    val limit = (host.coordinates?.size?.width ?: 0) - length * cell
-                    return (center - length * cell / 2f).roundToInt().coerceIn(0,limit.coerceAtLeast(0))
-                }
-                fun press(): PressOrder.Press? {
-                    touch.set(true)
-                    val key = currentLabel
-                    if (!special && host.preview) host.bubble = Bubble(owner,bubbleLeft(1),top,key,-1)
-                    host.feedback.play()
-                    host.burst?.emit(position + first.position)
-                    return if (printable && !direct) host.order.begin {
+            // A second thumb may tap again before the first one lifts. Waiting
+            // for all pointers to go up would discard that third press.
+            awaitPointerEventScope {
+                while (true) {
+                    var first = awaitPointerEvent().changes.firstOrNull { it.changedToDown() } ?: continue
+                    first.consume()
+                    val printable = !special || gesture == "space"
+                    val owner = touch
+                    // Settle older taps and dispatch before coordinate transforms or haptics.
+                    host.order.settle()
+                    if (direct) action(currentLabel)
+                    val position = if (host.burst != null || !special && (host.preview || alternatives.isNotEmpty() || swipe != null)) {
+                        val parent = host.coordinates
+                        val key = anchor.coordinates
+                        if (parent?.isAttached == true && key?.isAttached == true) parent.localPositionOf(key,Offset.Zero) else Offset.Zero
+                    } else Offset.Zero
+                    val center = position.x + this.size.width / 2f
+                    val top = (position.y - rise).roundToInt().coerceAtLeast(0)
+                    fun bubbleLeft(length: Int): Int {
+                        val limit = (host.coordinates?.size?.width ?: 0) - length * cell
+                        return (center - length * cell / 2f).roundToInt().coerceIn(0,limit.coerceAtLeast(0))
+                    }
+                    fun press(): PressOrder.Press? {
+                        touch.set(true)
+                        val key = currentLabel
+                        if (!special && host.preview) host.bubble = Bubble(owner,bubbleLeft(1),top,key,-1)
+                        host.feedback.play()
+                        host.burst?.emit(position + first.position)
+                        return if (printable && !direct) host.order.begin {
+                            touch.set(false)
+                            host.hide(owner)
+                            action(key)
+                        } else null
+                    }
+                    var ticket = press()
+                    val origin = if (swipe != null) Glide.center(currentLabel.first()) else null
+                    val w = this.size.width.toFloat()
+                    val pitch = if (origin == null) 1f else Glide.pitch(currentLabel.first())
+                    val h = this.size.height.toFloat()
+                    var path: MutableList<Knot>? = null
+                    var previous = first.position
+                    var choices = ""
+                    var choice = -1
+                    var repeats = 0
+                    val hold = host.holdMillis
+                    var deadline = first.uptimeMillis + hold
+                    var steps = 0
+                    var moved = false
+                    try {
+                        while (ticket?.open != false) {
+                            val timed = choices.isEmpty() && !moved && (alternatives.isNotEmpty() || gesture == "delete")
+                            val event = if (timed) {
+                                val leftMs = deadline - SystemClock.uptimeMillis()
+                                withTimeoutOrNull(leftMs.coerceAtLeast(1L)) { awaitPointerEvent() }
+                            } else awaitPointerEvent()
+                            if (event == null) {
+                                if (ticket?.open == false) break
+                                if (gesture == "delete") {
+                                    action(currentLabel)
+                                    deadline = SystemClock.uptimeMillis() + repeatDelay(repeats++,host.repeatSpeed)
+                                } else {
+                                    ticket?.detach()
+                                    choices = currentOptions
+                                    val start = bubbleLeft(choices.length)
+                                    choice = ((center - start) / cell).toInt().coerceIn(choices.indices)
+                                    host.bubble = Bubble(owner,start,top,choices,choice)
+                                }
+                                continue
+                            }
+                            // A second thumb can hit the same letter before the first lifts.
+                            val second = event.changes.firstOrNull { it.id != first.id && it.changedToDown() }
+                            if (second != null && printable && !moved && choices.isEmpty()) {
+                                second.consume()
+                                first = second
+                                previous = second.position
+                                steps = 0
+                                host.order.settle()
+                                if (direct) action(currentLabel)
+                                ticket = press()
+                                deadline = first.uptimeMillis + hold
+                                continue
+                            }
+                            if (ticket?.open == false) break
+                            val change = event.changes.firstOrNull { it.id == first.id } ?: break
+                            if (change.isConsumed) break
+                            val dx = change.position.x - first.position.x
+                            val dy = change.position.y - first.position.y
+                            if (origin != null && choices.isEmpty() && (moved ||
+                                dx*dx + dy*dy >= w*w*host.threshold*host.threshold)) {
+                                if (!moved) {
+                                    ticket?.detach()
+                                    host.hide(owner)
+                                    touch.set(false)
+                                    moved = true
+                                    path = arrayListOf(origin)
+                                    previous = first.position
+                                    if (host.showTrail) {
+                                        host.tracing = owner
+                                        host.trail.reset()
+                                        host.trail.moveTo(position.x + previous.x,position.y + previous.y)
+                                    }
+                                }
+                                val samples = requireNotNull(path)
+                                fun appendPoint(at: Offset, finalPoint: Boolean) {
+                                    if (!finalPoint && (at - previous).getDistance() <= w*.08f) return
+                                    val point = Knot(origin.x + (at.x/w-.5f)*pitch,origin.y + at.y/h-.5f)
+                                    if (samples.size < 384) samples.add(point) else samples[samples.lastIndex] = point
+                                    if (host.tracing === owner && samples.size < 384) {
+                                        val mid = (previous + at) * .5f + position
+                                        host.trail.quadraticBezierTo(position.x + previous.x,position.y + previous.y,mid.x,mid.y)
+                                        host.revision++
+                                    }
+                                    previous = at
+                                }
+                                // Android can deliver several turns in one motion event.
+                                for (past in change.historical) appendPoint(past.position,false)
+                                appendPoint(change.position,!change.pressed)
+                                if (!change.pressed && glide?.invoke(samples) != true) action(currentLabel)
+                            } else if (choices.isNotEmpty()) {
+                                val start = bubbleLeft(choices.length)
+                                choice = ((center + dx - start) / cell).toInt().coerceIn(choices.indices)
+                                host.bubble = Bubble(owner,start,top,choices,choice)
+                            } else if (gesture == "space") {
+                                if (change.uptimeMillis - first.uptimeMillis < 250 && !moved) {
+                                    if (host.switchLanguage && abs(dx) >= 38.dp.toPx()) {
+                                        ticket?.detach()
+                                        drag(0)
+                                        moved = true
+                                        steps = Int.MAX_VALUE
+                                    }
+                                } else if (host.moveCursor && steps != Int.MAX_VALUE) {
+                                    val target = (dx / host.step.toPx()).toInt()
+                                    if (target != steps) {
+                                        ticket?.detach()
+                                        drag(target - steps)
+                                        moved = true
+                                        steps = target
+                                    }
+                                }
+                            } else if (gesture == "delete" && host.eraseWords && repeats == 0) {
+                                while (-dx >= (steps + 1) * 36.dp.toPx()) {
+                                    drag(-1)
+                                    moved = true
+                                    steps++
+                                }
+                            }
+                            change.consume()
+                            if (!change.pressed) {
+                                if (!direct && !moved && repeats == 0) {
+                                    val selected = if (choice >= 0) choices[choice].toString() else currentLabel
+                                    val pending = ticket
+                                    if (pending == null) action(selected) else pending.finish { action(selected) }
+                                }
+                                break
+                            }
+                        }
+                    } finally {
+                        if (host.tracing === owner) {
+                            host.tracing = null
+                            host.trail.reset()
+                            host.revision++
+                        }
+                        ticket?.finish()
                         touch.set(false)
                         host.hide(owner)
-                        action(key)
-                    } else null
-                }
-                var ticket = press()
-                val origin = if (swipe != null) Glide.center(currentLabel.first()) else null
-                val w = this.size.width.toFloat()
-                val pitch = if (origin == null) 1f else Glide.pitch(currentLabel.first())
-                val h = this.size.height.toFloat()
-                var path: MutableList<Knot>? = null
-                var previous = first.position
-                var choices = ""
-                var choice = -1
-                var repeats = 0
-                val hold = host.holdMillis
-                var deadline = first.uptimeMillis + hold
-                var steps = 0
-                var moved = false
-                try {
-                    while (ticket?.open != false) {
-                        val timed = choices.isEmpty() && !moved && (alternatives.isNotEmpty() || gesture == "delete")
-                        val event = if (timed) {
-                            val leftMs = deadline - SystemClock.uptimeMillis()
-                            withTimeoutOrNull(leftMs.coerceAtLeast(1L)) { awaitPointerEvent() }
-                        } else awaitPointerEvent()
-                        if (ticket?.open == false) break
-                        if (event == null) {
-                            if (gesture == "delete") {
-                                action(currentLabel)
-                                deadline = SystemClock.uptimeMillis() + repeatDelay(repeats++,host.repeatSpeed)
-                            } else {
-                                ticket?.detach()
-                                choices = currentOptions
-                                val start = bubbleLeft(choices.length)
-                                choice = ((center - start) / cell).toInt().coerceIn(choices.indices)
-                                host.bubble = Bubble(owner,start,top,choices,choice)
-                            }
-                            continue
-                        }
-                        // A second thumb can hit the same letter before the first lifts.
-                        val second = event.changes.firstOrNull { it.id != first.id && it.changedToDown() }
-                        if (second != null && printable && !moved && choices.isEmpty()) {
-                            second.consume()
-                            first = second
-                            previous = second.position
-                            steps = 0
-                            host.order.settle()
-                            if (direct) action(currentLabel)
-                            ticket = press()
-                            deadline = first.uptimeMillis + hold
-                            continue
-                        }
-                        val change = event.changes.firstOrNull { it.id == first.id } ?: break
-                        if (change.isConsumed) break
-                        val dx = change.position.x - first.position.x
-                        val dy = change.position.y - first.position.y
-                        if (origin != null && choices.isEmpty() && (moved ||
-                            dx*dx + dy*dy >= w*w*host.threshold*host.threshold)) {
-                            if (!moved) {
-                                ticket?.detach()
-                                host.hide(owner)
-                                touch.set(false)
-                                moved = true
-                                path = arrayListOf(origin)
-                                previous = first.position
-                                if (host.showTrail) {
-                                    host.tracing = owner
-                                    host.trail.reset()
-                                    host.trail.moveTo(position.x + previous.x,position.y + previous.y)
-                                }
-                            }
-                            val samples = requireNotNull(path)
-                            fun appendPoint(at: Offset, finalPoint: Boolean) {
-                                if (!finalPoint && (at - previous).getDistance() <= w*.08f) return
-                                val point = Knot(origin.x + (at.x/w-.5f)*pitch,origin.y + at.y/h-.5f)
-                                if (samples.size < 384) samples.add(point) else samples[samples.lastIndex] = point
-                                if (host.tracing === owner && samples.size < 384) {
-                                    val mid = (previous + at) * .5f + position
-                                    host.trail.quadraticBezierTo(position.x + previous.x,position.y + previous.y,mid.x,mid.y)
-                                    host.revision++
-                                }
-                                previous = at
-                            }
-                            // Android can deliver several turns in one motion event.
-                            for (past in change.historical) appendPoint(past.position,false)
-                            appendPoint(change.position,!change.pressed)
-                            if (!change.pressed && glide?.invoke(samples) != true) action(currentLabel)
-                        } else if (choices.isNotEmpty()) {
-                            val start = bubbleLeft(choices.length)
-                            choice = ((center + dx - start) / cell).toInt().coerceIn(choices.indices)
-                            host.bubble = Bubble(owner,start,top,choices,choice)
-                        } else if (gesture == "space") {
-                            if (change.uptimeMillis - first.uptimeMillis < 250 && !moved) {
-                                if (host.switchLanguage && abs(dx) >= 38.dp.toPx()) {
-                                    ticket?.detach()
-                                    drag(0)
-                                    moved = true
-                                    steps = Int.MAX_VALUE
-                                }
-                            } else if (host.moveCursor && steps != Int.MAX_VALUE) {
-                                val target = (dx / host.step.toPx()).toInt()
-                                if (target != steps) {
-                                    ticket?.detach()
-                                    drag(target - steps)
-                                    moved = true
-                                    steps = target
-                                }
-                            }
-                        } else if (gesture == "delete" && host.eraseWords && repeats == 0) {
-                            while (-dx >= (steps + 1) * 36.dp.toPx()) {
-                                drag(-1)
-                                moved = true
-                                steps++
-                            }
-                        }
-                        change.consume()
-                        if (!change.pressed) {
-                            if (!direct && !moved && repeats == 0) {
-                                val selected = if (choice >= 0) choices[choice].toString() else currentLabel
-                                val pending = ticket
-                                if (pending == null) action(selected) else pending.finish { action(selected) }
-                            }
-                            break
-                        }
                     }
-                } finally {
-                    if (host.tracing === owner) {
-                        host.tracing = null
-                        host.trail.reset()
-                        host.revision++
-                    }
-                    ticket?.finish()
-                    touch.set(false)
-                    host.hide(owner)
                 }
             }
         }, contentAlignment = Alignment.Center) {
