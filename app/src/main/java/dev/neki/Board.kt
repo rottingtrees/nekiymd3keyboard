@@ -112,7 +112,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
     val type: (String) -> Unit = { text ->
         val value = if (layer != 0) text else if (upper()) text.keyUpper() else text.lowercase()
         when {
-            search -> if (target == "clips" || query.length < 256) query += value
+            search -> if (target == "clips" || target == "translate" || query.length < 256) query += value
             text.length == 1 && text[0] in punctuationMarks -> ime.typePunctuation(text[0])
             text == " " -> ime.typeSpace()
             style != null -> ime.send(decorate(value,requireNotNull(style)))
@@ -195,6 +195,12 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                     alpha = 1f - (kotlin.math.abs(shiftX.value) + kotlin.math.abs(shiftY.value)) * .021f
                 } else Modifier)) {
                     when (panel) {
+                        "translate" -> Surface(shape = RoundedCornerShape(20.dp)) {
+                            TranslationPanel(ime,p,area,query,{ query = it },::startSearch) {
+                                query = ""
+                                panel = ""
+                            }
+                        }
                         "edit" -> Surface(shape = RoundedCornerShape(20.dp)) {
                             TextTools(ime,area) { panel = "" }
                         }
@@ -274,7 +280,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                                         if (search) repeat(-delta) { query = query.trimEnd().dropLastWhile { !it.isWhitespace() } }
                                         else ime.eraseWord(-delta)
                                     }) {
-                                        if (search) query = query.dropLast(1)
+                                        if (search) query = query.withoutLastCodePoint()
                                         else ime.backspace()
                                     }
                                 }
@@ -342,7 +348,7 @@ private fun Toolbar(ime: Keyboard, panel: String, query: String, target: String,
         when {
             panel == "search" -> {
                 IconButton({ select("return") }) { KeyLabel(if (target == "clips") "▤" else "⌕",ink) }
-                Text(query.ifEmpty { when (target) { "clips" -> "Поиск в буфере"; "fonts" -> "Введите фразу"; else -> "Название, код или текст" } }, Modifier.weight(1f).clickable { select("return") }, color = ink,
+                Text((if (target == "translate") query.takeLast(32) else query).ifEmpty { when (target) { "clips" -> "Поиск в буфере"; "fonts" -> "Введите фразу"; "translate" -> "Введите текст для перевода"; else -> "Название, код или текст" } }, Modifier.weight(1f).clickable { select("return") }, color = ink,
                     maxLines = 1,overflow = TextOverflow.Ellipsis)
                 IconButton({ select("return") }) { KeyLabel("✓",ink) }
             }

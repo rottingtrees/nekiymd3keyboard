@@ -439,6 +439,19 @@ public final class KeyboardCheck extends Instrumentation {
         SystemClock.sleep(400);
         tap(boardControl("Инструменты"));
         SystemClock.sleep(400);
+        String original = String.valueOf(field().getText());
+        tap(boardControl("Переводчик"));
+        SystemClock.sleep(500);
+        tap(boardControl("Из выделения"));
+        boardControl("qw");
+        tap(boardControl("qw"));
+        SystemClock.sleep(500);
+        tap(boardControl("e"));
+        tap(boardControl("Готово"));
+        boardControl("qwe");
+        expectEditor(original);
+        tap(boardControl("Инструменты"));
+        SystemClock.sleep(500);
         tap(boardControl("Плавающая клавиатура"));
         PointF handle = boardControl("Переместить клавиатуру");
         SystemClock.sleep(600);
@@ -873,7 +886,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("1.18.1");
+        clickText("1.19");
         waitFor("change log",() -> text("Что нового"));
         clickText("Закрыть");
         clickText("Оформление");

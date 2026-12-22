@@ -75,9 +75,10 @@ internal object Backup {
             val order = config.getString(toolbarOrder.name)
             val names = order.split(',')
             val known = Tool.entries.map { it.name }.toSet()
-            val prior = known - setOf("EDIT","FLOAT")
+            val clipboard = known - "TRANSLATE"
+            val prior = clipboard - setOf("EDIT","FLOAT")
             val legacy = prior - setOf("FONTS","FAVORITES")
-            require(names.distinct().size == names.size && (names.toSet() in listOf(known,prior,legacy)))
+            require(names.distinct().size == names.size && (names.toSet() in listOf(known,clipboard,prior,legacy)))
             result[toolbarOrder] = order
         }
         val words = root.getJSONArray("dictionary")

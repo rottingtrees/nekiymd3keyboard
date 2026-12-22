@@ -189,7 +189,8 @@ enum class Tool(val id: String, val glyph: String, val title: String) {
     EMOJI("emoji","☺","Эмодзи"), SIGNS("unicode","Ω","Символы"),
     HAND("hand","◫","Одна рука"), SETTINGS("settings","⚙","Настройки"),
     FONTS("fonts","Aa","Шрифты"), FAVORITES("favorites","★","Избранное"),
-    EDIT("edit","✎","Правка"), FLOAT("float","▣","Плавающая");
+    EDIT("edit","✎","Правка"), FLOAT("float","▣","Плавающая"),
+    TRANSLATE("translate","A文","Переводчик");
 
     fun icon(hand: Int) = when {
         this != HAND || hand == 0 -> glyph
