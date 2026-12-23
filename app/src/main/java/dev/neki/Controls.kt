@@ -204,6 +204,7 @@ fun Editor.MotionEditor() {
     }
     Group {
         Toggle("Переходы между панелями",panelMotion,true)
+        Toggle("Перелистывание раскладок",pageMotion,true)
         if (p[animations] != false && p[panelMotion] != false)
             Slide("Длительность перехода",pageTime,160,80..320,"мс",10)
         Toggle("Раскрытие темы",themeMotion,true)
@@ -250,6 +251,7 @@ fun Editor.InputPage() {
         Toggle("Вводить слова свайпом",glideEnabled,false)
         if (p[glideEnabled] == true) {
             Slide("Порог движения",glideThreshold,70,50..110,"% ширины",5)
+            Toggle("Удалять свайп-слово одним нажатием",eraseGlide,true)
             Toggle("Показывать след",traceVisible,true)
             if (p[traceVisible] != false) {
                 Slide("Толщина следа",traceWidth,5,2..12)

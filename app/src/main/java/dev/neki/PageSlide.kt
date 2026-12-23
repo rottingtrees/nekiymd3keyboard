@@ -15,10 +15,14 @@ internal val LocalDeparting = compositionLocalOf { false }
 // Only the drawing slides. Incoming hit targets stay in their final positions.
 @Composable
 internal fun PageSlide(page: Int,ms: Int,content: @Composable (Int) -> Unit) {
+    if (ms == 0) {
+        Column(Modifier.fillMaxWidth()) { content(page) }
+        return
+    }
     var previous by remember { mutableIntStateOf(page) }
     val from = remember(page) { previous }
     val offset = remember(page,ms) {
-        Animatable(if (ms == 0 || from == page) 0f else if (from < page) 1f else -1f)
+        Animatable(if (from == page) 0f else if (from < page) 1f else -1f)
     }
     var moving by remember(offset) { mutableStateOf(offset.value != 0f) }
     LaunchedEffect(offset) {

@@ -703,6 +703,13 @@ public final class KeyboardCheck extends Instrumentation {
         boardControl("English");
         SystemClock.sleep(700);
         swipeWord("hello","Привет hello");
+        tap(boardControl("Удалить"));
+        expectEditor("Привет");
+        swipeWord("hello","Привет hello");
+        tap(boardControl("a"));
+        expectEditor("Привет helloa");
+        tap(boardControl("Удалить"));
+        expectEditor("Привет hello");
         dragKey("English",-19);
         waitFor("short space swipe",() -> {
             ui.clearCache();
@@ -939,7 +946,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("1.20");
+        clickText("1.20.1");
         waitFor("change log",() -> text("Что нового"));
         clickText("Закрыть");
         clickText("Оформление");

@@ -61,6 +61,20 @@ class TypingCadence {
     fun hintDelay(normal: Long) = if (rapid) maxOf(120L,normal) else normal
 }
 
+// Store only the last swipe and a short anchor. Never infer how much text
+// belongs to a gesture by scanning arbitrary words in the receiving editor.
+internal data class GlideEdit(val inserted: String, val anchor: String, val end: Int) {
+    val suffix get() = anchor + inserted
+    fun matches(before: String,position: Int) = inserted.isNotEmpty() &&
+        (end < 0 || position < 0 || position == end) && before.endsWith(suffix)
+
+    fun alternative(prefix: String,replacement: String): GlideEdit? {
+        if (prefix.isEmpty() || !inserted.endsWith(prefix)) return null
+        val text = inserted.dropLast(prefix.length) + replacement
+        return copy(inserted = text,end = if (end < 0) -1 else end + replacement.length - prefix.length)
+    }
+}
+
 data class Correction(val original: String, val replacement: String, val before: String,
                       val separator: String = " ") {
     val committed get() = replacement + separator

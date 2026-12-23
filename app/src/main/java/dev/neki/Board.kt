@@ -70,14 +70,15 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
         (!search && autoCaps && ime.capitalize && !suppressAuto))
     val displayShift = if (shift == 2) 2 else if (upper()) 1 else 0
     val panelMs = p.panelDuration
+    val pageMs = p.pageDuration
     var priorPanel by remember(ime.session) { mutableStateOf(panel) }
     var priorLanguage by remember(ime.session) { mutableStateOf(lang) }
     val shiftX = remember(ime.session) { Animatable(0f) }
     val shiftY = remember(ime.session) { Animatable(0f) }
-    LaunchedEffect(panel, lang, ime.session, panelMs) {
+    LaunchedEffect(panel, lang, ime.session, panelMs, pageMs) {
         val opening = panel != priorPanel
         val horizontal = when {
-            opening -> 0f
+            opening || pageMs == 0 -> 0f
             lang != priorLanguage -> if (!lang.latin) -18f else 18f
             else -> 0f
         }
@@ -246,10 +247,10 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                             }
                         }
                         else -> if (pad != null) {
-                            PageSlide(if (extra) 1 else 0,p.panelDuration) { page ->
+                            PageSlide(if (extra) 1 else 0,pageMs) { page ->
                                 NumberPad(ime,pad,page == 1,size,{ extra = !extra },::enter)
                             }
-                        } else PageSlide(layer,p.panelDuration) { page ->
+                        } else PageSlide(layer,pageMs) { page ->
                             val rows = if (page == 0) layout.rows else symbolRows(page,lang)
                             if (page == 0 && showDigits) Row {
                                 "1234567890".forEach { Key(it.toString(),size,tap = type) }

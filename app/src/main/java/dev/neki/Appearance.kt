@@ -21,10 +21,13 @@ val slanted = booleanPreferencesKey("slanted")
 val hintSize = intPreferencesKey("hintSize")
 val animations = booleanPreferencesKey("animations")
 val pageTime = intPreferencesKey("pageTime")
+val pageMotion = booleanPreferencesKey("pageMotion")
+val eraseGlide = booleanPreferencesKey("eraseGlide")
 val panelMotion = booleanPreferencesKey("panelMotion")
 val themeMotion = booleanPreferencesKey("themeMotion")
 val Preferences.animateKeys get() = this[animations] != false && this[motion] != false
 val Preferences.panelDuration get() = if (this[animations] != false && this[panelMotion] != false) (this[pageTime] ?: 160).coerceIn(80,320) else 0
+val Preferences.pageDuration get() = if (this[pageMotion] == false) 0 else panelDuration
 val Preferences.animateTheme get() = this[animations] != false && this[themeMotion] != false
 val motion = booleanPreferencesKey("motion")
 val pressLight = booleanPreferencesKey("pressLight")
