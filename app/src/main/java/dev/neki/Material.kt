@@ -11,6 +11,11 @@ import com.google.android.material.color.utilities.Scheme
 
 @Composable
 fun NekiTheme(p: Preferences, content: @Composable () -> Unit) {
+    MaterialTheme(colorScheme = nekiScheme(p),content = content)
+}
+
+@Composable
+internal fun nekiScheme(p: Preferences): ColorScheme {
     val ctx = LocalContext.current
     val dark = when (p[mode]) {
         1 -> false
@@ -61,6 +66,6 @@ fun NekiTheme(p: Preferences, content: @Composable () -> Unit) {
             surfaceContainerHighest = Color(s.surfaceVariant)
         )
     }
-    MaterialTheme(colorScheme = if (p[mode] == 3) colors.copy(
-        background = Color.Black, surface = Color.Black) else colors) { content() }
+    return if (p[mode] == 3) colors.copy(
+        background = Color.Black, surface = Color.Black) else colors
 }

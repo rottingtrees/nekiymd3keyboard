@@ -939,7 +939,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("1.19.1");
+        clickText("1.20");
         waitFor("change log",() -> text("Что нового"));
         clickText("Закрыть");
         clickText("Оформление");
@@ -967,6 +967,27 @@ public final class KeyboardCheck extends Instrumentation {
         clickText("Мои темы");
         waitFor("saved theme after reopening",() -> text("Neki 111"));
         waitFor("selected theme indicator",() -> described("Текущая тема"));
+        clickText("Конструктор тем");
+        waitFor("interactive paint preview",() -> text("Выберите клавишу или фон"));
+        clickText("Микс");
+        clickText("Сакура");
+        waitFor("draft can be applied",() -> {
+            AccessibilityNodeInfo button = control("Применить");
+            return button != null && button.isEnabled() ? button : null;
+        });
+        clickText("Сравнить");
+        waitFor("original look",() -> text("Сейчас показана действующая тема"));
+        clickText("вернуть эскиз");
+        tap(center(waitFor("undo draft",() -> described("Отменить правку"))));
+        waitFor("undo restored original",() -> {
+            AccessibilityNodeInfo button = control("Применить");
+            return button != null && !button.isEnabled() ? button : null;
+        });
+        tap(center(waitFor("redo draft",() -> described("Вернуть правку"))));
+        clickText("Применить");
+        waitFor("theme library after applying",() -> text("Neki 111"));
+        clickText("Neki 111");
+        waitFor("restored saved theme",() -> described("Текущая тема"));
         Bundle data = new Bundle();
         data.putString("stream","Neki: color preview and saved theme verified\n");
         sendStatus(0,data);

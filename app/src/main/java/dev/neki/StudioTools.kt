@@ -14,14 +14,14 @@ import androidx.compose.ui.unit.*
 import androidx.datastore.preferences.core.*
 
 @Composable
-fun Editor.Gallery() {
-    SectionTitle("Стиль клавиатуры")
+fun Editor.Gallery(choose: ((Look) -> Unit)? = null) {
+    if (choose == null) SectionTitle("Стиль клавиатуры")
     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        items(Look.entries,key = { it.name }) { look ->
+        items(if (choose == null) Look.entries else Look.entries.reversed(),key = { it.name }) { look ->
             val scheme = designs[look.palette]
             val bg = Color(scheme.board)
             val action = Color(scheme.action)
-            Surface(onClick = { applyTheme { applyLook(look) } },shape = RoundedCornerShape(22.dp),
+            Surface(onClick = { if (choose != null) choose(look) else applyTheme { applyLook(look) } },shape = RoundedCornerShape(22.dp),
                 color = bg,contentColor = bg.ink(),modifier = Modifier.width(156.dp)) {
                 Column(Modifier.background(Brush.linearGradient(listOf(bg,lerp(bg,action,look.gradient/100f))))
                     .padding(11.dp),verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -46,7 +46,7 @@ fun Editor.Gallery() {
             }
         }
     }
-    Note("Выбор стиля меняет палитру, форму и фон. Glass сохраняет выбранное фото.")
+    if (choose == null) Note("Выбор стиля меняет палитру, форму и фон. Glass сохраняет выбранное фото.")
 }
 
 @Composable
@@ -90,7 +90,7 @@ fun Editor.ToolbarEditor() {
 
 private val searchIndex = mapOf(
     Page.KEYS to "скругление границы ширина тень ряд цифр высота отступ пробел буквы смещение размер положение подсказок",
-    Page.COLORS to "цвет обои прозрачность размытие фото градиент стиль AMOLED Glass Minimal Classic Expressive палитра",
+    Page.COLORS to "конструктор тем микс контраст цвет обои прозрачность размытие фото градиент стиль AMOLED Glass Minimal Classic Expressive палитра",
     Page.PRESS to "перелистывание переходы скорость частицы конфетти звёзды звук вибрация отклик проваливание глубина пружина упругость анимация подсветка превью",
     Page.FONTS to "курсив Google Fonts TTF OTF размер насыщенность кириллица",
     Page.SPEED to "производительность экономичный максимальный сбалансированный частота экрана",

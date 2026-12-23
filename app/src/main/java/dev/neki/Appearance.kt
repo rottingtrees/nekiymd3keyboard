@@ -120,7 +120,13 @@ val designs = listOf(
     Design("Слива",true,0xffef94fe,0xff29132d,0xff46224c,0xff633568,0xfff1a1ff,24),
     Design("Мята",false,0xff207764,0xffd9f6ec,0xfff4fffb,0xffa2e3ce,0xff185b53,44),
     Design("Лава",true,0xffff6656,0xff220e0c,0xff401e1c,0xff70302a,0xffffa881,18),
-    Design("Луна",true,0xffaec4ff,0xff080c18,0xff1c2437,0xff343f59,0xffe5edff,30)
+    Design("Луна",true,0xffaec4ff,0xff080c18,0xff1c2437,0xff343f59,0xffe5edff,30),
+    Design("Полярная ночь",true,0xff86eed1,0xff07191f,0xff123139,0xff25515f,0xff79ebc9,22),
+    Design("Мандарин",false,0xffa13700,0xffffebd9,0xfffffbf6,0xffffcf98,0xff993911,36),
+    Design("Ирис",true,0xffbd94ff,0xff191027,0xff312040,0xff563975,0xffe0c5ff,46),
+    Design("Фарфор",false,0xff295c99,0xffdceaf6,0xfff8fcff,0xffbed6ee,0xff214e83,14),
+    Design("Кассета",true,0xffffad53,0xff151619,0xff28292e,0xff474448,0xffffb45d,8),
+    Design("Сакура",false,0xff922656,0xffffe5ee,0xfffff8fa,0xffffc0d2,0xff8c244c,40)
 )
 
 fun MutablePreferences.applyDesign(design: Design?) {
@@ -236,7 +242,13 @@ enum class Look(val title: String, val palette: Int, val round: Int, val special
     PLUM("Слива",27,24,36,90,2,24,4),
     MINT("Мята",28,44,50,100,0,38,2),
     LAVA("Лава",29,18,30,95,1,0,6),
-    MOON("Луна",30,30,42,90,2,60,22)
+    MOON("Луна",30,30,42,90,2,60,22),
+    POLAR("Полярная ночь",31,22,42,92,1,62,6),
+    MANDARIN("Мандарин",32,36,48,100,2,25,0),
+    IRIS("Ирис",33,46,50,89,1,50,4),
+    PORCELAIN("Фарфор",34,14,24,100,1,15,0),
+    TAPE("Кассета",35,8,14,100,2,0,0),
+    SAKURA("Сакура",36,40,50,96,1,36,10)
 }
 
 fun MutablePreferences.applyLook(look: Look) {

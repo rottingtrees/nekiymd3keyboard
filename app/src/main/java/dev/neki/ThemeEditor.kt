@@ -117,7 +117,7 @@ fun ColorDialog(title: String, initial: Color, cancel: () -> Unit,
 }
 
 @Composable
-private fun Editor.PickColor(title: String, initial: Color, close: () -> Unit,
+internal fun Editor.PickColor(title: String, initial: Color, close: () -> Unit,
                              update: MutablePreferences.(Int?) -> Unit) {
     ColorDialog(title,initial,close,preview = { color,limit ->
         val look = remember(p,color) {
@@ -131,7 +131,7 @@ private fun Editor.PickColor(title: String, initial: Color, close: () -> Unit,
 }
 
 @Composable
-fun Editor.ColorEditor() {
+fun Editor.ColorEditor(backgroundOnly: Boolean = false) {
     var editing by rememberSaveable { mutableStateOf<PaintPart?>(null) }
     var seedDialog by rememberSaveable { mutableStateOf(false) }
     val scheme = keyboardColors(p,MaterialTheme.colorScheme)
@@ -151,8 +151,8 @@ fun Editor.ColorEditor() {
             } finally { busy = false }
         }
     }
-    var group by rememberSaveable { mutableIntStateOf(0) }
-    Options(listOf("Палитра","Элементы","Фон"),group) { group = it }
+    var group by rememberSaveable { mutableIntStateOf(if (backgroundOnly) 2 else 0) }
+    if (!backgroundOnly) Options(listOf("Палитра","Элементы","Фон"),group) { group = it }
     if (group == 0) {
         SectionTitle("Готовые сочетания")
         DesignRow()
@@ -433,7 +433,7 @@ private fun Editor.PhotoPalette(id: String) {
 }
 
 @Composable
-private fun ThemeMiniature(look: Preferences) {
+internal fun ThemeMiniature(look: Preferences) {
     val c = keyboardColors(look,MaterialTheme.colorScheme)
     val keyRadius = when (look[shapeKey]) {
         1 -> 0

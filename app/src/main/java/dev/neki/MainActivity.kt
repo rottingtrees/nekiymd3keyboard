@@ -94,16 +94,18 @@ enum class Page(val title: String, val icon: Int, val subtitle: String, val prev
 }
 
 class Editor(val ctx: Context, val p: Preferences, val scope: CoroutineScope,
-             private val reveal: ThemeReveal) {
+             private val reveal: ThemeReveal,
+             private val editDraft: ((MutablePreferences.() -> Unit) -> Unit)? = null) {
     fun applyTheme(block: MutablePreferences.() -> Unit) {
         val result = p.toMutablePreferences().apply(block)
         if (result == p) return
-        if (p.animateTheme) reveal.capture((ctx as? MainActivity)?.revealOrigin)
+        if (editDraft == null && p.animateTheme) reveal.capture((ctx as? MainActivity)?.revealOrigin)
         change(block)
     }
     var draft by mutableStateOf(p)
     fun change(block: MutablePreferences.() -> Unit) {
-        scope.launch { ctx.store.edit { it.block() } }
+        if (editDraft != null) editDraft.invoke(block)
+        else scope.launch { ctx.store.edit { it.block() } }
     }
     fun <T> save(k: Preferences.Key<T>, value: T) = change { this[k] = value }
     fun message(value: String) = Toast.makeText(ctx,value,Toast.LENGTH_LONG).show()
@@ -134,6 +136,11 @@ private fun Studio(p: Preferences, selected: Boolean, enabled: Boolean) {
         val remaining = 1f - arrival.value
         alpha = 1f - .35f * remaining
         translationX = (if (section == null) -14 else 18).dp.toPx() * remaining
+    }
+    var building by rememberSaveable { mutableStateOf(false) }
+    if (building) {
+        ThemeBuilder(editor,reveal) { building = false }
+        return
     }
     BackHandler(section != null) { page = null }
     Surface(Modifier.fillMaxSize(),color = MaterialTheme.colorScheme.background) {
@@ -181,6 +188,13 @@ private fun Studio(p: Preferences, selected: Boolean, enabled: Boolean) {
                     .padding(horizontal = 16.dp,vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     with(editor) {
+                        if (section == Page.COLORS || section == Page.THEMES) {
+                            FilledTonalButton({ building = true },Modifier.fillMaxWidth()) {
+                                Glyph(R.drawable.ic_palette)
+                                Spacer(Modifier.width(8.dp))
+                                Text("Конструктор тем")
+                            }
+                        }
                         when (section) {
                             Page.COLORS -> ColorEditor()
                             Page.KEYS -> KeyEditor()

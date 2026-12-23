@@ -83,7 +83,7 @@ if [[ -f app-debug-androidTest.apk ]]; then
     adb install app-debug-androidTest.apk | grep Success
     notice "Neki: starting input and settings checks"
     trap 'cat result.txt 2>/dev/null | head -c 1000 | sed "s|^|::error::|" || true; diagnose "$LINENO"' ERR
-    timeout 240s adb shell am instrument -w -r dev.neki.test/dev.neki.test.KeyboardCheck > result.txt
+    timeout 360s adb shell am instrument -w -r dev.neki.test/dev.neki.test.KeyboardCheck > result.txt
     if ! grep -Fq 'Neki: OK, settings and live preview verified' result.txt; then
         python3 -c 'print("::error::"+open("result.txt").read()[-6000:].replace("%","%25").replace("\n","%0A"))'
         exit 1

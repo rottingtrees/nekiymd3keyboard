@@ -18,7 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 
 @Composable
-fun LivePreview(p: androidx.datastore.preferences.core.Preferences, limit: Dp) {
+fun LivePreview(p: androidx.datastore.preferences.core.Preferences, limit: Dp, pick: ((PaintPart) -> Unit)? = null) {
     // Scale the whole board, keeping key geometry and the number row intact.
     val density = androidx.compose.ui.platform.LocalDensity.current
     val rows = if (p.enabled(2)) 5 else 4
@@ -28,14 +28,14 @@ fun LivePreview(p: androidx.datastore.preferences.core.Preferences, limit: Dp) {
         Box(Modifier.fillMaxWidth(scale)) {
             CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides
                 Density(density.density * scale,density.fontScale)) {
-                PreviewBoard(p)
+                PreviewBoard(p,pick)
             }
         }
     }
 }
 
 @Composable
-private fun PreviewBoard(p: androidx.datastore.preferences.core.Preferences) {
+private fun PreviewBoard(p: androidx.datastore.preferences.core.Preferences,pick: ((PaintPart) -> Unit)?) {
     var sample by remember { mutableStateOf("") }
     var upper by remember { mutableStateOf(false) }
     val langs = remember(p[languageOrder]) { Language.enabled(p[languageOrder]) }
@@ -47,6 +47,7 @@ private fun PreviewBoard(p: androidx.datastore.preferences.core.Preferences) {
     val rows = if (numbers) symbolRows(layer,layout.language) else layout.rows
     val size = (p[height] ?: DEFAULT_ROW_HEIGHT).dp
     fun type(value: String) {
+        if (pick != null) { pick(PaintPart.KEY); return }
         sample = (sample + value).takeLast(30)
         upper = false
     }
@@ -60,7 +61,8 @@ private fun PreviewBoard(p: androidx.datastore.preferences.core.Preferences) {
                     Row(Modifier.fillMaxWidth().height(46.dp).padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Glyph(R.drawable.ic_keyboard,color = c.board.ink())
-                        Text(sample.ifEmpty { "Нажмите любую букву" },Modifier.weight(1f).padding(start = 8.dp),
+                        Text(if (pick != null) "Выберите клавишу или фон" else sample.ifEmpty { "Нажмите любую букву" },
+                            Modifier.weight(1f).then(if (pick == null) Modifier else Modifier.clickable { pick(PaintPart.BOARD) }).padding(start = 8.dp),
                             maxLines = 1, color = c.board.ink(), style = MaterialTheme.typography.bodyMedium)
                         if (sample.isNotEmpty()) IconButton({ sample = "" }) {
                             Glyph(R.drawable.ic_close,"Очистить пример",c.board.ink())
@@ -77,7 +79,7 @@ private fun PreviewBoard(p: androidx.datastore.preferences.core.Preferences) {
                                 2 -> "?123"
                                 else -> if (upper) "⬆" else "⇧"
                             },size,side,true) {
-                                if (numbers) layer = 3-layer else upper = !upper
+                                if (pick != null) pick(PaintPart.ACTION) else if (numbers) layer = 3-layer else upper = !upper
                             }
                             row.forEachIndexed { j,ch ->
                                 val options = if (numbers) keyVariants(layer,ch) else layout.options(i,j,ch)
@@ -86,17 +88,17 @@ private fun PreviewBoard(p: androidx.datastore.preferences.core.Preferences) {
                             }
                             if (i == 2) Key("⌫",size,side,true,gesture = "delete",move = { delta ->
                                 repeat(-delta) { sample = sample.trimEnd().dropLastWhile { !it.isWhitespace() } }
-                            }) { sample = sample.dropLast(1) }
+                            }) { if (pick != null) pick(PaintPart.ACTION) else sample = sample.dropLast(1) }
                         }
                     }
                     Row {
-                        Key(if (numbers) "ABC" else "?123",size,1.5f,true) { layer = if (numbers) 0 else 1; upper = false }
-                        Key("🌐",size,1.1f,true) { index = (index+1)%langs.size; layer = 0; upper = false }
+                        Key(if (numbers) "ABC" else "?123",size,1.5f,true) { if (pick != null) pick(PaintPart.ACTION) else layer = if (numbers) 0 else 1; upper = false }
+                        Key("🌐",size,1.1f,true) { if (pick != null) pick(PaintPart.ACTION) else index = (index+1)%langs.size; layer = 0; upper = false }
                         Key(",",size,alternatives = ";:«»",tap = ::type)
                         Key(layout.language.title,size,4.5f,true,
-                            gesture = "space",move = { if (it == 0) index = (index+1)%langs.size }) { type(" ") }
+                            gesture = "space",move = { if (it == 0) index = (index+1)%langs.size }) { if (pick != null) pick(PaintPart.SPACE) else type(" ") }
                         Key(".",size,alternatives = "!?…–",tap = ::type)
-                        Key("↵",size,1.6f,true,gesture = "enter") { sample = "" }
+                        Key("↵",size,1.6f,true,gesture = "enter") { if (pick != null) pick(PaintPart.ENTER) else sample = "" }
                     }
                 }
             }
