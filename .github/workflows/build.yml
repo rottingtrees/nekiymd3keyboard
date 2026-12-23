@@ -30,15 +30,8 @@ jobs:
         if: github.ref == 'refs/heads/work' || github.ref == 'refs/heads/main'
         env:
           SIGNING_KEY: ${{ secrets.NEKI_DEBUG_KEYSTORE }}
-        run: |
-          if [[ -n "$SIGNING_KEY" ]]; then
-            umask 077
-            mkdir -p "$HOME/.android"
-            printf '%s' "$SIGNING_KEY" | base64 --decode > "$HOME/.android/debug.keystore"
-            keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey
-          else
-            echo "::warning::NEKI_DEBUG_KEYSTORE missing. Using ephemeral debug signing."
-          fi
+          EXPECTED_CERT: ${{ vars.NEKI_SIGNING_SHA256 }}
+        run: bash scripts/restore-signing.sh
       - name: Build debug, optimized APK and tests
         run: |
           set -o pipefail
@@ -64,6 +57,7 @@ jobs:
           print("::notice::" + ", ".join(f"{s.get('name')} {s.get('tests')} tests" for s in suites))
           PY
           test -s app/build/outputs/mapping/release/mapping.txt
+          cert="${NEKI_CERT:-}"
           for variant in debug release online; do
             apk=app/build/outputs/apk/$variant/app-$variant.apk
             test -s "$apk"
@@ -76,9 +70,21 @@ jobs:
               echo "::error::Debug and release must remain offline"
               exit 1
             fi
-            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk"
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" > "$RUNNER_TEMP/cert.txt"
+            digest=$(awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print $NF}' "$RUNNER_TEMP/cert.txt")
+            [[ "$digest" =~ ^[0-9a-f]{64}$ ]] || exit 1
+            if [[ -n "$cert" && "$digest" != "$cert" ]]; then
+              echo "::error::Unexpected APK signing certificate for $variant"
+              exit 1
+            fi
+            cert="$digest"
             echo "::notice::$(stat -c%s "$apk") bytes $(sha256sum "$apk")"
           done
+          mode="Временная подпись. Обновление поверх прошлой сборки не гарантируется."
+          if [[ -n "${NEKI_CERT:-}" ]]; then mode="Постоянная подпись из GitHub Secrets"; fi
+          echo "### $mode" >> "$GITHUB_STEP_SUMMARY"
+          echo "SHA-256 сертификата — \`$cert\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice::Signing certificate SHA-256 $cert"
       - uses: actions/upload-artifact@v7
         with:
           path: app/build/outputs/apk/online/app-online.apk

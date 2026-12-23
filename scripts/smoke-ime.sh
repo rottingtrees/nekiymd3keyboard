@@ -18,7 +18,18 @@ notice() {
     if [[ ${COMPARE:-0} == 1 ]]; then echo "$1"; else echo "::notice::$1"; fi
 }
 notice "Starting IME checks on $apk"
-adb install "$apk" | grep Success
+if [[ "$apk" == app-release.apk && -f app-debug.apk && ${COMPARE:-0} != 1 ]]; then
+    # Disposable emulator only. Check package replacement preserves the app sandbox.
+    adb install app-debug.apk | grep Success
+    adb shell run-as dev.neki touch files-neki-upgrade-test
+    adb install -r app-release.apk | grep Success
+    adb install -r app-debug.apk | grep Success
+    adb shell run-as dev.neki ls files-neki-upgrade-test | grep files-neki-upgrade-test
+    adb install -r app-release.apk | grep Success
+    notice "Neki: APK replacement preserved private app data"
+else
+    adb install "$apk" | grep Success
+fi
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 adb shell settings put secure show_ime_with_hard_keyboard 1
