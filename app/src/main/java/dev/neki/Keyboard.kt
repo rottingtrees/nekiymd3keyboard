@@ -2,7 +2,6 @@ package dev.neki
 
 import android.content.*
 import android.inputmethodservice.InputMethodService
-import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.*
@@ -43,11 +42,11 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     private val clipboard by lazy { getSystemService(ClipboardManager::class.java)!! }
     private val listener = ClipboardManager.OnPrimaryClipChangedListener { capture() }
     private var recording = false
-    private var privateField = true
+    private var policy = FieldPolicy.RAW
     private var dictionary by mutableStateOf(LocalDictionary(emptyList()))
-    val allowHistory get() = active && !privateField
-    private var glideField = false
-    val canGlide get() = glideField && dictionary.ready
+    val allowHistory get() = active && policy.history
+    val canGlide get() = policy.typing && dictionary.ready
+    private val inputWords get() = if (policy.history) dictionary else dictionary.builtIn
     private var prefs by mutableStateOf<Preferences?>(null)
     private var profile = Profile.NORMAL
     private val handler = Handler(Looper.getMainLooper())
@@ -228,14 +227,14 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
 
     private fun offerShot() {
         val (clip,time) = pendingShot ?: return
-        if (!active || privateField || !recording || prefs?.get(screenshotsSince) == null) return
+        if (!active || !policy.history || !recording || prefs?.get(screenshotsSince) == null) return
         pendingShot = null
         if (time/1000 < recordedAt/1000 || !canReadScreenshots()) return
         offerClip(time,"Снимок экрана",clip.image,true)
     }
 
     private fun offerClip(timestamp: Long,label: String,image: String,shot: Boolean = false) {
-        if (!active || privateField || !recording || prefs?.enabled(10) != true) return
+        if (!active || !policy.history || !recording || prefs?.enabled(10) != true) return
         if (System.currentTimeMillis() - timestamp !in 0L..119999L || (!shot && timestamp == dismissedTimestamp)) return
         showingShot = shot
         previewTimestamp = timestamp
@@ -260,7 +259,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         val image = previewImage
         val shot = showingShot
         dismissPaste()
-        if (privateField || !recording) return
+        if (!policy.history || !recording) return
         if (shot) {
             if (image.isNotEmpty()) insertImage(image)
             return
@@ -370,16 +369,9 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info,restarting)
         lifecycle.currentState = Lifecycle.State.RESUMED
-        val kind = info.inputType and InputType.TYPE_MASK_CLASS
+        contextRead?.cancel()
         pad = Pad.forInput(info.inputType)
-        val restricted = kind != InputType.TYPE_CLASS_TEXT ||
-            (info.inputType and InputType.TYPE_MASK_VARIATION) in listOf(
-                InputType.TYPE_TEXT_VARIATION_PASSWORD, InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
-                InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD, InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
-                InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_URI) ||
-            info.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0
-        glideField = !restricted
-        privateField = restricted || info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
+        policy = FieldPolicy.resolve(info.inputType,info.imeOptions)
         actionLabel = if (info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0) "↵"
             else when (info.imeOptions and EditorInfo.IME_MASK_ACTION) {
                 EditorInfo.IME_ACTION_SEARCH -> "⌕"
@@ -393,7 +385,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         requestRefreshRate()
         val collapsed = info.initialSelStart == info.initialSelEnd
         val initial = when {
-            !collapsed || privateField -> null
+            !collapsed || !policy.typing -> null
             info.initialSelStart == 0 -> ""
             Build.VERSION.SDK_INT >= 30 -> info.getInitialTextBeforeCursor(EditorBuffer.LIMIT,0)?.toString()
             else -> null
@@ -412,6 +404,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     override fun onFinishInputView(finishingInput: Boolean) {
         lifecycle.currentState = Lifecycle.State.CREATED
         active = false
+        policy = FieldPolicy.RAW
         pastePreview = ""
         previewExpiry?.cancel()
         resetEdits()
@@ -436,7 +429,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
 
     override fun onUpdateSelection(a: Int,b: Int,c: Int,d: Int,e: Int,f: Int) {
         super.onUpdateSelection(a,b,c,d,e,f)
-        if (!active || privateField || buffer.acknowledge(c,d)) return
+        if (!active || !policy.typing || buffer.acknowledge(c,d)) return
         resetEdits()
         cadence.reset()
         buffer.reset(if (c == d) c else -1, if (c == 0 && d == 0) "" else null)
@@ -450,20 +443,20 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     // Remote editor reads can block for seconds. Reconcile after a burst of
     // typing, and discard a reply if the field or cursor changed meanwhile.
     private fun syncContext(wait: Long = profile.syncWait) {
-        if (active && !privateField) readContext.schedule(wait)
+        if (active && policy.typing) readContext.schedule(wait)
         else readContext.cancel()
     }
 
     private fun reconcile() {
         contextRead?.cancel()
-        if (!active || privateField) return
+        if (!active || !policy.typing) return
         val ic = currentInputConnection ?: return
         val version = buffer.version
         contextRead = lifecycleScope.launch {
             val text = withContext(Dispatchers.IO) {
                 ic.getTextBeforeCursor(EditorBuffer.LIMIT,0)?.toString()
             } ?: return@launch
-            if (version != buffer.version || !active || privateField || currentInputConnection !== ic) return@launch
+            if (version != buffer.version || !active || !policy.typing || currentInputConnection !== ic) return@launch
             if (text != buffer.before) {
                 autoSpacePending = false
                 buffer.reset(buffer.cursor, text)
@@ -477,10 +470,10 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     private fun updateHints(wait: Long = profile.hintWait) {
         lookup?.cancel()
         lookup = null
-        val text = buffer.before.takeIf { active && !privateField }
+        val text = buffer.before.takeIf { active && policy.typing }
         val config = prefs
         capitalize = autoCapital(text,config?.enabled(8) == true)
-        if (text.isNullOrEmpty() || config?.enabled(12) != true) {
+        if (!policy.suggestions || text.isNullOrEmpty() || config?.enabled(12) != true) {
             startLookup.cancel()
             if (hints.words.isNotEmpty() || hints.nextWord) hints = Hints()
             return
@@ -496,16 +489,16 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     }
 
     private fun lookupWords() {
-        if (!active || privateField) return
+        if (!active || !policy.suggestions) return
         val text = buffer.before ?: return
         val version = buffer.version
-        val words = dictionary
+        val words = inputWords
         val predict = prefs?.enabled(13) == true
         val autoCorrect = prefs?.enabled(6) == true
         val level = prefs?.get(correctionLevel) ?: 1
         lookup = lifecycleScope.launch {
             val result = withContext(Dispatchers.Default) { words.suggest(text,predict,autoCorrect,level) }
-            if (version == buffer.version && active && !privateField) {
+            if (version == buffer.version && active && policy.suggestions) {
                 hintVersion = version
                 hints = result
             }
@@ -514,7 +507,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     }
 
     private fun edited(removed: Int, inserted: String) {
-        if (privateField || !active) return
+        if (!policy.typing || !active) return
         buffer.edit(removed,inserted)
         if (removed == 0 && inserted.length == 1 && inserted[0].isLetter()) {
             cadence.record(SystemClock.uptimeMillis())
@@ -537,7 +530,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         resetEdits()
         val direction = if (steps < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
         repeat(kotlin.math.abs(steps)) { sendDownUpKeyEvents(direction) }
-        if (!privateField) {
+        if (policy.typing) {
             buffer.reset(-1,null)
             updateHints()
             syncContext(50)
@@ -547,7 +540,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     // Only replacements need an immediate editor check. Never delete from a
     // stale suggestion, a selection, or in the middle of a word.
     private fun replaceSuffix(expected: String, value: String): Boolean {
-        if (privateField || !active) return false
+        if (!policy.typing || !active) return false
         val ic = currentInputConnection ?: return false
         if (Build.VERSION.SDK_INT >= 31) {
             val around = ic.getSurroundingText(expected.length,1,0) ?: return false
@@ -567,14 +560,10 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
 
     fun glide(trace: List<Knot>, capital: Boolean, caps: Boolean): Boolean {
         if (!active || !canGlide) return false
-        // No-personalization editors get only the built-in word list, without context or history.
-        if (privateField) {
-            val word = dictionary.publicGlide(trace,!layout.language.latin) ?: return false
-            return send(glideCase(word,capital,caps,false))
-        }
-        val choices = dictionary.glide(trace,!layout.language.latin,buffer.before.orEmpty()).map { word ->
-            glideCase(word,capital,caps,prefs?.enabled(8) == true)
-        }
+        val words = if (policy.suggestions) {
+            inputWords.glide(trace,!layout.language.latin,buffer.before.orEmpty())
+        } else listOfNotNull(dictionary.publicGlide(trace,!layout.language.latin))
+        val choices = words.map { glideCase(it,capital,caps,prefs?.enabled(8) == true) }
         val word = choices.firstOrNull() ?: return false
         val last = buffer.before?.lastOrNull()
         val space = last != null && (last.isLetterOrDigit() || last in "»)" ||
@@ -603,7 +592,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     }
 
     private fun eraseLastGlide(swipe: GlideEdit): Boolean {
-        if (!active || privateField || prefs?.get(eraseGlide) == false ||
+        if (!active || !policy.typing || prefs?.get(eraseGlide) == false ||
             !swipe.matches(buffer.before.orEmpty(),buffer.cursor)) return false
         val ic = currentInputConnection ?: return false
         val length = swipe.suffix.length
@@ -631,7 +620,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
             return
         }
         sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
-        if (!privateField) {
+        if (policy.typing) {
             if (!before.isNullOrEmpty()) {
                 edited(Character.charCount(before.codePointBefore(before.length)), "")
             } else {
@@ -648,8 +637,8 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     }
 
     private fun correctAtBoundary(before: String, current: String, separator: String): Boolean {
-        if (skipCorrection || prefs?.enabled(6) != true || !canCorrect(before,current)) return false
-        val fixed = dictionary.automaticCorrection(current,prefs?.get(correctionLevel) ?: 1,before) ?: return false
+        if (!policy.suggestions || skipCorrection || prefs?.enabled(6) != true || !canCorrect(before,current)) return false
+        val fixed = inputWords.automaticCorrection(current,prefs?.get(correctionLevel) ?: 1,before) ?: return false
         if (!replaceSuffix(current,fixed + separator)) return false
         resetEdits()
         pending = Correction(current,fixed,before.dropLast(current.length).takeLast(32),separator)
@@ -658,7 +647,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
 
     fun typePunctuation(mark: Char) {
         val before = buffer.before
-        if (!active || privateField || before == null) {
+        if (!active || !policy.typing || before == null) {
             send(mark.toString())
             return
         }
@@ -681,7 +670,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
             autoSpacePending = false
             return
         }
-        if (before == null || privateField) {
+        if (before == null || !policy.typing) {
             send(" ")
             return
         }
@@ -691,9 +680,9 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
             resetEdits()
             return
         }
-        val current = if (learning || prefs?.enabled(6) == true) before.takeLastWhile(Char::isLetter) else ""
+        val current = if ((learning && allowHistory) || (policy.suggestions && prefs?.enabled(6) == true)) before.takeLastWhile(Char::isLetter) else ""
         if (correctAtBoundary(before,current," ")) return
-        val learn = learning && current.isNotEmpty() && current == typedWord && canCorrect(before,current)
+        val learn = learning && allowHistory && current.isNotEmpty() && current == typedWord && canCorrect(before,current)
         val lang = layout.language
         val left = previousTyped
         if (send(" ") && learn && lang.accepts(current)) {
@@ -718,7 +707,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     fun typeLetter(value: String) {
         val before = buffer.before
         val suffix = typedWord
-        val tracking = learning && active && !privateField && before != null && buffer.cursor >= 0 &&
+        val tracking = learning && allowHistory && before != null && buffer.cursor >= 0 &&
             (if (suffix.isEmpty()) before.isEmpty() && buffer.cursor == 0 ||
                 before.lastOrNull()?.let { it.isWhitespace() || it in "«“(\"" } == true
             else before.endsWith(suffix)) && suffix.length < 32
@@ -751,7 +740,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     fun eraseWord(words: Int) {
         resetEdits()
         val ic = currentInputConnection ?: return
-        if (privateField || !ic.getSelectedText(0).isNullOrEmpty()) {
+        if (!policy.typing || !ic.getSelectedText(0).isNullOrEmpty()) {
             backspace()
             return
         }

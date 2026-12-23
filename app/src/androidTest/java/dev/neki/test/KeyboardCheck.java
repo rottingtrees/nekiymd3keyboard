@@ -78,6 +78,7 @@ public final class KeyboardCheck extends Instrumentation {
             checkLearning();
             checkPunctuation();
             checkGlide();
+            checkPrivateChat();
             checkStudio();
             checkSymbols();
             checkBoardModes();
@@ -421,17 +422,44 @@ public final class KeyboardCheck extends Instrumentation {
     }
 
     private void padEditor(int type) {
+        openTypedField(type,0);
+    }
+
+    private void openTypedField(int type, int options) {
         launch();
         runOnMainSync(() -> {
             android.widget.EditText input = new android.widget.EditText(host);
             input.setInputType(type);
-            input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+            input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE | options);
             host.setContentView(input,new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,300));
             input.requestFocus();
             input.post(() -> host.getSystemService(android.view.inputmethod.InputMethodManager.class)
                     .showSoftInput(input,0));
         });
-        openEditor("pad " + type);
+        openEditor("field " + type + "/" + options);
+    }
+
+    private void checkPrivateChat() {
+        int text = android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE;
+        int local = android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING;
+        int silent = android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
+        openTypedField(text,local);
+        swipeWord("hello","Hello");
+        tap(boardControl(","));
+        expectEditor("Hello, ");
+        swipeWord("hello","Hello, hello");
+        tap(boardControl("Удалить"));
+        expectEditor("Hello, ");
+        openTypedField(text | silent,local);
+        swipeWord("hello","Hello");
+        swipeWord("hello","Hello hello");
+        tap(boardControl("Удалить"));
+        expectEditor("Hello");
+        tap(boardControl(","));
+        expectEditor("Hello, ");
+        Bundle data = new Bundle();
+        data.putString("stream","Neki: private chat swipe, spacing and undo verified\n");
+        sendStatus(0,data);
     }
 
     private void checkPads() {
@@ -946,7 +974,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("1.20.1");
+        clickText("1.20.2");
         waitFor("change log",() -> text("Что нового"));
         clickText("Закрыть");
         clickText("Оформление");

@@ -50,6 +50,9 @@ class LocalDictionary(private val index: WordIndex) : Dictionary {
         get() = personalIndex.values.toSet()
         set(value) { personalIndex = value.associateBy { it.lowercase() } }
     @Volatile var learned: Set<String> = emptySet()
+    // Share immutable word indexes, never personal entries or learned pairs.
+    internal val builtIn by lazy { LocalDictionary(index).also { it.conversion = conversion } }
+
     fun publicGlide(trace: List<Knot>, ru: Boolean) =
         Glide.decode(trace,ru,index,emptySet()).firstOrNull()
 
