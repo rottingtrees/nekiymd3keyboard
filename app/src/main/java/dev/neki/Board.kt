@@ -46,13 +46,20 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
     var style by remember(ime.session) { mutableStateOf<Int?>(null) }
     val layout = if (style == null) ime.layout else remember { LetterLayout(Language.EN) }
     val lang = layout.language
-    var layer by remember(ime.session) { mutableIntStateOf(if (ime.numeric) 1 else 0) }
+    var layer by remember(ime.session) { mutableIntStateOf(0) }
     val autoCaps = p.enabled(8)
     var shift by remember(ime.session,autoCaps) { mutableIntStateOf(0) }
     var last by remember(ime.session,autoCaps) { mutableLongStateOf(0L) }
     var target by remember(ime.session) { mutableStateOf("clips") }
     var group by remember(ime.session) { mutableStateOf("Стрелки") }
     val search = panel == "search"
+    val pad = when {
+        search -> null
+        ime.pad != null -> ime.pad
+        panel == "numpad" -> Pad.MANUAL
+        else -> null
+    }
+    var extra by remember(ime.session,pad) { mutableStateOf(false) }
     fun startSearch() {
         target = panel
         panel = "search"
@@ -64,34 +71,36 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
     val displayShift = if (shift == 2) 2 else if (upper()) 1 else 0
     val panelMs = p.panelDuration
     var priorPanel by remember(ime.session) { mutableStateOf(panel) }
-    var priorLayer by remember(ime.session) { mutableIntStateOf(layer) }
     var priorLanguage by remember(ime.session) { mutableStateOf(lang) }
     val shiftX = remember(ime.session) { Animatable(0f) }
     val shiftY = remember(ime.session) { Animatable(0f) }
-    LaunchedEffect(panel, layer, lang, ime.session, panelMs) {
+    LaunchedEffect(panel, lang, ime.session, panelMs) {
         val opening = panel != priorPanel
         val horizontal = when {
             opening -> 0f
-            layer != priorLayer -> if (layer > priorLayer) 18f else -18f
             lang != priorLanguage -> if (!lang.latin) -18f else 18f
             else -> 0f
         }
         priorPanel = panel
-        priorLayer = layer
         priorLanguage = lang
         shiftX.snapTo(0f)
         shiftY.snapTo(0f)
         if (panelMs > 0 && (opening || horizontal != 0f)) {
             val axis = if (opening) shiftY else shiftX
             axis.snapTo(if (!opening) horizontal else if (panel.isEmpty()) -10f else 14f)
-            axis.animateTo(0f,tween(panelMs + 40))
+            axis.animateTo(0f,tween(panelMs))
         }
     }
-    val rows = when (layer) {
-        1,2 -> symbolRows(layer,lang)
-        else -> layout.rows
+    val showDigits = if (wide) p[wideDigits] == true else p.enabled(2)
+    val digits = layer == 0 && pad == null && showDigits
+    fun enter() {
+        if (search) panel = target
+        else {
+            ime.resetEdits()
+            suppressAuto = false
+            if (!ime.sendDefaultEditorAction(true)) ime.sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
+        }
     }
-    val digits = layer == 0 && (if (wide) p[wideDigits] == true else p.enabled(2))
     val rowCount = if (digits) 5 else 4
     val screen = LocalConfiguration.current.screenHeightDp
     val bottom = if (floating) 4.dp else bottomInset() + (if (wide) p[wideBottom] ?: 0 else p[bottomSpace] ?: 6).dp
@@ -236,17 +245,22 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                                 Characters(ime,p,area,panel == "emoji",query,group,{ group = it },::startSearch,{ query = "" })
                             }
                         }
-                        else -> {
-                            if (digits) Row {
+                        else -> if (pad != null) {
+                            PageSlide(if (extra) 1 else 0,p.panelDuration) { page ->
+                                NumberPad(ime,pad,page == 1,size,{ extra = !extra },::enter)
+                            }
+                        } else PageSlide(layer,p.panelDuration) { page ->
+                            val rows = if (page == 0) layout.rows else symbolRows(page,lang)
+                            if (page == 0 && showDigits) Row {
                                 "1234567890".forEach { Key(it.toString(),size,tap = type) }
                             }
                             rows.forEachIndexed { i, row ->
-                                val sideWeight = if (layer == 0) layout.side else 1.45f
+                                val sideWeight = if (page == 0) layout.side else 1.45f
                                 Row(Modifier.fillMaxWidth()) {
-                                    if (i == 2) Key(if (layer > 0) {
-                                        if (layer == 1) "=\\<" else "?123"
+                                    if (i == 2) Key(if (page > 0) {
+                                        if (page == 1) "=\\<" else "?123"
                                     } else listOf("⇧","⬆","⇪")[displayShift],size,sideWeight,true) {
-                                        if (layer > 0) layer = 3 - layer
+                                        if (page > 0) layer = 3 - page
                                         else {
                                             val now = SystemClock.uptimeMillis()
                                             val wasUpper = upper()
@@ -260,11 +274,11 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                                         }
                                     }
                                     row.forEachIndexed { j,ch ->
-                                        val options = if (layer == 0) layout.options(i,j,ch) else keyVariants(layer,ch)
+                                        val options = if (page == 0) layout.options(i,j,ch) else keyVariants(page,ch)
                                         Key(if (displayShift > 0) ch.toString().keyUpper() else ch.toString(),size,
                                             alternatives = if (displayShift > 0) options.keyUpper() else options,
                                             layout = layout,
-                                            swipe = if (layer == 0 && !search && style == null && p[glideEnabled] == true && ime.canGlide) {
+                                            swipe = if (page == 0 && !search && style == null && p[glideEnabled] == true && ime.canGlide) {
                                                 { path ->
                                                     val accepted = ime.glide(path,upper(),shift == 2)
                                                     if (accepted) {
@@ -286,8 +300,8 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                                 }
                             }
                             Row {
-                                Key(if (layer == 0) "?123" else "ABC",size,1.5f,true) {
-                                    layer = if (layer == 0) 1 else 0
+                                Key(if (page == 0) "?123" else "ABC",size,1.5f,true) {
+                                    layer = if (page == 0) 1 else 0
                                     shift = 0
                                 }
                                 Key("🌐",size,1.1f,true) { language() }
@@ -298,14 +312,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                                         else if (!search) ime.moveCursor(n)
                                     }) { type(" ") }
                                 Key(".",size,alternatives = "!?…–",tap = type)
-                                Key(if (search) "✓" else ime.actionLabel,size,1.6f,true,gesture = "enter") {
-                                    if (search) panel = target
-                                    else {
-                                        ime.resetEdits()
-                                        suppressAuto = false
-                                        if (!ime.sendDefaultEditorAction(true)) ime.sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
-                                    }
-                                }
+                                Key(if (search) "✓" else ime.actionLabel,size,1.6f,true,gesture = "enter") { enter() }
                             }
                         }
                     }

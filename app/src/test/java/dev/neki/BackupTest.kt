@@ -19,9 +19,9 @@ class BackupTest {
         val restored = Backup.decode(Backup.encode(source))
         source.asMap().forEach { (key,value) -> assertEquals(value,restored.asMap()[key]) }
         val tools = toolSequence(restored[toolbarOrder])
-        assertEquals(listOf(Tool.EDIT,Tool.FLOAT,Tool.TRANSLATE),tools.takeLast(3))
+        assertEquals(listOf(Tool.EDIT,Tool.FLOAT,Tool.TRANSLATE,Tool.NUMPAD),tools.takeLast(4))
         val moved = tools.moving(tools.lastIndex,1)
-        assertEquals(Tool.TRANSLATE,moved[1])
+        assertEquals(Tool.NUMPAD,moved[1])
         assertEquals(moved,toolSequence(moved.encoded()))
         assertEquals(tools,moved.moving(1,tools.lastIndex))
         source[landscapeMode.x] = 101

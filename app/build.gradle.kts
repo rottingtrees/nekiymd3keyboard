@@ -12,8 +12,8 @@ android {
         applicationId = "dev.neki"
         minSdk = 26
         targetSdk = 35
-        versionCode = 29
-        versionName = "1.19"
+        versionCode = 30
+        versionName = "1.19.1"
         testInstrumentationRunner = "dev.neki.test.KeyboardCheck"
     }
     buildTypes {

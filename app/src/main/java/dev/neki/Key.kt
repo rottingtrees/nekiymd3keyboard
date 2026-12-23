@@ -180,6 +180,10 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
     val scope = rememberCoroutineScope()
     val style = LocalKeyStyle.current
     val touch = remember(style) { KeyPress(scope,style) }
+    if (LocalDeparting.current) {
+        Box(Modifier.weight(width).height(size)) { KeyFace(label,alternatives,size,special,gesture,touch) }
+        return
+    }
     Box(Modifier.weight(width).height(size)
         .onPlaced { anchor.coordinates = it }
         .semantics { onClick { host.order.settle(); action(label); true } }
@@ -222,7 +226,7 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                     fun press(): PressOrder.Press? {
                         touch.set(true)
                         val key = currentLabel
-                        if (!special && host.preview) host.bubble = Bubble(owner,bubbleLeft(1),top,key,-1)
+                        if (!special && gesture != "pin" && host.preview) host.bubble = Bubble(owner,bubbleLeft(1),top,key,-1)
                         host.feedback.play()
                         host.burst?.emit(position + first.position)
                         return if (printable && !direct) host.order.begin {

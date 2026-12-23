@@ -27,8 +27,8 @@ class TranslationTest {
     }
 
     @Test fun oldToolbarKeepsItsOrder() {
-        val old = Tool.entries.filter { it != Tool.TRANSLATE }.reversed()
+        val old = Tool.entries.filter { it != Tool.TRANSLATE && it != Tool.NUMPAD }.reversed()
         val prefs = mutablePreferencesOf(toolbarOrder to old.encoded())
-        assertEquals(old + Tool.TRANSLATE,toolSequence(Backup.decode(Backup.encode(prefs))[toolbarOrder]))
+        assertEquals(old + Tool.TRANSLATE + Tool.NUMPAD,toolSequence(Backup.decode(Backup.encode(prefs))[toolbarOrder]))
     }
 }

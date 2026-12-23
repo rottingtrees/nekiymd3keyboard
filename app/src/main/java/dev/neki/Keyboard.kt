@@ -133,7 +133,8 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         private set
     var session by mutableIntStateOf(0)
         private set
-    var numeric = false
+    internal var pad: Pad? = null
+        private set
     var actionLabel = "↵"
 
     override fun onCreate() {
@@ -369,7 +370,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         super.onStartInputView(info,restarting)
         lifecycle.currentState = Lifecycle.State.RESUMED
         val kind = info.inputType and InputType.TYPE_MASK_CLASS
-        numeric = kind == InputType.TYPE_CLASS_NUMBER || kind == InputType.TYPE_CLASS_PHONE
+        pad = Pad.forInput(info.inputType)
         val restricted = kind != InputType.TYPE_CLASS_TEXT ||
             (info.inputType and InputType.TYPE_MASK_VARIATION) in listOf(
                 InputType.TYPE_TEXT_VARIATION_PASSWORD, InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,

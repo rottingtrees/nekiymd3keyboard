@@ -20,10 +20,11 @@ val letterWeight = intPreferencesKey("letterWeight")
 val slanted = booleanPreferencesKey("slanted")
 val hintSize = intPreferencesKey("hintSize")
 val animations = booleanPreferencesKey("animations")
+val pageTime = intPreferencesKey("pageTime")
 val panelMotion = booleanPreferencesKey("panelMotion")
 val themeMotion = booleanPreferencesKey("themeMotion")
 val Preferences.animateKeys get() = this[animations] != false && this[motion] != false
-val Preferences.panelDuration get() = if (this[animations] != false && this[panelMotion] != false) 125 else 0
+val Preferences.panelDuration get() = if (this[animations] != false && this[panelMotion] != false) (this[pageTime] ?: 160).coerceIn(80,320) else 0
 val Preferences.animateTheme get() = this[animations] != false && this[themeMotion] != false
 val motion = booleanPreferencesKey("motion")
 val pressLight = booleanPreferencesKey("pressLight")
@@ -190,7 +191,7 @@ enum class Tool(val id: String, val glyph: String, val title: String) {
     HAND("hand","◫","Одна рука"), SETTINGS("settings","⚙","Настройки"),
     FONTS("fonts","Aa","Шрифты"), FAVORITES("favorites","★","Избранное"),
     EDIT("edit","✎","Правка"), FLOAT("float","▣","Плавающая"),
-    TRANSLATE("translate","A文","Переводчик");
+    TRANSLATE("translate","A文","Переводчик"), NUMPAD("numpad","123","Цифровая");
 
     fun icon(hand: Int) = when {
         this != HAND || hand == 0 -> glyph

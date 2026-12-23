@@ -1,0 +1,47 @@
+package dev.neki
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.semantics.clearAndSetSemantics
+
+internal val LocalDeparting = compositionLocalOf { false }
+
+// Only the drawing slides. Incoming hit targets stay in their final positions.
+@Composable
+internal fun PageSlide(page: Int,ms: Int,content: @Composable (Int) -> Unit) {
+    var previous by remember { mutableIntStateOf(page) }
+    val from = remember(page) { previous }
+    val offset = remember(page,ms) {
+        Animatable(if (ms == 0 || from == page) 0f else if (from < page) 1f else -1f)
+    }
+    var moving by remember(offset) { mutableStateOf(offset.value != 0f) }
+    LaunchedEffect(offset) {
+        previous = page
+        if (moving) {
+            offset.animateTo(0f,tween(ms))
+            moving = false
+        }
+    }
+    Box(Modifier.fillMaxWidth().clipToBounds()) {
+        if (moving) key(from) {
+            CompositionLocalProvider(LocalDeparting provides true) {
+                Column(Modifier.matchParentSize().clearAndSetSemantics { }.drawWithContent {
+                    translate(left = size.width * (offset.value + if (from < page) -1f else 1f)) {
+                        this@drawWithContent.drawContent()
+                    }
+                }) { content(from) }
+            }
+        }
+        key(page) {
+            Column(Modifier.fillMaxWidth().then(if (!moving) Modifier else Modifier.drawWithContent {
+                translate(left = size.width * offset.value) { this@drawWithContent.drawContent() }
+            })) { content(page) }
+        }
+    }
+}

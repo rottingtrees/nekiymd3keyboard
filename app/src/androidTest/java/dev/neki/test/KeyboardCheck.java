@@ -81,6 +81,7 @@ public final class KeyboardCheck extends Instrumentation {
             checkStudio();
             checkSymbols();
             checkBoardModes();
+            checkPads();
             checkThemeLibrary();
             launch();
             clickText("Клавиши");
@@ -417,6 +418,58 @@ public final class KeyboardCheck extends Instrumentation {
         boardControl("?123");
         data.putString("stream","Neki: one-handed layout and decorative typing verified. Unicode and emoji inserted into editor\n");
         sendStatus(0,data);
+    }
+
+    private void padEditor(int type) {
+        launch();
+        runOnMainSync(() -> {
+            android.widget.EditText input = new android.widget.EditText(host);
+            input.setInputType(type);
+            input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+            host.setContentView(input,new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,300));
+            input.requestFocus();
+            input.post(() -> host.getSystemService(android.view.inputmethod.InputMethodManager.class)
+                    .showSoftInput(input,0));
+        });
+        openEditor("pad " + type);
+    }
+
+    private void checkPads() {
+        launch();
+        openEditor("manual pad");
+        tap(boardControl("Инструменты"));
+        SystemClock.sleep(400);
+        tap(boardControl("Цифровая"));
+        SystemClock.sleep(400);
+        tap(boardControl("1"));
+        tap(boardControl("*#"));
+        tap(boardControl("Пауза"));
+        tap(boardControl("Ждать"));
+        tap(boardControl("123"));
+        tap(boardControl("2"));
+        expectEditor("1,;2");
+        padEditor(android.text.InputType.TYPE_CLASS_PHONE);
+        tap(boardControl("+"));
+        tap(boardControl("7"));
+        tap(boardControl("*#"));
+        tap(boardControl("#"));
+        expectEditor("+7#");
+        padEditor(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_SIGNED |
+                android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        tap(boardControl("-"));
+        tap(boardControl("3"));
+        tap(boardControl("."));
+        tap(boardControl("5"));
+        expectEditor("-3.5");
+        padEditor(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        boardControl("0");
+        boardControl("Удалить");
+        ui.clearCache();
+        require(find(keyboard(),n -> "*#".equals(n.getText()) || "ABC".equals(n.getText())) == null,
+                "PIN field exposes symbol pages");
+        Bundle status = new Bundle();
+        status.putString("stream","Neki: manual, phone, decimal and PIN pads verified\n");
+        sendStatus(0,status);
     }
 
     private void checkBoardModes() {
@@ -886,7 +939,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("1.19");
+        clickText("1.19.1");
         waitFor("change log",() -> text("Что нового"));
         clickText("Закрыть");
         clickText("Оформление");

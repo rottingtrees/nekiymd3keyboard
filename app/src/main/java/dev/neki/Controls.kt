@@ -202,6 +202,8 @@ fun Editor.MotionEditor() {
     }
     Group {
         Toggle("Переходы между панелями",panelMotion,true)
+        if (p[animations] != false && p[panelMotion] != false)
+            Slide("Длительность перехода",pageTime,160,80..320,"мс",10)
         Toggle("Раскрытие темы",themeMotion,true)
     }
     Note("Общий переключатель приостанавливает движение клавиш, панелей и тем. Выбранные эффекты сохраняются.")
