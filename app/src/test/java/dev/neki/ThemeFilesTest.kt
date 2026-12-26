@@ -44,7 +44,9 @@ class ThemeFilesTest {
     }
 
     @Test fun presetShapesAndThemesRemainValid() {
-        assertEquals(CUSTOM_SHAPE,shapeNames.size)
+        assertEquals(23,CUSTOM_SHAPE)
+        assertEquals("Своя форма",shapeNames[CUSTOM_SHAPE])
+        assertEquals(shapeNames.size,shapeNames.distinct().size)
         for (style in Look.entries) {
             val source = mutablePreferencesOf(backgroundMotion to 1)
             source.applyLook(style)
@@ -52,6 +54,30 @@ class ThemeFilesTest {
             assertEquals(style.form,source[shapeKey])
             assertEquals(source,ThemeFiles.decode(ThemeFiles.encode(source)))
         }
+    }
+
+    @Test fun mixedCornersAndWhirlSurviveBackup() {
+        for (mask in 0..15) {
+            val data = mutablePreferencesOf(shapeKey to 23,cornerType to 2,cutCorners to mask,
+                particleShape to 14,particleMotion to 3,mainFace to "golostext",smallFace to "badscript")
+            val restored = Backup.decode(Backup.encode(data))
+            data.asMap().forEach { (key,value) -> assertEquals(value,restored.asMap()[key]) }
+        }
+    }
+
+    @Test fun allBundledFontsHaveFilesAndLicenses() {
+        val assets = listOf("src/main/assets","app/src/main/assets").map { java.io.File(it) }.first { it.isDirectory }
+        for (id in builtInFonts.keys - "system") {
+            assertTrue(id,assets.resolve("fonts/$id.ttf").length() > 1000L)
+            assertTrue(id,assets.resolve("fonts/$id.txt").readText().contains("OPEN FONT LICENSE",true))
+        }
+    }
+
+    @Test fun toolbarFrom121IsPreserved() {
+        val order = Tool.entries.take(12).reversed()
+        val state = mutablePreferencesOf(toolbarOrder to order.encoded())
+        val restored = Backup.decode(Backup.encode(state))
+        assertEquals(order + Tool.MACROS + Tool.THEMES,toolSequence(restored[toolbarOrder]))
     }
 
     @Test fun legacyToolbarRestoresWithNewToolsAppended() {
@@ -112,7 +138,10 @@ class ThemeFilesTest {
         reject(particleMix.name,1 shl particleNames.size)
         reject(particleSpeed.name,0)
         reject(backgroundMotion.name,4)
-        reject(shapeKey.name,CUSTOM_SHAPE+1)
+        reject(shapeKey.name,shapeNames.size)
+        reject(cutCorners.name,16)
+        reject(cornerType.name,3)
+        reject(particleMotion.name,4)
         reject(corners[2].name,51)
         reject(height.name,0)
         reject(pressDepth.name,-1)

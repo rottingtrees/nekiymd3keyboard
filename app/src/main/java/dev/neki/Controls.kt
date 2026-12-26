@@ -112,7 +112,8 @@ fun Editor.KeyEditor() {
     val chosen = p[shapeKey] ?: 0
     val c = MaterialTheme.colorScheme
     LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        items(shapeNames.size) { i ->
+        items(shapeNames.size-1,key = { it },contentType = { "shape" }) { position ->
+            val i = if (position < CUSTOM_SHAPE) position else position+1
             val label = shapeNames[i]
             Surface(onClick = { save(shapeKey,i) }, modifier = Modifier.width(78.dp),
                 shape = RoundedCornerShape(18.dp), color = if (i == chosen) c.primaryContainer else c.surfaceVariant) {
@@ -130,11 +131,18 @@ fun Editor.KeyEditor() {
     Group {
         FilterChip(chosen == CUSTOM_SHAPE,{ save(shapeKey,CUSTOM_SHAPE) },{ Text("Своя форма") })
         if (chosen == CUSTOM_SHAPE) {
-            Options(listOf("Скругление","Срез"),p[cornerType] ?: 0) { save(cornerType,it) }
+            Options(listOf("Скругление","Срез","Смешать"),p[cornerType] ?: 0) { save(cornerType,it) }
             listOf("Сверху слева","Сверху справа","Снизу справа","Снизу слева").forEachIndexed { i,title ->
                 Slide(title,corners[i],cornerDefaults[i],0..50,"%")
+                if (p[cornerType] == 2) {
+                    val mask = p[cutCorners] ?: 5
+                    val bit = 1 shl i
+                    Options(listOf("Дуга","Срез"),if (mask and bit == 0) 0 else 1) { choice ->
+                        save(cutCorners,if (choice == 0) mask and bit.inv() else mask or bit)
+                    }
+                }
             }
-            TextButton({ change { corners.forEach { remove(it) }; remove(cornerType) } }) { Text("Сбросить углы") }
+            TextButton({ change { corners.forEach { remove(it) }; remove(cornerType); remove(cutCorners) } }) { Text("Сбросить углы") }
         }
         if (chosen == 0) Slide("Скругление",radius,34,0..50,"%")
         if (chosen != 3) {

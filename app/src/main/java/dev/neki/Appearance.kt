@@ -129,7 +129,13 @@ val designs = listOf(
     Design("Ирис",true,0xffbd94ff,0xff191027,0xff312040,0xff563975,0xffe0c5ff,46),
     Design("Фарфор",false,0xff295c99,0xffdceaf6,0xfff8fcff,0xffbed6ee,0xff214e83,14),
     Design("Кассета",true,0xffffad53,0xff151619,0xff28292e,0xff474448,0xffffb45d,8),
-    Design("Сакура",false,0xff922656,0xffffe5ee,0xfffff8fa,0xffffc0d2,0xff8c244c,40)
+    Design("Сакура",false,0xff922656,0xffffe5ee,0xfffff8fa,0xffffc0d2,0xff8c244c,40),
+    Design("Берег",false,0xff0a6b78,0xffdbeee9,0xfffffdf4,0xff9dd7cb,0xff075864,35),
+    Design("Обсидиан",true,0xffc3baff,0xff100f17,0xff282632,0xff543e75,0xffd6c8ff,20),
+    Design("Закат",true,0xffffaa89,0xff231833,0xff463051,0xff873f53,0xffffce8f,26),
+    Design("Фонари",true,0xfff5c957,0xff101f28,0xff203947,0xff315b66,0xffffde72,14),
+    Design("Матча",false,0xff426632,0xffe6ebcf,0xfffafbe7,0xffbdd591,0xff3b591d,34),
+    Design("Зефир",false,0xff7b4485,0xfff4e5f4,0xfffffaff,0xffe7bbd3,0xff694477,38)
 )
 
 fun MutablePreferences.applyDesign(design: Design?) {
@@ -200,7 +206,8 @@ enum class Tool(val id: String, val glyph: String, val title: String) {
     HAND("hand","◫","Одна рука"), SETTINGS("settings","⚙","Настройки"),
     FONTS("fonts","Aa","Шрифты"), FAVORITES("favorites","★","Избранное"),
     EDIT("edit","✎","Правка"), FLOAT("float","▣","Плавающая"),
-    TRANSLATE("translate","A文","Переводчик"), NUMPAD("numpad","123","Цифровая");
+    TRANSLATE("translate","A文","Переводчик"), NUMPAD("numpad","123","Цифровая"),
+    MACROS("macros","/…","Шаблоны"), THEMES("themes","◉","Темы");
 
     fun icon(hand: Int) = when {
         this != HAND || hand == 0 -> glyph
@@ -251,7 +258,13 @@ enum class Look(val title: String, val palette: Int, val round: Int, val special
     IRIS("Ирис",33,46,50,89,1,50,4),
     PORCELAIN("Фарфор",34,14,24,100,1,15,0),
     TAPE("Кассета",35,8,14,100,2,0,0),
-    SAKURA("Сакура",36,40,50,96,1,36,10)
+    SAKURA("Сакура",36,40,50,96,1,36,10),
+    SHORE("Берег",37,35,48,96,1,45,24),
+    OBSIDIAN("Обсидиан",38,20,30,100,0,16,25),
+    SUNSET("Закат",39,26,48,92,2,64,26),
+    LANTERN("Фонари",40,14,28,100,1,34,27),
+    MATCHA("Матча",41,34,50,94,0,42,28),
+    MARSHMALLOW("Зефир",42,38,50,96,1,45,29)
 }
 
 fun MutablePreferences.applyLook(look: Look) {

@@ -30,7 +30,9 @@ val builtInFonts = linkedMapOf(
     "oswald" to "Oswald", "nunito" to "Nunito", "playfairdisplay" to "Playfair Display",
     "lora" to "Lora", "caveat" to "Caveat", "commissioner" to "Commissioner",
     "exo2" to "Exo 2", "raleway" to "Raleway", "finlandica" to "Finlandica",
-    "vollkorn" to "Vollkorn", "jost" to "Jost", "literata" to "Literata"
+    "vollkorn" to "Vollkorn", "jost" to "Jost", "literata" to "Literata",
+    "onest" to "Onest", "golostext" to "Golos Text", "bitter" to "Bitter",
+    "podkova" to "Podkova", "marckscript" to "Marck Script", "badscript" to "Bad Script"
 )
 
 data class CatalogFace(val name: String, val russian: Boolean)
@@ -50,6 +52,8 @@ object FontLibrary {
         cached(id,weight)?.let { return it }
         val typeface = when {
             id == "system" -> weighted(Typeface.DEFAULT,weight)
+            id == "marckscript" || id == "badscript" ->
+                Typeface.Builder(ctx.assets,"fonts/$id.ttf").build()?.let { weighted(it,weight) }
             id in builtInFonts -> Typeface.Builder(ctx.assets,"fonts/$id.ttf")
                 .setFontVariationSettings("'wght' $weight").setWeight(weight).build()
             else -> {

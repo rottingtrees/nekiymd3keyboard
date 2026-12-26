@@ -40,7 +40,7 @@ internal val particleGravity = intPreferencesKey("particleGravity")
 internal val particleSpin = intPreferencesKey("particleSpin")
 internal val particleOpacity = intPreferencesKey("particleOpacity")
 internal val particleNames = listOf("Звёзды","Круги","Конфетти","Кольца","Своя","Сердца",
-    "Ромбы","Искры","Листья","Треугольники","Молнии")
+    "Ромбы","Искры","Листья","Треугольники","Молнии","Цветы","Полумесяцы","Капли","Солнца")
 
 internal fun Preferences.selectedParticles(): List<Int> {
     val mask = this[particleMix] ?: 0
@@ -68,6 +68,24 @@ private fun particlePath(shape: Int) = Path().apply {
         10 -> {
             moveTo(.28f,-.5f); lineTo(-.38f,.1f); lineTo(-.06f,.1f)
             lineTo(-.26f,.5f); lineTo(.38f,-.1f); lineTo(.06f,-.1f)
+        }
+        11,14 -> {
+            val lobes = if (shape == 11) 5 else 12
+            for (i in 0..60) {
+                val angle = i*PI.toFloat()/30
+                val r = .38f + .12f*cos(lobes*angle)
+                if (i == 0) moveTo(r,0f) else lineTo(r*cos(angle),r*sin(angle))
+            }
+        }
+        12 -> {
+            moveTo(.22f,-.46f)
+            cubicTo(-.64f,-.55f,-.64f,.65f,.4f,.38f)
+            cubicTo(-.16f,.33f,-.2f,-.27f,.22f,-.46f)
+        }
+        13 -> {
+            moveTo(0f,-.5f)
+            cubicTo(-.23f,-.17f,-.64f,.4f,0f,.5f)
+            cubicTo(.64f,.4f,.23f,-.17f,0f,-.5f)
         }
         else -> {
             val tips = if (shape == 7) 4 else 5
@@ -130,6 +148,7 @@ internal class Burst(val prefs: Preferences) {
             s.drift = when (motion) {
                 1 -> Offset(cos(angle),sin(angle)) * speed
                 2 -> Offset(cos(angle)*24f,-speed)
+                3 -> Offset(cos(angle)*speed,sin(angle)*speed)
                 else -> Offset(cos(angle)*49f,-speed*1.35f)
             }
         }
@@ -164,8 +183,14 @@ internal class Burst(val prefs: Preferences) {
                 if (age < 0L) continue
                 val t = age.toFloat() / duration
                 val radius = diameter*s.scale*.5f
-                val x = particleAxis(s.origin.x,s.drift.x*density*t,size.width,radius)
-                val y = particleAxis(s.origin.y,(s.drift.y + if (motion == 0) gravity*t else 0f)*density*t,
+                val drift = if (motion == 3) {
+                    val angle = 4.5f*t
+                    val sin = sin(angle)
+                    val cos = cos(angle)
+                    Offset(s.drift.x*cos - s.drift.y*sin,s.drift.x*sin + s.drift.y*cos)
+                } else s.drift
+                val x = particleAxis(s.origin.x,drift.x*density*t,size.width,radius)
+                val y = particleAxis(s.origin.y,(drift.y + if (motion == 0) gravity*t else 0f)*density*t,
                     size.height,radius)
                 val width = radius*2f*(1f-.28f*t)
                 val alpha = opacity * min(1f,(1f-t)*2f)
@@ -260,7 +285,7 @@ internal fun Editor.ParticleEditor() {
                     remove(particleMix)
                 }
             } },{ Text("Смешивать формы") })
-            Options(listOf("Падение","Всплеск","Вверх"),p[particleMotion] ?: 0) { save(particleMotion,it) }
+            Options(listOf("Падение","Всплеск","Вверх","Вихрь"),p[particleMotion] ?: 0) { save(particleMotion,it) }
             if (selected != listOf(4)) Options(listOf("Цвета темы","Радуга","Контраст"),p[particlePalette] ?: 0) { save(particlePalette,it) }
             Slide("Скорость",particleSpeed,100,25..250,"%")
             if ((p[particleMotion] ?: 0) == 0) Slide("Гравитация",particleGravity,100,0..200,"%")

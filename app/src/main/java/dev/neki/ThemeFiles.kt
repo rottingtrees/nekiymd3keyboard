@@ -113,10 +113,10 @@ object ThemeFiles {
     private val numbers = mapOf(
         mode to 0..3, height to 40..68, radius to 0..50, spacing to 0..8,
         backgroundMotion to 0..3, backgroundSpeed to 25..250, backgroundStrength to 0..100,
-        cornerType to 0..1, particleMix to (0 until (1 shl particleNames.size)),
+        cornerType to 0..2, cutCorners to 0..15, particleMix to (0 until (1 shl particleNames.size)),
         particleSpeed to 25..250, particleGravity to 0..200, particleSpin to 0..300,
         particleOpacity to 0..100, particleShape to particleNames.indices, particleSize to 4..36, particleCount to 1..16,
-        particleMotion to 0..2, particlePalette to 0..2, shapeKey to 0..CUSTOM_SHAPE, keyFont to 16..26, hintSize to 7..12, letterWeight to 100..900,
+        particleMotion to 0..3, particlePalette to 0..2, shapeKey to shapeNames.indices, keyFont to 16..26, hintSize to 7..12, letterWeight to 100..900,
         bottomSpace to 0..48, sideInset to 0..18, keyOpacity to 0..100, boardOpacity to 0..100,
         pictureShade to 0..100, pressDepth to 0..18, pressSpeed to 0..100, bounce to 0..100,
         actionRadius to 0..50, actionOpacity to 0..100, labelX to -4..4, labelY to -6..6,

@@ -136,7 +136,9 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         private set
     var capitalize by mutableStateOf(false)
         private set
-    private var macros = emptyList<Macro>()
+    private var macros by mutableStateOf(emptyList<Macro>())
+    internal val availableMacros get() = if (active && policy.suggestions) macros else emptyList()
+    internal val supportsMacros get() = active && policy.suggestions
     internal var offers by mutableStateOf(emptyList<InlineOffer>())
         private set
     var hints by mutableStateOf(Hints())
@@ -690,17 +692,43 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         autoSpacePending = value.endsWith(' ')
     }
 
+    internal fun applyKeyboardTheme(look: Preferences) {
+        lifecycleScope.launch {
+            try {
+                store.edit { ThemeFiles.apply(it,look) }
+            } catch (_: IOException) {
+                android.widget.Toast.makeText(this@Keyboard,"Не удалось сохранить тему",android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    internal fun insertMacro(macro: Macro): Boolean {
+        if (macro !in availableMacros) return false
+        return expandMacro(macro,"")
+    }
+
     internal fun accept(offer: InlineOffer): Boolean {
         if (!active || !policy.suggestions || offer !in offers) return false
-        val macro = offer.macro
-        val expanded = if (macro == null) Expansion(offer.label,null) else
-            macro.expand { safeClip()?.let(::clipText) } ?: return false
+        offer.macro?.let { return expandMacro(it,offer.suffix) }
+        if (!replaceSuffix(offer.suffix,offer.label)) return false
+        resetEdits()
+        return true
+    }
+
+    private fun expandMacro(macro: Macro,suffix: String): Boolean {
+        val expanded = macro.expand { safeClip()?.let(::clipText) }
+        if (expanded == null) {
+            android.widget.Toast.makeText(this,"Нет доступного текста в буфере",android.widget.Toast.LENGTH_SHORT).show()
+            return false
+        }
         val position = buffer.cursor
-        if (expanded.cursor != null && position < offer.suffix.length) return false
-        if (!replaceSuffix(offer.suffix,expanded.text)) return false
+        if (expanded.cursor != null && position < suffix.length) return false
+        if (suffix.isEmpty()) {
+            if (!send(expanded.text)) return false
+        } else if (!replaceSuffix(suffix,expanded.text)) return false
         resetEdits()
         expanded.cursor?.let { offset ->
-            val target = position - offer.suffix.length + offset
+            val target = position - suffix.length + offset
             if (currentInputConnection?.setSelection(target,target) == true) {
                 buffer.reset(target,null)
                 updateHints()

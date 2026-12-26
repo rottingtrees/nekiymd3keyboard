@@ -30,12 +30,12 @@ internal fun ToolGrid(area: Dp,order: String?,count: Int,save: (String) -> Unit,
     var translation by remember(order) { mutableStateOf(Offset.Zero) }
     val currentSave by rememberUpdatedState(save)
     val visible = remember(from,to,tools) { tools.moving(from,to) }
-    val columns = 4
+    val columns = if (area < 192.dp) 5 else 4
     val rows = (tools.size+columns-1)/columns
     val cell = ((area-8.dp)/rows).coerceAtLeast(46.dp)
     Box(Modifier.fillMaxWidth().height(area).verticalScroll(rememberScrollState()).padding(4.dp)) {
         BoxWithConstraints(Modifier.fillMaxWidth().height(cell*rows)
-            .pointerInput(order,rows) {
+            .pointerInput(order,rows,columns,cell) {
                 val w = size.width.toFloat()/columns
                 val h = size.height.toFloat()/rows
                 fun index(pt: Offset): Int {

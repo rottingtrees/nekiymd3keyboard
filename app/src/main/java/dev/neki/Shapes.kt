@@ -7,8 +7,10 @@ import androidx.datastore.preferences.core.intPreferencesKey
 
 internal val shapeNames = listOf("Радиус","Прямые","Овал","Без фона","Лепесток","Соты","Срез",
     "Лист","Арка","Чаша","Капля","Скоба","Парус","Бирка","Билет","Щит","Кристалл",
-    "Ромб","Трапеция","Наклон","Катушка","Волна","Подушка")
+    "Ромб","Трапеция","Наклон","Катушка","Волна","Подушка","Своя форма",
+    "Галька","Грань","Крыло","Фонарь","Веер","Бант")
 internal const val CUSTOM_SHAPE = 23
+internal val cutCorners = intPreferencesKey("cutCorners")
 internal val cornerType = intPreferencesKey("cornerType")
 internal val corners = List(4) { intPreferencesKey("corner$it") }
 internal val cornerDefaults = listOf(42,12,30,4)
@@ -68,9 +70,67 @@ internal fun keyOutline(form: Int, radius: Int, p: Preferences? = null): Shape =
         cubicTo(0f,0f,0f,0f,w*.5f,0f)
         close()
     }
+    24 -> GenericShape { s,_ ->
+        val w = s.width
+        val h = s.height
+        moveTo(.32f*w,.01f*h)
+        cubicTo(.9f*w,-.02f*h,w,.14f*h,w,.53f*h)
+        cubicTo(w,.9f*h,.71f*w,h,.44f*w,h)
+        cubicTo(.12f*w,h,0f,.77f*h,0f,.48f*h)
+        cubicTo(0f,.19f*h,.08f*w,.03f*h,.32f*w,.01f*h)
+        close()
+    }
+    25 -> CutCornerShape(8,28,8,28)
+    26 -> RoundedCornerShape(50,4,22,4)
+    27 -> polygon(.25f,0f,.75f,0f,1f,.2f,1f,.8f,.75f,1f,.25f,1f,0f,.8f,0f,.2f)
+    28 -> GenericShape { s,_ ->
+        val w = s.width
+        val h = s.height
+        moveTo(0f,.17f*h)
+        cubicTo(w*.18f,-.05f*h,w*.82f,-.05f*h,w,.17f*h)
+        lineTo(.84f*w,.94f*h)
+        cubicTo(.7f*w,h,.3f*w,h,.16f*w,.94f*h)
+        close()
+    }
+    29 -> GenericShape { s,_ ->
+        val w = s.width
+        val h = s.height
+        moveTo(0f,h*.1f)
+        cubicTo(0f,-.15f*h,w,.35f*h,w,h*.1f)
+        lineTo(w,h*.9f)
+        cubicTo(w,h*1.15f,0f,h*.65f,0f,h*.9f)
+        close()
+    }
     CUSTOM_SHAPE -> {
         val (a,b,c,d) = corners.mapIndexed { i,k -> p?.get(k) ?: cornerDefaults[i] }
-        if (p?.get(cornerType) == 1) CutCornerShape(a,b,c,d) else RoundedCornerShape(a,b,c,d)
+        when (p?.get(cornerType)) {
+            1 -> CutCornerShape(a,b,c,d)
+            2 -> mixedCorners(a,b,c,d,p?.get(cutCorners) ?: 5)
+            else -> RoundedCornerShape(a,b,c,d)
+        }
     }
     else -> RoundedCornerShape(when (form) { 1 -> 0; 2 -> 50; else -> radius })
+}
+
+
+// Bit order matches the editor, clockwise from the top left. At most half
+// the shorter side is reserved per corner, even for narrow one-hand keys.
+private fun mixedCorners(a: Int,b: Int,c: Int,d: Int,mask: Int) = GenericShape { s,_ ->
+    val w = s.width
+    val h = s.height
+    val unit = s.minDimension / 100f
+    fun corner(bit: Int,x: Float,y: Float,endX: Float,endY: Float) {
+        if (mask and bit != 0) lineTo(endX,endY)
+        else quadraticTo(x,y,endX,endY)
+    }
+    moveTo(a*unit,0f)
+    lineTo(w-b*unit,0f)
+    corner(2,w,0f,w,b*unit)
+    lineTo(w,h-c*unit)
+    corner(4,w,h,w-c*unit,h)
+    lineTo(d*unit,h)
+    corner(8,0f,h,0f,h-d*unit)
+    lineTo(0f,a*unit)
+    corner(1,0f,0f,a*unit,0f)
+    close()
 }

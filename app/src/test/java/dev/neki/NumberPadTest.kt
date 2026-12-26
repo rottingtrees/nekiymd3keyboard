@@ -37,10 +37,10 @@ class NumberPadTest {
     }
 
     @Test fun upgradePreservesPinsAndTiming() {
-        val old = Tool.entries.dropLast(1).reversed()
+        val old = Tool.entries.takeWhile { it != Tool.NUMPAD }.reversed()
         val input = mutablePreferencesOf(toolbarOrder to old.encoded(),pageTime to 230)
         val restored = Backup.decode(Backup.encode(input))
-        assertEquals(old + Tool.NUMPAD,toolSequence(restored[toolbarOrder]))
+        assertEquals(old + Tool.NUMPAD + Tool.MACROS + Tool.THEMES,toolSequence(restored[toolbarOrder]))
         assertEquals(230,restored.panelDuration)
         restored[panelMotion] = false
         assertEquals(0,restored.panelDuration)

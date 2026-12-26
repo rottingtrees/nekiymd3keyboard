@@ -195,6 +195,19 @@ public final class KeyboardCheck extends Instrumentation {
             AccessibilityNodeInfo node = field();
             return node != null && node.getTextSelectionStart() == 1 && node.getTextSelectionEnd() == 1 ? node : null;
         });
+        openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
+        tap(boardControl("Инструменты"));
+        SystemClock.sleep(400);
+        tap(boardControl("Шаблоны"));
+        SystemClock.sleep(400);
+        tap(boardControl("Test"));
+        expectEditor("«»");
+        tap(boardControl("Инструменты"));
+        SystemClock.sleep(400);
+        tap(boardControl("Темы"));
+        SystemClock.sleep(400);
+        boardControl("Зефир");
+        tap(boardControl("К буквам"));
         Bundle data = new Bundle();
         data.putString("stream","Neki: inline calculator, custom macro and cursor verified\n");
         sendStatus(0,data);
@@ -1041,7 +1054,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("1.22");
+        clickText("1.23");
         waitFor("change log",() -> text("Что нового"));
         clickText("Закрыть");
         clickText("Оформление");

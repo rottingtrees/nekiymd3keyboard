@@ -17,7 +17,7 @@ import androidx.datastore.preferences.core.*
 fun Editor.Gallery(choose: ((Look) -> Unit)? = null) {
     if (choose == null) SectionTitle("Стиль клавиатуры")
     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        items(if (choose == null) Look.entries else Look.entries.reversed(),key = { it.name }) { look ->
+        items(if (choose == null) Look.entries else Look.entries.reversed(),key = { it.name },contentType = { "look" }) { look ->
             val scheme = designs[look.palette]
             val bg = Color(scheme.board)
             val action = Color(scheme.action)
@@ -74,6 +74,13 @@ fun Editor.ToolbarEditor() {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 KeyLabel(tool.glyph,MaterialTheme.colorScheme.primary)
                 Text(tool.title,Modifier.weight(1f).padding(start = 10.dp))
+                IconButton({
+                    val dest = if (i < count) count else count-1
+                    save(toolbarOrder,sequence.moving(i,dest).encoded())
+                }) {
+                    Glyph(if (i < count) R.drawable.ic_close else R.drawable.ic_pin,
+                        if (i < count) "Убрать с панели · "+tool.title else "Закрепить · "+tool.title)
+                }
                 for (step in listOf(-1,1)) {
                     IconButton({
                         save(toolbarOrder,sequence.moving(i,i+step).encoded())
@@ -94,11 +101,11 @@ private val searchIndex = mapOf(
     Page.PRESS to "перелистывание переходы скорость частицы конфетти звёзды звук вибрация отклик проваливание глубина пружина упругость анимация подсветка превью",
     Page.FONTS to "курсив Google Fonts TTF OTF размер насыщенность кириллица",
     Page.SPEED to "производительность экономичный максимальный сбалансированный частота экрана",
-    Page.LANGUAGES to "язык порядок раскладка русский английский украинский белорусский казахский немецкий французский испанский qwerty azerty qwertz",
+    Page.LANGUAGES to "два двуязычные подсказки язык порядок раскладка русский английский украинский белорусский казахский немецкий французский испанский qwerty azerty qwertz",
     Page.INPUT to "корни логарифмы математика макросы команды шаблоны калькулятор вычисления заглавные регистр запятая запятой автопробел точка точки двоеточие многоточие пунктуация знаки свайп след буфер обмена deepl перевод API скриншоты снимки экрана подсказки жесты язык удаление пробел курсор удержание автоисправление caps lock",
     Page.THEMES to "сохранить импорт экспорт JSON",
     Page.WORDS to "личные слова добавить обучение выученное",
-    Page.TOOLS to "инструменты цифровая цифры телефон перевод переводчик порядок кнопок эмодзи символы плавающая размер одна рука правка текста горизонтально альбомная ориентация",
+    Page.TOOLS to "шаблоны темы закрепить инструменты цифровая цифры телефон перевод переводчик порядок кнопок эмодзи символы плавающая размер одна рука правка текста горизонтально альбомная ориентация",
     Page.DIAGNOSTICS to "ошибки сбои журнал отчёты экспорт sentry",
     Page.BACKUP to "экспорт импорт резервная копия восстановление перенос архив"
 )

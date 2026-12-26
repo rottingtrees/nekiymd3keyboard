@@ -206,6 +206,12 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                     alpha = 1f - (kotlin.math.abs(shiftX.value) + kotlin.math.abs(shiftY.value)) * .021f
                 } else Modifier)) {
                     when (panel) {
+                        "macros" -> Surface(shape = RoundedCornerShape(20.dp)) {
+                            QuickMacros(ime,area) { panel = "" }
+                        }
+                        "themes" -> Surface(shape = RoundedCornerShape(20.dp)) {
+                            QuickThemes(ime,p,area) { panel = "" }
+                        }
                         "translate" -> Surface(shape = RoundedCornerShape(20.dp)) {
                             TranslationPanel(ime,p,area,query,{ query = it },::startSearch) {
                                 query = ""

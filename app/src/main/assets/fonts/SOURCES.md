@@ -1,5 +1,5 @@
-The twenty original variable fonts and their individual SIL Open Font License
-texts come from the corresponding ofl/<family> directories of Google Fonts.
+The 24 variable fonts and two static fonts (Marck Script, Bad Script), together with their individual SIL Open Font License
+texts, come from the corresponding ofl/<family> directories of Google Fonts.
 https://github.com/google/fonts/tree/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl
 
 font_catalog.txt lists family names and presence of the Cyrillic subset from
