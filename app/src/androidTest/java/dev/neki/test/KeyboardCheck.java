@@ -79,6 +79,13 @@ public final class KeyboardCheck extends Instrumentation {
             checkPunctuation();
             checkGlide();
             checkPrivateChat();
+            openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
+            tap(boardControl("?123"));
+            SystemClock.sleep(450);
+            for (String key : new String[]{"2","+","3"}) tap(boardControl(key));
+            expectEditor("2+3");
+            tap(boardControl("= 5"));
+            expectEditor("5");
             checkStudio();
             checkSymbols();
             checkBoardModes();
@@ -974,7 +981,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("1.20.3");
+        clickText("1.21");
         waitFor("change log",() -> text("Что нового"));
         clickText("Закрыть");
         clickText("Оформление");

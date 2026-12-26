@@ -301,6 +301,7 @@ fun Editor.InputPage() {
         Slide("Центр касания",touchOffset,1,-2..2)
     }
     Note("Палец ложится ниже буквы — сдвиньте вправо. Если выше — влево.")
+    MacroSettings()
     SectionTitle("Буфер обмена")
     ClipboardSettings()
     if (onlineBuild) DeepLSettings()

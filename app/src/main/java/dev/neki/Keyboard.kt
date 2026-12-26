@@ -129,6 +129,9 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         private set
     var capitalize by mutableStateOf(false)
         private set
+    private var macros = emptyList<Macro>()
+    internal var offers by mutableStateOf(emptyList<InlineOffer>())
+        private set
     var hints by mutableStateOf(Hints())
         private set
     var session by mutableIntStateOf(0)
@@ -157,6 +160,11 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
             store.data.collect { config ->
                 val changed = prefs?.get(clipImages) != config[clipImages] || prefs?.enabled(10) != config.enabled(10) || recording != config.enabled(7)
                 val old = prefs
+                if (old?.get(macroData) != config[macroData]) {
+                    macros = withContext(Dispatchers.Default) {
+                        Macro.decode(config[macroData]).sortedByDescending { it.pinned }
+                    }
+                }
                 prefs = config
                 val order = Language.enabled(config[languageOrder])
                 val target = if (old == null || order != languages) order.first() else layout.language
@@ -404,6 +412,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     override fun onFinishInputView(finishingInput: Boolean) {
         lifecycle.currentState = Lifecycle.State.CREATED
         active = false
+        offers = emptyList()
         policy = FieldPolicy.RAW
         pastePreview = ""
         previewExpiry?.cancel()
@@ -473,7 +482,9 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         val text = buffer.before.takeIf { active && policy.typing }
         val config = prefs
         capitalize = autoCapital(text,config?.enabled(8) == true)
-        if (!policy.suggestions || text.isNullOrEmpty() || config?.enabled(12) != true) {
+        offers = if (policy.suggestions && !text.isNullOrEmpty()) macroOffers(text,macros) else emptyList()
+        if (offers.isNotEmpty() || !policy.suggestions || text.isNullOrEmpty() ||
+            (config?.enabled(12) != true && !mathCandidate(text))) {
             startLookup.cancel()
             if (hints.words.isNotEmpty() || hints.nextWord) hints = Hints()
             return
@@ -488,6 +499,9 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         startLookup.schedule(wait)
     }
 
+    private fun mathCandidate(text: String) = prefs?.get(calculate) != false &&
+        text.lastOrNull()?.let { it.isDigit() || it == ')' || it == '%' } == true
+
     private fun lookupWords() {
         if (!active || !policy.suggestions) return
         val text = buffer.before ?: return
@@ -497,9 +511,15 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         val autoCorrect = prefs?.enabled(6) == true
         val level = prefs?.get(correctionLevel) ?: 1
         lookup = lifecycleScope.launch {
-            val result = withContext(Dispatchers.Default) { words.suggest(text,predict,autoCorrect,level) }
+            val math = mathCandidate(text)
+            val dictionaryEnabled = prefs?.enabled(12) == true
+            val (answer,result) = withContext(Dispatchers.Default) {
+                val answer = if (math) calculation(text) else null
+                answer to if (answer == null && dictionaryEnabled) words.suggest(text,predict,autoCorrect,level) else Hints()
+            }
             if (version == buffer.version && active && policy.suggestions) {
                 hintVersion = version
+                if (answer != null) offers = listOf(answer)
                 hints = result
             }
             lookup = null
@@ -663,7 +683,33 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         autoSpacePending = value.endsWith(' ')
     }
 
+    internal fun accept(offer: InlineOffer): Boolean {
+        if (!active || !policy.suggestions || offer !in offers) return false
+        val macro = offer.macro
+        val expanded = if (macro == null) Expansion(offer.label,null) else
+            macro.expand { safeClip()?.let(::clipText) } ?: return false
+        val position = buffer.cursor
+        if (expanded.cursor != null && position < offer.suffix.length) return false
+        if (expanded.text.length > 32000) {
+            android.widget.Toast.makeText(this,"Для длинного текста используйте панель буфера",android.widget.Toast.LENGTH_SHORT).show()
+            return false
+        }
+        if (!replaceSuffix(offer.suffix,expanded.text)) return false
+        resetEdits()
+        expanded.cursor?.let { offset ->
+            val target = position - offer.suffix.length + offset
+            if (currentInputConnection?.setSelection(target,target) == true) {
+                buffer.reset(target,null)
+                updateHints()
+                syncContext(0)
+            }
+        }
+        return true
+    }
+
     fun typeSpace() {
+        val automatic = offers.firstOrNull { it.macro?.auto == true && it.macro.command.equals(it.suffix,true) }
+        if (automatic != null && accept(automatic)) return
         lastGlide = null
         val before = buffer.before
         if (autoSpacePending && before?.endsWith(" ") == true) {

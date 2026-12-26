@@ -33,6 +33,8 @@ internal class KeyStyle(p: Preferences, val colors: KeyColors, val face: FontFam
     val pads = PaddingValues(start = gap.dp, end = gap.dp,
         top = (gap + .5f - calibration).coerceAtLeast(0f).dp,
         bottom = (gap + .5f + calibration).coerceAtLeast(0f).dp)
+    val compactGap = minOf(gap,1f)
+    val compactPads = PaddingValues(horizontal = gap.dp,vertical = compactGap.dp)
     val size = (p[keyFont] ?: 21).toFloat()
     val smallSize = (p[hintSize] ?: 9).toFloat()
     val transform = if (p[slanted] == true) TextGeometricTransform(skewX = -.18f) else null
@@ -118,13 +120,15 @@ internal fun KeyFace(label: String, alternatives: String, size: Dp, special: Boo
     }
     val rounding = if (special) style.function else style.normal
     val fontScale = LocalDensity.current.fontScale
-    val usable = size.value - style.gap * 2 - 1f
+    val compact = size.value <= 39f && androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
+        android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val usable = size.value - if (compact) style.compactGap * 2 else style.gap * 2 + 1f
     // Reserve the same baseline for every letter, including those without a hint.
     val hintBand = !special && usable >= 37f && (alternatives.isNotEmpty() || label.firstOrNull()?.isLetter() == true)
     val smallSize = minOf(style.smallSize,usable * .23f)
     val band = if (hintBand) smallSize + 3f else 0f
     val letterSize = minOf(style.size, ((usable - band - 3f) / (1.16f * fontScale)).coerceAtLeast(12f))
-    Box(Modifier.fillMaxSize().padding(style.pads)
+    Box(Modifier.fillMaxSize().padding(if (compact) style.compactPads else style.pads)
         .then(if (style.depth > 0f || style.glow) Modifier.graphicsLayer {
             scaleX = touch.scale
             scaleY = touch.scale

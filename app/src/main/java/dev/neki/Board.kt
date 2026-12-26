@@ -41,7 +41,8 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
     val floating = mode == 3
     val hand = if (floating) 0 else mode
     val handFraction = (p[keys.hand] ?: keys.defaultHand)/100f
-    val wide = keys.wide && p[wideCustom] == true
+    val wide = keys.wide && p[wideCustom] != false
+    val barHeight = if (wide) 36.dp else 46.dp
     fun changeMode(next: Int) = ime.boardSetting(keys.mode,next)
     var style by remember(ime.session) { mutableStateOf<Int?>(null) }
     val layout = if (style == null) ime.layout else remember { LetterLayout(Language.EN) }
@@ -113,7 +114,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
     val available = if (floating) screen*.90f - 98 - bottomInset().value else screen * .78f - 52 - bottom.value
     val desired = when {
         floating -> p[keys.row] ?: keys.defaultRow
-        wide -> p[wideHeight] ?: 39
+        wide -> p[wideHeight] ?: 36
         else -> p[height] ?: DEFAULT_ROW_HEIGHT
     }
     val size = minOf(desired,(available/rowCount).toInt().coerceAtLeast(30)).dp
@@ -173,13 +174,13 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
             Column(Modifier.fillMaxWidth(if (hand == 0) 1f else handFraction)) {
                 val activeStyle = style
                 if (activeStyle != null) {
-                    Row(Modifier.fillMaxWidth().height(46.dp).padding(horizontal = 8.dp),
+                    Row(Modifier.fillMaxWidth().height(barHeight).padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Text(decorate("Abc 123",activeStyle),Modifier.weight(1f),
                             color = LocalKeyColors.current.board.ink(),maxLines = 1)
                         FilledTonalButton({ style = null }) { Text("Обычный") }
                     }
-                } else Toolbar(ime, panel, query, target, hand, p[toolbarOrder],p[quickCount] ?: 5) { id ->
+                } else Toolbar(ime, barHeight, panel, query, target, hand, p[toolbarOrder],p[quickCount] ?: 5) { id ->
                     when (id) {
                         "float" -> changeMode(if (floating) 0 else 3)
                         "hand" -> changeMode((hand + 1) % 3)
@@ -343,14 +344,15 @@ internal fun bottomInset(): Dp {
 }
 
 @Composable
-private fun Toolbar(ime: Keyboard, panel: String, query: String, target: String, hand: Int, order: String?, count: Int, select: (String) -> Unit) {
+private fun Toolbar(ime: Keyboard, barHeight: Dp, panel: String, query: String, target: String, hand: Int, order: String?, count: Int, select: (String) -> Unit) {
     val c = LocalKeyColors.current
     val ink = c.board.ink()
     val hints = ime.hints
     val clip = ime.pastePreview
-    val offerPaste = clip.isNotBlank()
-    val hasContent = panel.isEmpty() && (offerPaste || hints.words.isNotEmpty())
-    Row(Modifier.fillMaxWidth().height(46.dp).padding(horizontal = 5.dp,vertical = 3.dp)
+    val offers = ime.offers
+    val offerPaste = clip.isNotBlank() && offers.isEmpty()
+    val hasContent = panel.isEmpty() && (offerPaste || offers.isNotEmpty() || hints.words.isNotEmpty())
+    Row(Modifier.fillMaxWidth().height(barHeight).padding(horizontal = 5.dp,vertical = if (barHeight < 46.dp) 1.dp else 3.dp)
         .background(lerp(c.board,ink,.065f).copy(alpha = .86f),RoundedCornerShape(50)),
         verticalAlignment = Alignment.CenterVertically) {
         when {
@@ -365,7 +367,16 @@ private fun Toolbar(ime: Keyboard, panel: String, query: String, target: String,
                     colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = c.action, contentColor = c.symbol)) {
                     KeyLabel("⋯",LocalContentColor.current)
                 }
-                if (offerPaste) {
+                if (offers.isNotEmpty()) {
+                    for (offer in offers) {
+                        Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(50))
+                            .background(c.action).clickable { ime.accept(offer) }.padding(horizontal = 6.dp),
+                            contentAlignment = Alignment.Center) {
+                            Text(if (offer.macro == null) "= " + offer.label else offer.macro.command + " · " + offer.label,
+                                color = c.symbol,maxLines = 1,overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                } else if (offerPaste) {
                     Surface(onClick = ime::paste, modifier = Modifier.weight(1f).padding(start = 6.dp),
                         shape = RoundedCornerShape(50), color = c.action, contentColor = c.symbol) {
                         Row(Modifier.padding(horizontal = 12.dp,vertical = 7.dp),

@@ -63,9 +63,9 @@ internal fun Editor.ModeSettings() {
         Slide("Плавающая · ширина",keys.width,keys.defaultWidth,keys.widthRange,"%")
         Slide("Плавающая · высота ряда",keys.row,keys.defaultRow,30..64)
         if (wide) {
-            Toggle("Отдельные настройки при повороте",wideCustom,false)
-            if (p[wideCustom] == true) {
-                Slide("Высота обычного ряда",wideHeight,39,30..60)
+            Toggle("Отдельные настройки при повороте",wideCustom,true)
+            if (p[wideCustom] != false) {
+                Slide("Высота обычного ряда",wideHeight,36,30..60)
                 Slide("Боковые поля",wideInset,12,0..80)
                 Slide("Нижний отступ",wideBottom,0,0..28)
                 Toggle("Цифры в горизонтальном режиме",wideDigits,false)

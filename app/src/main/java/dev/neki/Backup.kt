@@ -21,7 +21,7 @@ import java.security.MessageDigest
 import java.util.zip.*
 
 internal object Backup {
-    val labels = linkedMapOf("settings" to "Настройки и текущее оформление","words" to "Личный словарь",
+    val labels = linkedMapOf("macros" to "Шаблоны и макросы","settings" to "Настройки и текущее оформление","words" to "Личный словарь",
         "themes" to "Сохранённые темы","fonts" to "Все добавленные шрифты","symbols" to "Избранное и коллекции")
     val parts = labels.keys.toSet()
     private val magic = "NEKI-1\n".toByteArray()
@@ -32,7 +32,7 @@ internal object Backup {
         powerMode to 0..2, cursorStep to 7..28, glideThreshold to 50..110, traceWidth to 2..12,
         toneKey to 0..6, traceColor to Int.MIN_VALUE..Int.MAX_VALUE
     ) + modeRanges
-    private val switches = listOf(wideCustom,wideDigits,fixLayout,supportedOnly,animations,panelMotion,pageMotion,eraseGlide,themeMotion) + flags.map { booleanPreferencesKey(it) } +
+    private val switches = listOf(calculate,wideCustom,wideDigits,fixLayout,supportedOnly,animations,panelMotion,pageMotion,eraseGlide,themeMotion) + flags.map { booleanPreferencesKey(it) } +
         listOf(glideEnabled,traceVisible,spaceSwitch,spaceCursor,wordErase)
 
     fun encode(p: Preferences): JSONObject {
@@ -115,7 +115,7 @@ internal object Backup {
     }
 
     fun selected(root: JSONObject): Set<String> {
-        if (!root.has("parts")) return parts - "symbols"
+        if (!root.has("parts")) return parts - "symbols" - "macros"
         val array = root.getJSONArray("parts")
         return List(array.length()) { array.getString(it) }.toSet().also { require(it.isNotEmpty() && parts.containsAll(it)) }
     }
@@ -125,6 +125,7 @@ internal object Backup {
         val current = if ("settings" in selection) p.toMutablePreferences() else mutablePreferencesOf()
         if ("words" in selection) current[personalWords] = p[personalWords].orEmpty() else current.remove(personalWords)
         val root = encode(current).put("parts",JSONArray(selection.sorted()))
+        if ("macros" in selection) root.put("macros",JSONArray(p[macroData] ?: "[]"))
         if ("symbols" in selection) {
             root.put("favorites",JSONArray(p[favorites].orEmpty().sorted()))
             root.put("collections",JSONObject(p[collections] ?: "{}"))
@@ -136,6 +137,10 @@ internal object Backup {
         val selection = selected(root)
         val data = decode(root)
         val result = if ("settings" in selection) data.toMutablePreferences() else old.toMutablePreferences()
+        if ("macros" in selection) {
+            val items = Macro.decode(root.getJSONArray("macros").toString())
+            result[macroData] = Macro.encode(items)
+        } else old[macroData]?.let { result[macroData] = it }
         for (key in listOf(recent,symbolHistory)) old[key]?.let { result[key] = it }
         result[personalWords] = (if ("words" in selection) data else old)[personalWords].orEmpty()
         if ("symbols" in selection) {
