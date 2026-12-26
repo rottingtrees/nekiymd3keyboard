@@ -84,7 +84,10 @@ jobs:
             cp optimized/release/app-release.apk .
             if [[ "${{ matrix.api }}" == 30 ]]; then cp optimized/upgrade/app-previous.apk .; fi
             unzip -tq app-release.apk
-            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app-release.apk
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs app-release.apk > cert.txt
+            digest=$(awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print $NF}' cert.txt)
+            [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+            echo "TEST_CERT=$digest" >> "$GITHUB_ENV"
             echo "::notice::R8 $(sha256sum app-release.apk)"
           fi
           unzip -tq app-debug.apk

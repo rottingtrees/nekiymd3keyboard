@@ -22,7 +22,11 @@ internal fun Editor.MacroSettings() {
         if (p[calculate] != false) Note("√144, ∛27, 2^10, 5!, ln(e), log(100), log(2;8), root(3;27), sin(30°). Без ° углы в радианах. Удерживайте цифры для математических знаков.")
         Note("Наберите 4500−15% и нажмите на результат. Введите / для выбора шаблона. Первыми появятся закреплённые.")
         Row(verticalAlignment = Alignment.CenterVertically) {
-            FilledTonalButton({ edit = Macro("/","","") },enabled = items.size < 100) { Text("Создать макрос") }
+            FilledTonalButton({ edit = Macro("/","","") },enabled = items.size < 100) {
+                Glyph(R.drawable.ic_plus)
+                Spacer(Modifier.width(6.dp))
+                Text("Создать макрос")
+            }
             if (items.isNotEmpty()) TextButton({ expanded = !expanded }) {
                 Text(if (expanded) "Скрыть" else "Все · ${items.size}")
             }

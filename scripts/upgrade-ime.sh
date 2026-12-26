@@ -7,12 +7,22 @@ adb shell settings put secure show_ime_with_hard_keyboard 1
 adb shell settings put global animator_duration_scale 1.0
 adb install app-previous.apk | grep Success
 adb install app-debug-androidTest.apk | grep Success
-adb shell ime enable dev.neki/.Keyboard
-adb shell ime set dev.neki/.Keyboard
+timeout 60s adb shell am start -W dev.neki/.MainActivity
+for retry in {1..30}; do
+    component=$(adb shell ime list -a -s | tr -d '\r' | grep '^dev.neki/' | head -1 || true)
+    if [[ -n "$component" ]]; then break; fi
+    sleep 1
+done
+test -n "$component"
+adb shell ime enable "$component"
+adb shell ime set "$component"
+sleep 4
+adb shell settings get secure default_input_method | grep -F "$component"
 for phase in before after; do
     if [[ $phase == after ]]; then
         adb install -r app-release.apk | grep Success
-        adb shell settings get secure default_input_method | grep -F 'dev.neki/'
+        timeout 60s adb shell am start -W dev.neki/.MainActivity
+        adb shell settings get secure default_input_method | grep -F "$component"
     fi
     echo "::notice::Neki upgrade check — $phase"
     timeout 180s adb shell am instrument -w -r -e scenario "$phase" dev.neki.test/dev.neki.test.KeyboardCheck > "update-$phase.txt"

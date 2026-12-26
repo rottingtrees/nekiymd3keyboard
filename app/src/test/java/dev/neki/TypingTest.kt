@@ -122,6 +122,28 @@ class TypingTest {
         assertTrue(fired)
     }
 
+    @Test fun queuedSecondThumbWinsOverPrematurePopup() {
+        val order = PressOrder()
+        var text = ""
+        val first = order.begin { text += "д" }
+        first.popupAt = 1370
+        order.settle(1040)
+        text += "ж"
+        first.finish { text += ";" }
+        assertEquals("дж",text)
+    }
+
+    @Test fun actualLongPressKeepsItsAlternativeWhenAnotherKeyIsPressed() {
+        val order = PressOrder()
+        var text = ""
+        val first = order.begin { fail("held key settled as a short tap") }
+        first.popupAt = 1370
+        order.settle(1370)
+        order.begin { text += "ж" }.settle(1410)
+        first.finish { text += ";" }
+        assertEquals("ж;",text)
+    }
+
     @Test fun repeatAcceleratesWithFloor() {
         assertTrue(repeatDelay(0) > repeatDelay(10))
         assertEquals(32L,repeatDelay(1000))

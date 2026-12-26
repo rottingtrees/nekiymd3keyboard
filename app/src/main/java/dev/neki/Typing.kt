@@ -105,10 +105,16 @@ class PressOrder {
             if (pending === this) pending = null
         }
 
-        fun settle() = finish(onOverlap)
+        // A delayed UI thread may show a popup before a queued second DOWN is delivered.
+        // Keep the original tap ordered until event time confirms it was held.
+        var popupAt = 0L
+
+        fun settle(at: Long) {
+            if (popupAt > 0L && at >= popupAt) detach() else finish(onOverlap)
+        }
     }
 
-    fun settle() = pending?.settle()
+    fun settle(at: Long = Long.MAX_VALUE) = pending?.settle(at)
 
     fun begin(onOverlap: () -> Unit): Press {
         settle()

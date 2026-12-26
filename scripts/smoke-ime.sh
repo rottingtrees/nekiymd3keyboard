@@ -100,7 +100,9 @@ if [[ -f app-debug-androidTest.apk ]]; then
         scenario=compat
         marker="Neki: OK compat API $CHECK_API"
     fi
-    timeout 540s adb shell am instrument -w -r -e scenario "$scenario" dev.neki.test/dev.neki.test.KeyboardCheck > result.txt
+    args=(-e scenario "$scenario")
+    if [[ -n "${TEST_CERT:-}" && ${COMPARE:-0} != 1 ]]; then args+=(-e certificate "$TEST_CERT"); fi
+    timeout 540s adb shell am instrument -w -r "${args[@]}" dev.neki.test/dev.neki.test.KeyboardCheck > result.txt
     if ! grep -Fq "$marker" result.txt; then
         python3 -c 'print("::error::"+open("result.txt").read()[-6000:].replace("%","%25").replace("\n","%0A"))'
         adb logcat -d -b crash | head -60 | python3 -c 'import sys; data=sys.stdin.read(); data and print("::error::"+data.replace("%","%25").replace("\n","%0A"))'

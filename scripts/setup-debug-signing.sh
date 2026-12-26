@@ -36,4 +36,14 @@ echo "Certificate SHA-256 $fingerprint"
 gh variable set NEKI_SIGNING_SHA256 --repo "$repo" --body "$fingerprint"
 base64 < "$key" | tr -d '\n' | gh secret set NEKI_DEBUG_KEYSTORE --repo "$repo"
 echo 'Signing configured. Check the fingerprint in the work build summary.'
-gh workflow run build.yml --repo "$repo" --ref work || echo 'Trigger the next build by pushing to work.'
+# GitHub cannot dispatch a workflow until it is present on the default branch.
+if ! gh workflow run build.yml --repo "$repo" --ref work; then
+    rev=$(git rev-parse HEAD)
+    run=$(gh run list --repo "$repo" --branch work --commit "$rev" --event push \
+        --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty') || run=
+    if [[ -n "$run" ]]; then
+        gh run rerun "$run" --repo "$repo"
+    else
+        echo 'The next push to work will use this identity.'
+    fi
+fi

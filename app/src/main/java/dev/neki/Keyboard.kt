@@ -45,7 +45,8 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     private var policy = FieldPolicy.RAW
     private var dictionary by mutableStateOf(LocalDictionary(emptyList()))
     val allowHistory get() = active && policy.history
-    val canGlide get() = policy.typing && dictionary.ready
+    // The pointer handler must survive a dictionary finishing its load mid-press.
+    val canGlide get() = active && policy.typing
     private val inputWords get() = if (policy.history) dictionary else dictionary.builtIn
     private var prefs by mutableStateOf<Preferences?>(null)
     private var profile = Profile.NORMAL
@@ -621,7 +622,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     }
 
     fun glide(trace: List<Knot>, capital: Boolean, caps: Boolean): Boolean {
-        if (!active || !canGlide) return false
+        if (!canGlide || !dictionary.ready) return false
         val words = if (policy.suggestions) {
             inputWords.glide(trace,!layout.language.latin,buffer.before.orEmpty())
         } else listOfNotNull(dictionary.publicGlide(trace,!layout.language.latin))

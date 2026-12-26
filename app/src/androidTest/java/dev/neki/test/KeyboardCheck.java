@@ -42,6 +42,7 @@ public final class KeyboardCheck extends Instrumentation {
     private UiAutomation ui;
     private Activity host;
     private String scenario;
+    private String certificate;
     private android.widget.EditText typedInput;
 
     private void refreshNodes() {
@@ -59,6 +60,7 @@ public final class KeyboardCheck extends Instrumentation {
     @Override public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
         scenario = arguments == null ? "full" : arguments.getString("scenario","full");
+        certificate = arguments == null ? "" : arguments.getString("certificate","");
         start();
     }
 
@@ -232,31 +234,51 @@ public final class KeyboardCheck extends Instrumentation {
         sendStatus(0,data);
     }
 
+    private boolean hasRoomClip(String expected) {
+        java.io.File file = getTargetContext().getDatabasePath("history.db");
+        if (!file.isFile()) return false;
+        try (android.database.sqlite.SQLiteDatabase database = android.database.sqlite.SQLiteDatabase.openDatabase(
+                file.getPath(),null,android.database.sqlite.SQLiteDatabase.OPEN_READONLY);
+             android.database.Cursor cursor = database.rawQuery(
+                "SELECT Clip.id FROM Clip JOIN Part ON Clip.id=Part.owner " +
+                "WHERE Part.position=0 AND CAST(Part.bytes AS TEXT)=?",new String[]{expected})) {
+            return cursor.moveToFirst();
+        } catch (android.database.sqlite.SQLiteDatabaseLockedException busy) {
+            return false;
+        }
+    }
+
     private void checkUpdate(boolean before) {
         String text = "Neki 1.21.1 · сохранить ★";
-        if (before) setAutoCaps(false);
-        openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
-        String key = waitFor("saved keyboard layout",() -> {
-            refreshNodes();
-            AccessibilityNodeInfo root = keyboard();
-            if (find(root,n -> "ф".equalsIgnoreCase(String.valueOf(n.getText()))) != null) return "ф";
-            if (find(root,n -> "a".equalsIgnoreCase(String.valueOf(n.getText()))) != null) return "a";
-            return null;
-        });
-        tap(boardControl(key));
-        expectEditor(key);
+        String replacement = "Neki replacement clip";
+        if (before) {
+            setAutoCaps(false);
+        } else {
+            // Check the persisted control before changing anything in the new version.
+            launch();
+            searchSettings("запятой");
+            clickText("Ввод");
+            waitFor("restored lowercase preference",() -> {
+                AccessibilityNodeInfo toggle = control("Заглавные в начале предложения");
+                return toggle != null && toggle.isCheckable() && !toggle.isChecked() ? toggle : null;
+            });
+            require(hasRoomClip(text) && hasRoomClip(replacement),"Lost Room entries during upgrade");
+        }
+        launch();
+        openEditor("upgraded IME");
+        String ime = android.provider.Settings.Secure.getString(getTargetContext().getContentResolver(),
+                android.provider.Settings.Secure.DEFAULT_INPUT_METHOD);
+        require(ime != null && ime.startsWith("dev.neki/"),"Unexpected input method " + ime);
         if (before) {
             setClipboard(text);
-            SystemClock.sleep(1500);
-        }
-        tap(boardControl("Буфер обмена"));
-        tap(boardControl(text));
-        expectEditor(key + text);
-        // The next installation must read the old Room row, not the system clipboard.
-        if (before) {
-            setClipboard("Neki replacement clip");
-            SystemClock.sleep(1500);
-            boardControl("Neki replacement clip");
+            waitFor("previous Room row",() -> hasRoomClip(text) ? Boolean.TRUE : null);
+            // Ensure the original entry can't be recreated from the system clipboard.
+            setClipboard(replacement);
+            waitFor("replacement Room row",() -> hasRoomClip(replacement) ? Boolean.TRUE : null);
+        } else {
+            tap(boardControl("Буфер обмена"));
+            tap(boardControl(text));
+            expectEditor(text);
         }
     }
 
@@ -555,6 +577,10 @@ public final class KeyboardCheck extends Instrumentation {
     }
 
     private void inject(long down, int action, PointF... points) {
+        injectAt(down,SystemClock.uptimeMillis(),action,points);
+    }
+
+    private void injectAt(long down, long eventTime, int action, PointF... points) {
         MotionEvent.PointerProperties[] props = new MotionEvent.PointerProperties[points.length];
         MotionEvent.PointerCoords[] coords = new MotionEvent.PointerCoords[points.length];
         for (int i = 0; i < points.length; i++) {
@@ -567,7 +593,7 @@ public final class KeyboardCheck extends Instrumentation {
             coords[i].pressure = 1;
             coords[i].size = .1f;
         }
-        MotionEvent event = MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,points.length,
+        MotionEvent event = MotionEvent.obtain(down,eventTime,action,points.length,
                 props,coords,0,0,1,1,0,0,InputDevice.SOURCE_TOUCHSCREEN,0);
         try {
             require(ui.injectInputEvent(event,false),"Touch rejected");
@@ -587,15 +613,17 @@ public final class KeyboardCheck extends Instrumentation {
         long down = SystemClock.uptimeMillis();
         int pointer = 1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT;
         commits.add(down);
-        inject(down,MotionEvent.ACTION_DOWN,first);
+        // Model the same physical tap lengths even when the emulator pauses the test thread.
+        // Latency samples above/below use actual send times.
+        injectAt(down,down,MotionEvent.ACTION_DOWN,first);
         SystemClock.sleep(40);
         commits.add(SystemClock.uptimeMillis());
-        inject(down,MotionEvent.ACTION_POINTER_DOWN | pointer,first,second);
+        injectAt(down,down+40,MotionEvent.ACTION_POINTER_DOWN | pointer,first,second);
         SystemClock.sleep(18);
         // Lift the second thumb first. Ordering by release would reverse every pair.
-        inject(down,MotionEvent.ACTION_POINTER_UP | pointer,first,second);
+        injectAt(down,down+58,MotionEvent.ACTION_POINTER_UP | pointer,first,second);
         SystemClock.sleep(12);
-        inject(down,MotionEvent.ACTION_UP,first);
+        injectAt(down,down+70,MotionEvent.ACTION_UP,first);
         SystemClock.sleep(25);
     }
 
@@ -977,6 +1005,23 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkPunctuation() {
         setAutoCaps(false);
+        openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
+        PointF d = boardControl("д"), z = boardControl("ж");
+        long down = SystemClock.uptimeMillis() - 700;
+        int second = 1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT;
+        injectAt(down,down,MotionEvent.ACTION_DOWN,d);
+        SystemClock.sleep(100);
+        injectAt(down,down+40,MotionEvent.ACTION_POINTER_DOWN | second,d,z);
+        injectAt(down,down+58,MotionEvent.ACTION_POINTER_UP | second,d,z);
+        injectAt(down,down+70,MotionEvent.ACTION_UP,d);
+        expectEditor("дж");
+        openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
+        PointF held = boardControl("д");
+        long hold = SystemClock.uptimeMillis();
+        inject(hold,MotionEvent.ACTION_DOWN,held);
+        SystemClock.sleep(850);
+        inject(hold,MotionEvent.ACTION_UP,held);
+        expectEditor(";");
         launch();
         openEditor("lowercase");
         tap(boardControl("ф"));
@@ -1140,7 +1185,10 @@ public final class KeyboardCheck extends Instrumentation {
         List<PointF> keys = keyPositions();
         HandlerThread thread = new HandlerThread("frame-metrics");
         thread.start();
+        java.util.concurrent.atomic.AtomicInteger received = new java.util.concurrent.atomic.AtomicInteger();
+        int idleFrames;
         Window.OnFrameMetricsAvailableListener listener = (window, frame, dropped) -> {
+            received.incrementAndGet();
             long duration = frame.getMetric(FrameMetrics.TOTAL_DURATION);
             long deadline = frame.getMetric(FrameMetrics.DEADLINE);
             input.add(frame.getMetric(FrameMetrics.INPUT_HANDLING_DURATION)/1_000_000);
@@ -1166,9 +1214,12 @@ public final class KeyboardCheck extends Instrumentation {
                 sample.append(ROW);
                 for (int j = 0; j < keys.size(); j += 2) pair(keys.get(j),keys.get(j+1));
             }
+            // Wait for the last spring, key preview and particles to settle, then sample the IME only.
+            SystemClock.sleep(1700);
+            int settled = received.get();
+            SystemClock.sleep(1000);
+            idleFrames = received.get() - settled;
         } finally {
-            SystemClock.sleep(200);
-
             if (keyboardWindow != null) {
                 runOnMainSync(() -> keyboardWindow.removeOnFrameMetricsAvailableListener(listener));
             }
@@ -1196,11 +1247,12 @@ public final class KeyboardCheck extends Instrumentation {
             if (event != null && event >= commits.get(i)) times.add(event - commits.get(i));
         }
         require(times.size() == expected.length(),"Missing editor timestamps: " + times.size());
+        require(!frames.isEmpty(),"Missing IME frame metrics");
         Bundle data = new Bundle();
         data.putString("stream","Neki: " + mode + " verified " + actual.length() + " characters in " + elapsed +
                 "ms, down to editor change " + stats(times) + ", IME frames " + stats(frames) +
                 ", input " + stats(input) + ", layout " + stats(layout) + ", draw " + stats(draw) + ", GPU " + stats(gpu) +
-                ", missed deadlines=" + late + ", lost reports=" + lostReports + "\n");
+                ", missed deadlines=" + late + ", lost reports=" + lostReports + ", idle frames/s=" + idleFrames + "\n");
         sendStatus(0,data);
         if (mode.equals("fast")) verifyDirectPress(keys.get(0),expected + "ф");
         else {
@@ -1280,8 +1332,14 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("1.25-rc2");
+        clickText("1.25");
         waitFor("change log",() -> text("Что нового"));
+        clickText("Проверить подпись APK");
+        waitFor("installed certificate",() -> {
+            refreshNodes();
+            return find(ui.getRootInActiveWindow(),n -> n.getText() != null && (certificate.isEmpty()
+                    ? n.getText().toString().matches("[0-9a-f]{64}") : certificate.contentEquals(n.getText())));
+        });
         clickText("Закрыть");
         clickText("Оформление");
         clickText("Элементы");

@@ -206,7 +206,7 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                     val printable = !special || gesture == "space"
                     val owner = touch
                     // Settle older taps and dispatch before coordinate transforms or haptics.
-                    host.order.settle()
+                    host.order.settle(first.uptimeMillis)
                     fun dispatch(value: String) {
                         LatencyProbe.active?.let { probe ->
                             if (!special && value.singleOrNull()?.isLetter() == true)
@@ -254,7 +254,7 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                     var choice = -1
                     var repeats = 0
                     val hold = host.holdMillis
-                    var deadline = first.uptimeMillis + hold
+                    var deadline = SystemClock.uptimeMillis() + hold
                     var steps = 0
                     var moved = false
                     try {
@@ -270,7 +270,7 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                                     action(currentLabel)
                                     deadline = SystemClock.uptimeMillis() + repeatDelay(repeats++,host.repeatSpeed)
                                 } else {
-                                    ticket?.detach()
+                                    ticket?.popupAt = first.uptimeMillis + hold
                                     choices = currentOptions
                                     val start = bubbleLeft(choices.length)
                                     choice = ((center - start) / cell).toInt().coerceIn(choices.indices)
@@ -278,17 +278,28 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                                 }
                                 continue
                             }
+                            if (choices.isNotEmpty()) {
+                                val elapsed = event.changes.first().uptimeMillis - first.uptimeMillis
+                                if (elapsed < hold) {
+                                    // The physical tap ended (or moved) before the popup deadline.
+                                    choices = ""
+                                    choice = -1
+                                    ticket?.popupAt = 0L
+                                    host.hide(owner)
+                                    deadline = SystemClock.uptimeMillis() + (hold - elapsed)
+                                }
+                            }
                             // A second thumb can hit the same letter before the first lifts.
                             val second = event.changes.firstOrNull { it.id != first.id && it.changedToDown() }
                             if (second != null && printable && !moved && choices.isEmpty()) {
                                 second.consume()
-                                host.order.settle()
+                                host.order.settle(second.uptimeMillis)
                                 first = second
                                 previous = second.position
                                 steps = 0
                                 if (direct) dispatch(currentLabel)
                                 ticket = press()
-                                deadline = first.uptimeMillis + hold
+                                deadline = SystemClock.uptimeMillis() + hold
                                 continue
                             }
                             if (ticket?.open == false) break

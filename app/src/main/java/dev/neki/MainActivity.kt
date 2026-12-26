@@ -223,10 +223,10 @@ fun Glyph(id: Int, label: String? = null, color: Color = LocalContentColor.curre
 }
 
 @Composable
-private fun Home(editor: Editor, selected: Boolean, enabled: Boolean, entrance: Modifier, open: (Page) -> Unit) {
+private fun Home(editor: Editor, selected: Boolean, enabled: Boolean, modifier: Modifier, open: (Page) -> Unit) {
     val c = MaterialTheme.colorScheme
     val ctx = editor.ctx
-    Column(Modifier.fillMaxWidth().then(entrance).verticalScroll(rememberScrollState()).padding(16.dp),
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Image(painterResource(R.drawable.neki),null,Modifier.size(46.dp))

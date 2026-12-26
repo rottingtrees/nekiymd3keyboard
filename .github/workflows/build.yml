@@ -5,6 +5,9 @@ permissions:
   contents: read
 jobs:
   build:
+    outputs:
+      digest: ${{ steps.apk.outputs.digest }}
+      signer: ${{ steps.apk.outputs.signer }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -58,6 +61,7 @@ jobs:
           ./gradlew -p "$previous" assembleDebug --max-workers=2
           cp "$previous/app/build/outputs/apk/debug/app-debug.apk" app/build/outputs/apk/upgrade/app-previous.apk
       - name: Check APK integrity and signature
+        id: apk
         run: |
           node --test scripts/neki-sentry.test.mjs
           test -s app/build/test-results/testDebugUnitTest/TEST-dev.neki.TypingTest.xml
@@ -65,7 +69,9 @@ jobs:
           python3 - <<'PY'
           import glob, xml.etree.ElementTree as ET
           suites = [ET.parse(p).getroot() for p in glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml")]
-          print("::notice::" + ", ".join(f"{s.get('name')} {s.get('tests')} tests" for s in suites))
+          count = sum(int(s.get('tests')) for s in suites)
+          skipped = sum(int(s.get('skipped', '0')) for s in suites)
+          print(f"::notice::{count} JVM tests, {skipped} skipped in {len(suites)} suites")
           PY
           test -s app/build/outputs/mapping/release/mapping.txt
           cert="${NEKI_CERT:-}"
@@ -99,6 +105,16 @@ jobs:
           echo "### $mode" >> "$GITHUB_STEP_SUMMARY"
           echo "SHA-256 сертификата — \`$cert\`" >> "$GITHUB_STEP_SUMMARY"
           echo "::notice::Signing certificate SHA-256 $cert"
+          echo "signer=$cert" >> "$GITHUB_OUTPUT"
+          echo "digest=$(sha256sum app/build/outputs/apk/release/app-release.apk | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[compat]')
+        with:
+          name: r8-mapping
+          path: |
+            app/build/outputs/mapping/release/mapping.txt
+            app/build/outputs/mapping/online/mapping.txt
+          if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
           path: app/build/outputs/apk/online/app-online.apk
@@ -181,4 +197,56 @@ jobs:
         with:
           name: android-lint
           path: app/build/reports/lint-results-release.*
+          if-no-files-found: error
+  verified:
+    needs: [build, lint, device]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          name: device-tests
+          path: tested
+      - name: Verify the exact bytes installed in the device tests
+        env:
+          EXPECTED_APK: ${{ needs.build.outputs.digest }}
+          EXPECTED_CERT: ${{ needs.build.outputs.signer }}
+          PIN: ${{ vars.NEKI_SIGNING_SHA256 }}
+        id: checked
+        run: |
+          set -euo pipefail
+          apk="$PWD/tested/release/app-release.apk"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          [[ "$EXPECTED_APK" =~ ^[0-9a-f]{64}$ && "$EXPECTED_CERT" =~ ^[0-9a-f]{64}$ ]]
+          echo "$EXPECTED_APK  $apk" | sha256sum -c -
+          cert=$("$tools/apksigner" verify --print-certs "$apk" | awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print $NF}')
+          [[ "$cert" == "$EXPECTED_CERT" ]]
+          version=$("$tools/aapt" dump badging "$apk" | sed -n "1s/.*versionName='\([a-zA-Z0-9.-]*\)'.*/\1/p")
+          [[ -n "$version" ]]
+          file="Neki-$version-temporary.apk"
+          if [[ -n "$PIN" && ( "$GITHUB_REF" == refs/heads/work || "$GITHUB_REF" == refs/heads/main ) ]]; then
+            [[ "$PIN" == "$cert" ]]
+            file="Neki-$version.apk"
+          fi
+          bash scripts/check-offline-signing.sh "$apk" "$EXPECTED_APK"
+          cp "$apk" "$file"
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+          {
+            echo "### $file"
+            echo "Проверенная офлайн-сборка для Android 8.0 и новее."
+            echo
+            echo "- SHA-256 файла — \`$EXPECTED_APK\`"
+            echo "- SHA-256 сертификата — \`$cert\`"
+            if [[ "$file" == *-temporary.apk ]]; then
+              echo "- Подпись для обновлений не закреплена. Сохраните данные перед сменой ключа."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice::$file SHA-256 $EXPECTED_APK / certificate $cert"
+      - uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.checked.outputs.file }}
+          archive: false
           if-no-files-found: error

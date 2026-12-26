@@ -1,7 +1,11 @@
 package dev.neki
 
 import androidx.compose.foundation.*
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -10,8 +14,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.security.MessageDigest
 
 private val notes = listOf(
+    "1.25" to "Задержанные касания больше не вызывают ложное удержание. Загрузка словаря не сбрасывает жест. В окне версии можно проверить подпись APK.",
     "1.25-rc2" to "Защита буфера в приватных полях, вставка длинного текста одной операцией и сохранение цветов старых тем.",
     "1.25-rc1" to "Проверяем клавиатуру от Android 8 до Android 16, перенос буфера и настроек при обновлении, вставку больших текстов с эмодзи.",
     "1.24" to "Раздельная клавиатура для широких экранов, свайпы вверх с пяти служебных клавиш, выделение жестом и переходы по словам.",
@@ -73,10 +83,45 @@ internal fun VersionBadge() {
                 Text(title,Modifier.padding(top = 8.dp),style = MaterialTheme.typography.labelMedium)
             }
         } else Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SigningDetails()
             notes.forEach { (version,description) ->
                 SectionTitle("Neki $version")
                 Text(description)
             }
         }
     },confirmButton = { TextButton({ opened = false }) { Text("Закрыть") } })
+}
+
+@Suppress("DEPRECATION")
+private fun Context.installedCertificate(): String? {
+    val signatures = if (Build.VERSION.SDK_INT >= 28) {
+        packageManager.getPackageInfo(packageName,PackageManager.GET_SIGNING_CERTIFICATES)
+            .signingInfo?.apkContentsSigners
+    } else packageManager.getPackageInfo(packageName,PackageManager.GET_SIGNATURES).signatures
+    val signature = signatures?.singleOrNull() ?: return null
+    return MessageDigest.getInstance("SHA-256").digest(signature.toByteArray())
+        .joinToString("") { "%02x".format(it.toInt() and 255) }
+}
+
+@Composable
+private fun SigningDetails() {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    TextButton(onClick = { expanded = !expanded }) {
+        Text(if (expanded) "Скрыть подпись" else "Проверить подпись APK")
+    }
+    if (!expanded) return
+    val ctx = LocalContext.current.applicationContext
+    val certificate by rememberLoaded<String?>(null,ctx) {
+        withContext(Dispatchers.IO) {
+            runCatching { ctx.installedCertificate() }.getOrNull() ?: "Сертификат недоступен"
+        }
+    }
+    Text("Neki ${BuildConfig.VERSION_NAME} · ${BuildConfig.BUILD_TYPE}")
+    Text("SHA-256 сертификата",style = MaterialTheme.typography.labelLarge)
+    SelectionContainer {
+        Text(certificate ?: "Читаем сертификат…",style = MaterialTheme.typography.bodySmall,
+            fontFamily = FontFamily.Monospace)
+    }
+    Text("Сравните отпечаток со строкой «SHA-256 сертификата» в GitHub Actions. При разных подписях Android отклонит обновление. До удаления сохраните копию в разделе «Перенос». История буфера в неё не входит.",
+        style = MaterialTheme.typography.bodySmall)
 }
