@@ -41,6 +41,12 @@ import java.util.function.Supplier;
 public final class KeyboardCheck extends Instrumentation {
     private UiAutomation ui;
     private Activity host;
+    private String scenario;
+    private android.widget.EditText typedInput;
+
+    private void refreshNodes() {
+        if (android.os.Build.VERSION.SDK_INT >= 33) ui.clearCache();
+    }
     private static final String ROW = "фывапролдж";
     private final Map<Integer,Long> changes = new ConcurrentHashMap<>();
     private final List<Long> commits = new ArrayList<>();
@@ -50,6 +56,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     @Override public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
+        scenario = arguments == null ? "full" : arguments.getString("scenario","full");
         start();
     }
 
@@ -64,6 +71,17 @@ public final class KeyboardCheck extends Instrumentation {
             info.notificationTimeout = 0;
             info.flags |= AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
             ui.setServiceInfo(info);
+            if (!scenario.equals("full")) {
+                switch (scenario) {
+                    case "compat": checkCompatibility(); break;
+                    case "before": checkUpdate(true); break;
+                    case "after": checkUpdate(false); break;
+                    default: throw new AssertionError("Unknown scenario " + scenario);
+                }
+                result.putString("stream","Neki: OK " + scenario + " API " + android.os.Build.VERSION.SDK_INT + "\n");
+                finish(Activity.RESULT_OK,result);
+                return;
+            }
             launch();
             runBurst("balanced");
             settings();
@@ -142,6 +160,7 @@ public final class KeyboardCheck extends Instrumentation {
             tap(boardControl("Neki clipboard test"));
             expectEditor("Neki clipboard test");
             checkScreenshot();
+            checkLongClipboard();
             checkShortcut();
             checkLandscape();
             result.putString("stream","Neki: OK, settings and live preview verified\n");
@@ -152,13 +171,89 @@ public final class KeyboardCheck extends Instrumentation {
         }
     }
 
+    private void checkCompatibility() {
+        openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
+        boardControl("Русский");
+        tap(boardControl("ф"));
+        tap(boardControl("а"));
+        expectEditor("Фа");
+        tap(boardControl("Сменить язык"));
+        boardControl("English");
+        SystemClock.sleep(450);
+        tap(boardControl("a"));
+        expectEditor("Фаa");
+        tap(boardControl("Удалить"));
+        expectEditor("Фа");
+        padEditor(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        for (String key : new String[]{"1",".","5"}) tap(boardControl(key));
+        expectEditor("1.5");
+        padEditor(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        boardControl("Удалить");
+        boardControl("0");
+        require(find(keyboard(),n -> "*#".equals(n.getText()) || "ABC".equals(n.getText())) == null,
+                "PIN field exposes symbol pages");
+        checkLongClipboard();
+    }
+
+    private void setClipboard(String value) {
+        runOnMainSync(() -> getTargetContext().getSystemService(android.content.ClipboardManager.class)
+                .setPrimaryClip(android.content.ClipData.newPlainText("Neki",value)));
+    }
+
+    private void checkUpdate(boolean before) {
+        String text = "Neki 1.21.1 · сохранить ★";
+        if (before) setAutoCaps(false);
+        openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
+        tap(boardControl("ф"));
+        expectEditor("ф");
+        if (before) {
+            setClipboard(text);
+            SystemClock.sleep(1500);
+        }
+        tap(boardControl("Буфер обмена"));
+        tap(boardControl(text));
+        expectEditor("ф" + text);
+        // The next installation must read the old Room row, not the system clipboard.
+        if (before) {
+            setClipboard("Neki replacement clip");
+            SystemClock.sleep(1500);
+            boardControl("Neki replacement clip");
+        }
+    }
+
+    private void checkLongClipboard() {
+        openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
+        StringBuilder body = new StringBuilder("Neki long text ");
+        while (body.length() < 31999) body.append('я');
+        body.append("🦊");
+        while (body.length() < 63998) body.append('X');
+        body.append("🌱\nПоследняя строка");
+        String expected = body.toString();
+        setClipboard(expected);
+        SystemClock.sleep(1600);
+        tap(boardControl("Буфер обмена"));
+        tap(center(waitFor("long clip",() -> {
+            refreshNodes();
+            return find(keyboard(),n -> n.getText() != null && n.getText().toString().startsWith("Neki long text "));
+        })));
+        // Accessibility truncates long values. Read the test editor on its own UI thread.
+        waitFor("complete text including both boundary emoji",() -> {
+            boolean[] matches = {false};
+            runOnMainSync(() -> matches[0] = expected.contentEquals(typedInput.getText()));
+            return matches[0] ? Boolean.TRUE : null;
+        });
+        Bundle data = new Bundle();
+        data.putString("stream","Neki: full clipboard paste verified, " + expected.length() + " UTF-16 units\n");
+        sendStatus(0,data);
+    }
+
     private void checkMacro() {
         launch();
         searchSettings("макросы");
         clickText("Ввод");
         waitFor("input settings",() -> text("Заглавные в начале предложения"));
         for (int i = 0; i < 12 && control("Создать макрос") == null; i++) {
-            ui.clearCache();
+            refreshNodes();
             AccessibilityNodeInfo list = find(ui.getRootInActiveWindow(),n -> n.isScrollable() &&
                     (n.getActions() & AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) != 0);
             if (list != null) list.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
@@ -172,7 +267,7 @@ public final class KeyboardCheck extends Instrumentation {
             Bundle args = new Bundle();
             args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,values[index]);
             waitFor("macro field " + index,() -> {
-                ui.clearCache();
+                refreshNodes();
                 int[] counter = {0};
                 AccessibilityNodeInfo input = find(ui.getRootInActiveWindow(),n ->
                         "android.widget.EditText".equals(n.getClassName()) && counter[0]++ == which);
@@ -193,7 +288,7 @@ public final class KeyboardCheck extends Instrumentation {
         tap(boardControl("/x · Test"));
         expectEditor("«»");
         waitFor("macro cursor",() -> {
-            ui.clearCache();
+            refreshNodes();
             AccessibilityNodeInfo node = field();
             return node != null && node.getTextSelectionStart() == 1 && node.getTextSelectionEnd() == 1 ? node : null;
         });
@@ -223,7 +318,7 @@ public final class KeyboardCheck extends Instrumentation {
         clickText("Ввод");
         waitFor("input settings",() -> text("Заглавные в начале предложения"));
         for (int i = 0; i < 14 && control("Глобус") == null; i++) {
-            ui.clearCache();
+            refreshNodes();
             AccessibilityNodeInfo list = find(ui.getRootInActiveWindow(),n -> n.isScrollable() &&
                     (n.getActions() & AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) != 0);
             if (list != null) list.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
@@ -247,7 +342,7 @@ public final class KeyboardCheck extends Instrumentation {
         SystemClock.sleep(400);
         tap(boardControl("‹ слово"));
         waitFor("select one word",() -> {
-            ui.clearCache();
+            refreshNodes();
             AccessibilityNodeInfo editor = field();
             return editor != null && Math.abs(editor.getTextSelectionEnd()-editor.getTextSelectionStart()) == 5
                     ? editor : null;
@@ -275,7 +370,7 @@ public final class KeyboardCheck extends Instrumentation {
             boardControl("Соединить клавиатуру");
             SystemClock.sleep(550);
             String language = waitFor("split language",() -> {
-                ui.clearCache();
+                refreshNodes();
                 for (String label : new String[]{"English","Русский","Українська"})
                     if (find(keyboard(),n -> label.contentEquals(String.valueOf(n.getText()))) != null) return label;
                 return null;
@@ -284,7 +379,7 @@ public final class KeyboardCheck extends Instrumentation {
             swipeWord(word,Character.toUpperCase(word.charAt(0)) + word.substring(1));
             tap(boardControl("Удалить"));
             waitFor("remove split swipe",() -> {
-                ui.clearCache();
+                refreshNodes();
                 AccessibilityNodeInfo editor = field();
                 return editor != null && android.text.TextUtils.isEmpty(editor.getText()) ? editor : null;
             });
@@ -306,7 +401,7 @@ public final class KeyboardCheck extends Instrumentation {
         String label = "Снимки экрана в клавиатуре";
         waitFor("input settings",() -> text("Заглавные в начале предложения"));
         for (int i = 0; i < 12 && control(label) == null; i++) {
-            ui.clearCache();
+            refreshNodes();
             AccessibilityNodeInfo list = find(ui.getRootInActiveWindow(),n -> n.isScrollable() &&
                     (n.getActions() & AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) != 0);
             if (list != null) list.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
@@ -382,7 +477,7 @@ public final class KeyboardCheck extends Instrumentation {
     private AccessibilityNodeInfo text(String label) {
         // Read a new semantics tree after a Compose state change. Some Android
         // images do not send a content-changed event to an automation service.
-        ui.clearCache();
+        refreshNodes();
         return find(ui.getRootInActiveWindow(), n -> n.getText() != null &&
                 n.getText().toString().contains(label));
     }
@@ -479,32 +574,32 @@ public final class KeyboardCheck extends Instrumentation {
         // Android reconnects the active IME when instrumentation restarts
         // the target process. Do not use a cached pre-restart window list.
         for (int attempt = 0; attempt < 4; attempt++) {
-            ui.clearCache();
+            refreshNodes();
             AccessibilityNodeInfo editor = waitFor("test editor", this::field);
             if (editor.isFocused() && keyboard() != null) break;
             tap(center(editor));
             for (int i = 0; i < 20; i++) {
                 SystemClock.sleep(120);
-                ui.clearCache();
+                refreshNodes();
                 if (keyboard() != null) break;
             }
             if (keyboard() != null) break;
         }
         waitFor(mode + " IME window",() -> {
-            ui.clearCache();
+            refreshNodes();
             return keyboard();
         });
         SystemClock.sleep(700);
     }
 
     private AccessibilityNodeInfo described(String label) {
-        ui.clearCache();
+        refreshNodes();
         return find(ui.getRootInActiveWindow(),n -> label.equals(n.getContentDescription()));
     }
 
     private PointF boardControl(String title) {
         return center(waitFor(title, () -> {
-            ui.clearCache();
+            refreshNodes();
             return find(keyboard(), n -> title.equals(n.getContentDescription()) ||
                     title.equalsIgnoreCase(String.valueOf(n.getText())));
         }));
@@ -516,18 +611,18 @@ public final class KeyboardCheck extends Instrumentation {
         String expected = "";
         for (String[] pair : new String[][] {{"Символы","←"},{"Эмодзи","😀"}}) {
             tap(center(waitFor(pair[0],() -> {
-                ui.clearCache();
+                refreshNodes();
                 return find(keyboard(), n -> pair[0].equals(n.getContentDescription()));
             })));
             SystemClock.sleep(450);
             tap(center(waitFor(pair[1],() -> {
-                ui.clearCache();
+                refreshNodes();
                 return find(keyboard(), n -> pair[1].equals(String.valueOf(n.getText())));
             })));
             expected += pair[1];
             String target = expected;
             waitFor("insert " + target,() -> {
-                ui.clearCache();
+                refreshNodes();
                 AccessibilityNodeInfo editor = field();
                 return editor != null && target.equals(String.valueOf(editor.getText())) ? editor : null;
             });
@@ -551,7 +646,7 @@ public final class KeyboardCheck extends Instrumentation {
         SystemClock.sleep(400);
         tap(boardControl("q"));
         waitFor("only styled Q after emoji", () -> {
-            ui.clearCache();
+            refreshNodes();
             AccessibilityNodeInfo editor = field();
             if (editor == null) return null;
             String actual = String.valueOf(editor.getText());
@@ -570,7 +665,7 @@ public final class KeyboardCheck extends Instrumentation {
         tap(boardControl("["));
         tap(boardControl("]"));
         waitFor("both symbol pages", () -> {
-            ui.clearCache();
+            refreshNodes();
             AccessibilityNodeInfo editor = field();
             return editor != null && String.valueOf(editor.getText()).endsWith("_[]") ? editor : null;
         });
@@ -592,6 +687,7 @@ public final class KeyboardCheck extends Instrumentation {
         launch();
         runOnMainSync(() -> {
             android.widget.EditText input = new android.widget.EditText(host);
+            typedInput = input;
             input.setInputType(type);
             input.setText(initial);
             input.setSelection(initial.length());
@@ -657,7 +753,7 @@ public final class KeyboardCheck extends Instrumentation {
         padEditor(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         boardControl("0");
         boardControl("Удалить");
-        ui.clearCache();
+        refreshNodes();
         require(find(keyboard(),n -> "*#".equals(n.getText()) || "ABC".equals(n.getText())) == null,
                 "PIN field exposes symbol pages");
         Bundle status = new Bundle();
@@ -677,7 +773,7 @@ public final class KeyboardCheck extends Instrumentation {
         SystemClock.sleep(400);
         tap(boardControl("Выбрать всё"));
         waitFor("selection in editor",() -> {
-            ui.clearCache();
+            refreshNodes();
             AccessibilityNodeInfo node = field();
             return node != null && Math.abs(node.getTextSelectionEnd()-node.getTextSelectionStart()) == 2 ? node : null;
         });
@@ -713,7 +809,7 @@ public final class KeyboardCheck extends Instrumentation {
         require(boardControl("Переместить клавиатуру").y < handle.y-40,"Keyboard did not move");
         tap(boardControl("Закрепить клавиатуру"));
         waitFor("keyboard docked",() -> {
-            ui.clearCache();
+            refreshNodes();
             AccessibilityNodeInfo root = keyboard();
             return root != null && find(root,n -> "Закрепить клавиатуру".equals(n.getContentDescription())) == null ? root : null;
         });
@@ -751,7 +847,7 @@ public final class KeyboardCheck extends Instrumentation {
         args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,query);
         waitFor("editable search dialog",() -> {
             // The home screen also contains an EditText while the dialog opens.
-            ui.clearCache();
+            refreshNodes();
             AccessibilityNodeInfo root = ui.getRootInActiveWindow();
             if (find(root,n -> "Поиск настроек".equals(
                     String.valueOf(n.getText()))) == null) return null;
@@ -784,7 +880,7 @@ public final class KeyboardCheck extends Instrumentation {
             tap(boardControl("Русский"));
         }
         waitFor("typed words",() -> {
-            ui.clearCache();
+            refreshNodes();
             AccessibilityNodeInfo editor = field();
             return editor != null && "Фыжф фыжф ".equals(String.valueOf(editor.getText())) ? editor : null;
         });
@@ -796,7 +892,7 @@ public final class KeyboardCheck extends Instrumentation {
         waitFor("one learned word",() -> text("Выучено слов: 1"));
         clickText("Очистить выученное");
         AccessibilityNodeInfo confirm = waitFor("clear dialog button",() -> {
-            ui.clearCache();
+            refreshNodes();
             AccessibilityNodeInfo node = find(ui.getRootInActiveWindow(),
                     n -> "Очистить".equals(String.valueOf(n.getText())));
             while (node != null && !node.isClickable()) node = node.getParent();
@@ -813,7 +909,7 @@ public final class KeyboardCheck extends Instrumentation {
     private void expectEditor(String expected) {
         String actual = "";
         for (int attempt = 0; attempt < 40; attempt++) {
-            ui.clearCache();
+            refreshNodes();
             AccessibilityNodeInfo editor = field();
             if (editor != null) actual = String.valueOf(editor.getText());
             if (expected.equals(actual)) return;
@@ -849,7 +945,7 @@ public final class KeyboardCheck extends Instrumentation {
         tap(boardControl("Заглавные"));
         boardControl("Заглавные включены");
         tap(center(waitFor("uppercase E key",() -> {
-            ui.clearCache();
+            refreshNodes();
             return find(keyboard(),n -> "E".equals(String.valueOf(n.getText())));
         })));
         expectEditor("ф, ы. а. q, wE");
@@ -905,19 +1001,19 @@ public final class KeyboardCheck extends Instrumentation {
         expectEditor("Привет hello");
         dragKey("English",-19);
         waitFor("short space swipe",() -> {
-            ui.clearCache();
+            refreshNodes();
             AccessibilityNodeInfo node = field();
             return node != null && node.getTextSelectionStart() == 11 ? node : null;
         });
         dragKey("English",19);
         waitFor("return to end",() -> {
-            ui.clearCache();
+            refreshNodes();
             AccessibilityNodeInfo node = field();
             return node != null && node.getTextSelectionStart() == 12 ? node : null;
         });
         dragKey("Удалить",-48);
         waitFor("delete swipe",() -> {
-            ui.clearCache();
+            refreshNodes();
             AccessibilityNodeInfo node = field();
             return node != null && "Привет ".equals(String.valueOf(node.getText())) ? node : null;
         });
@@ -943,7 +1039,7 @@ public final class KeyboardCheck extends Instrumentation {
         for (int i = 0; i < word.length(); i++) {
             String letter = word.substring(i,i+1);
             points.add(center(waitFor("letter " + letter, () -> {
-                ui.clearCache();
+                refreshNodes();
                 return find(keyboard(), n -> n.getText() != null && letter.equalsIgnoreCase(n.getText().toString()));
             })));
         }
@@ -958,7 +1054,7 @@ public final class KeyboardCheck extends Instrumentation {
         String actual = "";
         for (int i = 0; i < 30; i++) {
             SystemClock.sleep(100);
-            ui.clearCache();
+            refreshNodes();
             AccessibilityNodeInfo editor = field();
             if (editor != null) actual = String.valueOf(editor.getText());
             if (expected.equals(actual)) return;
@@ -1039,7 +1135,7 @@ public final class KeyboardCheck extends Instrumentation {
         String actual = "";
         for (int i = 0; i < 30; i++) {
             SystemClock.sleep(100);
-            ui.clearCache();
+            refreshNodes();
             AccessibilityNodeInfo node = field();
             if (node != null && node.getText() != null) actual = node.getText().toString();
             if (actual.length() >= expected.length()) break;
@@ -1075,7 +1171,7 @@ public final class KeyboardCheck extends Instrumentation {
             }
             inject(down,MotionEvent.ACTION_UP,same);
             waitFor("same key with two thumbs",() -> {
-                ui.clearCache();
+                refreshNodes();
                 AccessibilityNodeInfo editor = field();
                 return editor != null && (expected + "ффф").equals(String.valueOf(editor.getText())) ? editor : null;
             });
@@ -1088,7 +1184,7 @@ public final class KeyboardCheck extends Instrumentation {
         inject(down,MotionEvent.ACTION_DOWN,key);
         try {
             waitFor("input before finger release",() -> {
-                ui.clearCache();
+                refreshNodes();
                 AccessibilityNodeInfo editor = field();
                 return editor != null && expected.equals(String.valueOf(editor.getText())) ? editor : null;
             });
@@ -1097,7 +1193,7 @@ public final class KeyboardCheck extends Instrumentation {
         }
         waitForIdleSync();
         SystemClock.sleep(350);
-        ui.clearCache();
+        refreshNodes();
         require(expected.equals(String.valueOf(field().getText())),"Duplicate letter on release");
         Bundle data = new Bundle();
         data.putString("stream","Neki: immediate key committed exactly once before release\n");
@@ -1139,7 +1235,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("1.24");
+        clickText("1.25-rc1");
         waitFor("change log",() -> text("Что нового"));
         clickText("Закрыть");
         clickText("Оформление");
@@ -1155,7 +1251,7 @@ public final class KeyboardCheck extends Instrumentation {
         Bundle args = new Bundle();
         args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,"Neki 111");
         waitFor("theme name",() -> {
-            ui.clearCache();
+            refreshNodes();
             AccessibilityNodeInfo input = field();
             return input != null && input.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args)
                     ? input : null;

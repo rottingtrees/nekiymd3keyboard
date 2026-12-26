@@ -8,6 +8,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -46,6 +49,14 @@ jobs:
           PY
             exit 1
           }
+      - name: Build the previous version with this job's signing identity
+        if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[compat]')
+        run: |
+          previous="$RUNNER_TEMP/neki-old"
+          mkdir -p "$previous" app/build/outputs/apk/upgrade
+          git archive b245fcfcc4a1506bd08d277dcec67651dd6de67a | tar -x -C "$previous"
+          ./gradlew -p "$previous" assembleDebug --max-workers=2
+          cp "$previous/app/build/outputs/apk/debug/app-debug.apk" app/build/outputs/apk/upgrade/app-previous.apk
       - name: Check APK integrity and signature
         run: |
           node --test scripts/neki-sentry.test.mjs
@@ -58,8 +69,11 @@ jobs:
           PY
           test -s app/build/outputs/mapping/release/mapping.txt
           cert="${NEKI_CERT:-}"
-          for variant in debug release online; do
+          variants=(debug release online)
+          if [[ -f app/build/outputs/apk/upgrade/app-previous.apk ]]; then variants+=(upgrade); fi
+          for variant in "${variants[@]}"; do
             apk=app/build/outputs/apk/$variant/app-$variant.apk
+            if [[ "$variant" == upgrade ]]; then apk=app/build/outputs/apk/upgrade/app-previous.apk; fi
             test -s "$apk"
             unzip -tq "$apk"
             permissions=$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$apk")
@@ -101,12 +115,13 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
-        if: contains(github.event.head_commit.message, '[device]')
+        if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[device]') || contains(github.event.head_commit.message, '[compat]')
         with:
           name: device-tests
           path: |
             app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             app/build/outputs/apk/release/app-release.apk
+            app/build/outputs/apk/upgrade/app-previous.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
@@ -114,9 +129,49 @@ jobs:
           archive: false
           if-no-files-found: error
   device:
-    if: contains(github.event.head_commit.message, '[device]')
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[device]') || contains(github.event.head_commit.message, '[compat]')
     needs: build
     permissions:
       actions: read
       contents: read
     uses: ./.github/workflows/check-apk.yml
+    with:
+      compatibility: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[compat]') }}
+  lint:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[compat]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Check release with Android Lint
+        run: |
+          chmod +x gradlew
+          ./gradlew lintRelease --max-workers=2
+      - name: Summarize findings
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import collections, pathlib, xml.etree.ElementTree as ET
+          report = pathlib.Path('app/build/reports/lint-results-release.xml')
+          if not report.exists():
+              raise SystemExit("Lint report is missing")
+          issues = ET.parse(report).findall('issue')
+          print("::notice::" + str(collections.Counter(i.get("id") for i in issues)))
+          for issue in issues:
+              if issue.get("severity") in ("Error", "Fatal"):
+                  loc = issue.find("location")
+                  print("::error::" + (loc.get("file","") + " " + loc.get("line","") if loc is not None else "") + " " + issue.get("id") + " " + issue.get("message"))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-lint
+          path: app/build/reports/lint-results-release.*
+          if-no-files-found: error

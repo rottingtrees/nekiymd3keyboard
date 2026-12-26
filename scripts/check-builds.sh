@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
+if [[ -f app-previous.apk ]]; then
+    bash scripts/upgrade-ime.sh
+    exit 0
+fi
 if [[ -d baseline-141 ]]; then
     export BASELINE_VERSION=1.14.1
     baseline=baseline-141

@@ -6,11 +6,19 @@ on:
         description: Android Debug run ID
         required: true
   workflow_call:
+    inputs:
+      compatibility:
+        type: boolean
+        default: false
 permissions:
   actions: read
   contents: read
 jobs:
   install:
+    strategy:
+      fail-fast: false
+      matrix:
+        api: ${{ fromJSON(inputs.compatibility && '[26,30,34,35,36]' || '[34]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -23,7 +31,7 @@ jobs:
           run-id: ${{ inputs.run_id || github.run_id }}
           name: neki-debug
       - uses: actions/download-artifact@v5
-        if: github.event_name == 'push'
+        if: inputs.run_id == ''
         with:
           name: device-tests
           path: optimized
@@ -74,6 +82,7 @@ jobs:
           if [[ -d optimized ]]; then
             cp optimized/androidTest/debug/app-debug-androidTest.apk .
             cp optimized/release/app-release.apk .
+            if [[ "${{ matrix.api }}" == 30 ]]; then cp optimized/upgrade/app-previous.apk .; fi
             unzip -tq app-release.apk
             "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app-release.apk
             echo "::notice::R8 $(sha256sum app-release.apk)"
@@ -83,13 +92,13 @@ jobs:
           echo "::notice::$(stat -c%s app-debug.apk) bytes $(sha256sum app-debug.apk)"
       - name: Allow the runner to use hardware acceleration
         run: sudo chown "$USER" /dev/kvm
-      - name: Install and open the IME on Android 14
+      - name: Install and test on Android API ${{ matrix.api }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
           arch: x86_64
           target: google_apis
           profile: pixel_6
           emulator-boot-timeout: 300
           disable-animations: true
-          script: bash scripts/check-builds.sh
+          script: CHECK_API=${{ matrix.api }} bash scripts/check-builds.sh

@@ -31,7 +31,7 @@ else
     adb install "$apk" | grep Success
 fi
 adb shell input keyevent KEYCODE_WAKEUP
-adb shell wm dismiss-keyguard
+adb shell wm dismiss-keyguard || adb shell input keyevent KEYCODE_MENU
 adb shell settings put secure show_ime_with_hard_keyboard 1
 timeout 60s adb shell am start -W dev.neki/.MainActivity
 # PackageManager delivers the IME registration asynchronously after installation.
@@ -41,8 +41,8 @@ for attempt in {1..30}; do
     sleep 1
 done
 test -n "$component"
-adb shell ime enable --user 0 "$component"
-adb shell ime set --user 0 "$component"
+adb shell ime enable "$component"
+adb shell ime set "$component"
 sleep 4
 adb shell pidof dev.neki
 # Reopen the activity after switching the system IME so onResume sees
@@ -94,13 +94,21 @@ if [[ -f app-debug-androidTest.apk ]]; then
     adb install app-debug-androidTest.apk | grep Success
     notice "Neki: starting input and settings checks"
     trap 'cat result.txt 2>/dev/null | head -c 1000 | sed "s|^|::error::|" || true; diagnose "$LINENO"' ERR
-    timeout 540s adb shell am instrument -w -r dev.neki.test/dev.neki.test.KeyboardCheck > result.txt
-    if ! grep -Fq 'Neki: OK, settings and live preview verified' result.txt; then
+    scenario=full
+    marker='Neki: OK, settings and live preview verified'
+    if [[ ${CHECK_API:-34} != 34 ]]; then
+        scenario=compat
+        marker="Neki: OK compat API $CHECK_API"
+    fi
+    timeout 540s adb shell am instrument -w -r -e scenario "$scenario" dev.neki.test/dev.neki.test.KeyboardCheck > result.txt
+    if ! grep -Fq "$marker" result.txt; then
         python3 -c 'print("::error::"+open("result.txt").read()[-6000:].replace("%","%25").replace("\n","%0A"))'
         adb logcat -d -b crash | head -60 | python3 -c 'import sys; data=sys.stdin.read(); data and print("::error::"+data.replace("%","%25").replace("\n","%0A"))'
         exit 1
     fi
-    while IFS= read -r line; do
-        notice "${BUILD_LABEL:-current} $line"
-    done < <(grep 'Neki: ' result.txt | cut -c1-490)
+    summary=$(grep 'Neki: ' result.txt | sed 's/^.*Neki: //' | cut -c1-490 | tr -d '\r' | paste -sd '|' -)
+    notice "${BUILD_LABEL:-current} $summary"
+    if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+        grep 'Neki: ' result.txt | sed 's/^.*Neki: /- /' >> "$GITHUB_STEP_SUMMARY"
+    fi
 fi
