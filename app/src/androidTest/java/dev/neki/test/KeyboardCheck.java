@@ -97,6 +97,7 @@ public final class KeyboardCheck extends Instrumentation {
             checkPunctuation();
             checkGlide();
             checkPrivateChat();
+            checkProtectedClipboard();
             openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
             tap(boardControl("?123"));
             SystemClock.sleep(450);
@@ -198,6 +199,35 @@ public final class KeyboardCheck extends Instrumentation {
     private void setClipboard(String value) {
         runOnMainSync(() -> getTargetContext().getSystemService(android.content.ClipboardManager.class)
                 .setPrimaryClip(android.content.ClipData.newPlainText("Neki",value)));
+    }
+
+    private void checkProtectedClipboard() {
+        int text = android.text.InputType.TYPE_CLASS_TEXT;
+        openTypedField(text,0);
+        setClipboard("Neki public control");
+        SystemClock.sleep(1400);
+        openTypedField(text,android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        setClipboard("Neki private example");
+        SystemClock.sleep(1400);
+        openTypedField(text,0);
+        SystemClock.sleep(1000);
+        runOnMainSync(() -> {
+            android.content.ClipData clip = android.content.ClipData.newPlainText("test","Neki sensitive example");
+            android.os.PersistableBundle flags = new android.os.PersistableBundle();
+            flags.putBoolean("android.content.extra.IS_SENSITIVE",true);
+            clip.getDescription().setExtras(flags);
+            getTargetContext().getSystemService(android.content.ClipboardManager.class).setPrimaryClip(clip);
+        });
+        SystemClock.sleep(1500);
+        tap(boardControl("Буфер обмена"));
+        boardControl("Neki public control");
+        refreshNodes();
+        require(find(keyboard(),n -> "Neki private example".contentEquals(String.valueOf(n.getText())) ||
+            "Neki sensitive example".contentEquals(String.valueOf(n.getText()))) == null,
+            "Unexpected protected clipboard item");
+        Bundle data = new Bundle();
+        data.putString("stream","Neki: private field and sensitive clipboard isolation verified\n");
+        sendStatus(0,data);
     }
 
     private void checkUpdate(boolean before) {
@@ -1235,7 +1265,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("1.25-rc1");
+        clickText("1.25-rc2");
         waitFor("change log",() -> text("Что нового"));
         clickText("Закрыть");
         clickText("Оформление");

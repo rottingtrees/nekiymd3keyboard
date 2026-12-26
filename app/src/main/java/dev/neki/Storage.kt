@@ -116,8 +116,7 @@ abstract class History {
     protected suspend fun writeText(id: Long,text: String) {
         var start = 0
         while (start < text.length) {
-            var end = minOf(start + 32000, text.length)
-            if (end < text.length && text[end - 1].isHighSurrogate()) end--
+            val end = text.chunkEnd(start)
             write(Part(id, start, text.substring(start, end).toByteArray()))
             start = end
         }

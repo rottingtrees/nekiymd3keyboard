@@ -398,9 +398,8 @@ fun Editor.SavedCards(manage: Boolean) {
 
 @Composable
 private fun Editor.PhotoPalette(id: String) {
-    val palette by produceState<List<Int>>(emptyList(),id) {
-        value = emptyList()
-        value = withContext(Dispatchers.IO) {
+    val palette by rememberLoaded<List<Int>>(emptyList(),id) {
+        withContext(Dispatchers.IO) {
             val source = Pictures.load(ctx,id) ?: return@withContext emptyList<Int>()
             val sample = android.graphics.Bitmap.createScaledBitmap(source,64,64,true)
             val pixels = IntArray(4096)

@@ -55,7 +55,7 @@ class ClipEditor : ComponentActivity() {
                                 val name = folder.trim()
                                 scope.launch {
                                     if (!dao.replace(id,value,name)) {
-                                        android.widget.Toast.makeText(this@ClipEditor,"Запись удалена",0).show()
+                                        android.widget.Toast.makeText(this@ClipEditor,"Запись удалена",android.widget.Toast.LENGTH_SHORT).show()
                                     }
                                     finish()
                                 }

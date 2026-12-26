@@ -105,8 +105,8 @@ object FontLibrary {
 @Composable
 fun rememberFace(id: String, weight: Int): FontFamily {
     val ctx = LocalContext.current.applicationContext
-    val family by produceState(FontLibrary.cached(id,weight) ?: FontFamily.Default, id,weight) {
-        value = FontLibrary.cached(id,weight) ?: withContext(Dispatchers.IO) {
+    val family by rememberLoaded(FontLibrary.cached(id,weight) ?: FontFamily.Default, id,weight) {
+        FontLibrary.cached(id,weight) ?: withContext(Dispatchers.IO) {
             runCatching { FontLibrary.load(ctx,id,weight) }.getOrDefault(FontFamily.Default)
         }
     }

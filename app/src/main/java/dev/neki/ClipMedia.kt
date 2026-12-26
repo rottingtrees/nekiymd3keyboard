@@ -99,8 +99,8 @@ internal fun Keyboard.insertImage(name: String) {
 internal fun ClipPhoto(name: String,modifier: Modifier,large: Boolean = false) {
     val ctx = LocalContext.current
     key(name,large) {
-        val image by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null) {
-            value = withContext(Dispatchers.IO) {
+        val image by rememberLoaded<androidx.compose.ui.graphics.ImageBitmap?>(null) {
+            withContext(Dispatchers.IO) {
                 val path = ctx.clipFile(name).path
                 val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeFile(path,options)

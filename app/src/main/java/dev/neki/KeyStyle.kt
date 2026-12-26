@@ -195,20 +195,20 @@ fun BoardBackground(p: Preferences, modifier: Modifier = Modifier, animate: Bool
     }
     Box(modifier.background(brush)) {
         if (id != null) key(id) {
-            val bitmap by produceState(Pictures.cached(id)) {
-                if (value == null) value = withContext(Dispatchers.IO) { Pictures.load(ctx,id) }
+            val bitmap by rememberLoaded(Pictures.cached(id)) {
+                Pictures.cached(id) ?: withContext(Dispatchers.IO) { Pictures.load(ctx,id) }
             }
             bitmap?.let { image ->
                 val amount = p[photoBlur] ?: 0
                 val modern = android.os.Build.VERSION.SDK_INT >= 31
-                val preview by produceState(image,image,amount) {
-                    value = if (amount == 0 || modern) image else withContext(Dispatchers.Default) {
+                val preview = if (amount == 0 || modern) image else rememberLoaded<android.graphics.Bitmap?>(null,image,amount) {
+                    withContext(Dispatchers.Default) {
                         val scale = (image.width.coerceAtLeast(image.height) / (1500f / amount)).coerceAtLeast(1f)
                         android.graphics.Bitmap.createScaledBitmap(image,(image.width/scale).roundToInt().coerceAtLeast(1),
                             (image.height/scale).roundToInt().coerceAtLeast(1),true)
                     }
-                }
-                Image(remember(preview) { preview.asImageBitmap() }, null, Modifier.matchParentSize()
+                }.value
+                if (preview != null) Image(remember(preview) { preview.asImageBitmap() }, null, Modifier.matchParentSize()
                     .then(if (modern && amount > 0) Modifier.blur(amount.dp,BlurredEdgeTreatment.Rectangle) else Modifier),
                     contentScale = ContentScale.Crop, alpha = opacity)
                 if (mix > 0) Box(Modifier.matchParentSize().background(brush,alpha = mix))

@@ -58,15 +58,13 @@ fun Clips(ime: Keyboard, area: Dp, query: String, search: () -> Unit, reset: () 
             if (session == ime.session && ime.isInputViewShown && text != null) ime.send(text)
         }
     }
-    val blocks by produceState(emptyList<String>(), expanded) {
-        value = emptyList()
-        if (expanded >= 0) value = withContext(Dispatchers.Default) {
+    val blocks by rememberLoaded(emptyList<String>(), expanded) {
+        if (expanded < 0) emptyList() else withContext(Dispatchers.Default) {
             val text = dao.read(expanded)?.content().orEmpty()
             buildList {
                 var start = 0
                 while (start < text.length) {
-                    var end = minOf(start + 2000, text.length)
-                    if (end < text.length && text[end - 1].isHighSurrogate()) end--
+                    val end = text.chunkEnd(start,2000)
                     add(text.substring(start, end))
                     start = end
                 }

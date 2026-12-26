@@ -40,7 +40,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         private set
     private var copiedImage = ""
     private val clipboard by lazy { getSystemService(ClipboardManager::class.java)!! }
-    private val listener = ClipboardManager.OnPrimaryClipChangedListener { capture() }
+    private val listener = ClipboardManager.OnPrimaryClipChangedListener { capture(changed = true) }
     private var recording = false
     private var policy = FieldPolicy.RAW
     private var dictionary by mutableStateOf(LocalDictionary(emptyList()))
@@ -201,18 +201,35 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     }
 
     private fun safeClip(): ClipData? {
-        val data = runCatching { clipboard.primaryClip }.getOrNull() ?: return null
-        return data.takeUnless { it.description.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true }
+        if (active && !policy.history) return null
+        return runCatching {
+            val data = clipboard.primaryClip ?: return null
+            data.takeUnless {
+                it.description.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true ||
+                    it.description.timestamp == stamps.getLong("private",Long.MIN_VALUE)
+            }
+        }.getOrNull()
     }
 
     private fun clipText(data: ClipData) =
         (0 until data.itemCount).mapNotNull { data.getItemAt(it).text }.joinToString("\n")
 
-    private fun capture() {
+    private fun capture(changed: Boolean = false) {
         previewExpiry?.cancel()
         pastePreview = ""
         previewImage = ""
         if (!recording) return
+        if (active && !policy.history) {
+            // Remember only the event time, so reopening a regular field cannot import this clip.
+            if (changed) {
+                val time = runCatching { clipboard.primaryClipDescription?.timestamp }.getOrNull() ?: return
+                stamps.edit().putLong("private",time).apply()
+                copiedImage = ""
+            }
+            return
+        }
+        if (changed && stamps.getLong("private",Long.MIN_VALUE) == 0L)
+            stamps.edit().remove("private").apply()
         val data = safeClip() ?: return
         val timestamp = data.description.timestamp
         val text = clipText(data)
@@ -223,16 +240,29 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
             copiedImage = ""
             if (timestamp == 0L || timestamp != stamps.getLong("saved",0L)) {
                 if (text.isNotEmpty() || images.isNotEmpty()) {
-                    stamps.edit().putLong("saved",timestamp).apply()
                     lifecycleScope.launch {
-                        if (text.isNotEmpty()) history.save(text)
+                        var stored = false
+                        if (text.isNotEmpty()) {
+                            try {
+                                withContext(Dispatchers.IO) { history.save(text) }
+                                stored = true
+                            } catch (_: android.database.sqlite.SQLiteException) {
+                                if (active) android.widget.Toast.makeText(this@Keyboard,
+                                    "Не удалось сохранить текст в истории",android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        }
                         for (uri in images) {
                             val saved = keepImage(uri,false) ?: continue
+                            stored = true
                             if (recordedAt == timestamp && copiedImage.isEmpty()) {
                                 copiedImage = saved.image
                                 if (text.isEmpty() && safeClip()?.description?.timestamp == timestamp)
                                     offerClip(timestamp,"Фото",saved.image)
                             }
+                        }
+                        if (recordedAt == timestamp) {
+                            if (stored) stamps.edit().putLong("saved",timestamp).apply()
+                            else recordedAt = 0L
                         }
                     }
                 }
@@ -801,22 +831,17 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     fun send(value: String): Boolean {
         val ic = currentInputConnection ?: return false
         resetEdits()
-        val written = commitChunks(ic,value)
+        val written = if (value.length <= 32000) commitChunks(ic,value) else {
+            // Keep intermediate selections and hundreds of line wraps out of the editor's UI.
+            ic.beginBatchEdit()
+            try { commitChunks(ic,value) } finally { ic.endBatchEdit() }
+        }
         if (written > 0) edited(0, if (written == value.length) value else value.substring(0,written))
         return written == value.length
     }
 
-    private fun commitChunks(ic: InputConnection,value: String): Int {
-        if (value.length <= 32000) return if (ic.commitText(value,1)) value.length else -1
-        var start = 0
-        while (start < value.length) {
-            var end = minOf(value.length, start + 32000)
-            if (end < value.length && value[end-1].isHighSurrogate()) end--
-            if (!ic.commitText(value.substring(start,end),1)) break
-            start = end
-        }
-        return start
-    }
+    private fun commitChunks(ic: InputConnection,value: String): Int =
+        value.commitParts { ic.commitText(it,1) }
 
     fun eraseWord(words: Int) {
         resetEdits()

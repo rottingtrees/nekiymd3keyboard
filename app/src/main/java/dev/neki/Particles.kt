@@ -229,8 +229,8 @@ private fun particleBitmap(id: String?): ImageBitmap? {
     if (id == null) return null
     val ctx = LocalContext.current.applicationContext
     return key(id) {
-        val bitmap by produceState<ImageBitmap?>(null) {
-            value = withContext(Dispatchers.IO) {
+        val bitmap by rememberLoaded<ImageBitmap?>(null) {
+            withContext(Dispatchers.IO) {
                 BitmapFactory.decodeFile(ctx.assetFile(id,"png").path)?.asImageBitmap()
             }
         }

@@ -12,8 +12,8 @@ android {
         applicationId = "dev.neki"
         minSdk = 26
         targetSdk = 35
-        versionCode = 40
-        versionName = "1.25-rc1"
+        versionCode = 41
+        versionName = "1.25-rc2"
         testInstrumentationRunner = "dev.neki.test.KeyboardCheck"
     }
     buildTypes {
@@ -58,5 +58,6 @@ dependencies {
     implementation("androidx.room:room-runtime:2.6.1")
     implementation("androidx.room:room-ktx:2.6.1")
     ksp("androidx.room:room-compiler:2.6.1")
-    implementation("com.google.android.material:material:1.12.0")
+    implementation("androidx.exifinterface:exifinterface:1.3.7")
+    implementation("com.materialkolor:material-color-utilities:1.7.1")
 }

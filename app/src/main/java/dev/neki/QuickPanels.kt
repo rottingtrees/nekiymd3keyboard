@@ -63,8 +63,8 @@ internal fun QuickMacros(ime: Keyboard,area: Dp,close: () -> Unit) {
 @Composable
 internal fun QuickThemes(ime: Keyboard,p: Preferences,area: Dp,close: () -> Unit) {
     val shelf by ime.savedThemes.data.collectAsState(initial = emptyPreferences())
-    val saved by produceState<List<Pair<String,Preferences>>>(emptyList(),shelf) {
-        value = withContext(Dispatchers.Default) {
+    val saved by rememberLoaded<List<Pair<String,Preferences>>>(emptyList(),shelf) {
+        withContext(Dispatchers.Default) {
             shelf.asMap().entries.sortedBy { it.key.name }.mapNotNull { entry ->
                 runCatching { entry.key.name to ThemeFiles.decode(JSONObject(entry.value.toString())) }.getOrNull()
             }

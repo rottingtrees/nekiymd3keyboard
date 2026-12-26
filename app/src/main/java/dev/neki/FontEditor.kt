@@ -120,8 +120,8 @@ fun Editor.FontsPage() {
     } },Modifier.fillMaxWidth()) { Text("Вернуть системный шрифт") }
 
     if (catalog) {
-        val available by produceState<List<CatalogFace>?>(null) {
-            value = withContext(Dispatchers.IO) { FontLibrary.families(ctx) }
+        val available by rememberLoaded<List<CatalogFace>?>(null) {
+            withContext(Dispatchers.IO) { FontLibrary.families(ctx) }
         }
         FontCatalog(available,names,loading,failed,
             close = { catalog = false },

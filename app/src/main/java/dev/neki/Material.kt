@@ -7,7 +7,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.datastore.preferences.core.Preferences
-import com.google.android.material.color.utilities.Scheme
 
 @Composable
 fun NekiTheme(p: Preferences, content: @Composable () -> Unit) {
@@ -29,7 +28,7 @@ internal fun nekiScheme(p: Preferences): ColorScheme {
             if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
         }
     } else remember(base, dark) {
-        val s = if (dark) Scheme.dark(base) else Scheme.light(base)
+        val s = SeedPalette(base,dark)
         val defaults = if (dark) darkColorScheme() else lightColorScheme()
         defaults.copy(
             primary = Color(s.primary),
@@ -61,6 +60,10 @@ internal fun nekiScheme(p: Preferences): ColorScheme {
             inverseOnSurface = Color(s.inverseOnSurface),
             scrim = Color(s.scrim),
             surfaceTint = Color(s.primary),
+            surfaceDim = Color(s.surfaceDim),
+            surfaceBright = Color(s.surfaceBright),
+            surfaceContainerLow = Color(s.surfaceContainerLow),
+            surfaceContainerLowest = Color(s.surfaceContainerLowest),
             surfaceContainer = Color(s.surfaceVariant),
             surfaceContainerHigh = Color(s.secondaryContainer),
             surfaceContainerHighest = Color(s.surfaceVariant)

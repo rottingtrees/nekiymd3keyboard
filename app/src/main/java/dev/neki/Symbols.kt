@@ -117,8 +117,8 @@ fun Characters(ime: Keyboard,p: Preferences,area: Dp,emoji: Boolean,query: Strin
             json.keys().asSequence().associateWith { name -> json.getString(name).codePoints().toArray().map { Symbol(String(Character.toChars(it))) } }
         }
     }
-    val groups by produceState(emptyList<String>(),emoji) {
-        value = withContext(Dispatchers.IO) { Catalog.groups(ime,emoji) }
+    val groups by rememberLoaded(emptyList<String>(),emoji) {
+        withContext(Dispatchers.IO) { Catalog.groups(ime,emoji) }
     }
     val sets = remember(p[collections]) { JSONObject(p[collections] ?: "{}") }
     val custom = sets.keys().asSequence().map { "◆ $it" }.toList()
@@ -140,9 +140,8 @@ fun Characters(ime: Keyboard,p: Preferences,area: Dp,emoji: Boolean,query: Strin
         }
         detail = null
     }
-    val results by produceState<List<Symbol>?>(null,group,query,tone,filter,p[collections],favorite,if (group == "Недавние") p[symbolHistory] else null) {
-        value = null
-        value = withContext(Dispatchers.IO) {
+    val results by rememberLoaded<List<Symbol>?>(null,group,query,tone,filter,p[collections],favorite,if (group == "Недавние") p[symbolHistory] else null) {
+        withContext(Dispatchers.IO) {
             val list = when {
                 query.isNotBlank() -> Catalog.read(ime,emoji,group,query,tone)
                 group == "Недавние" -> (strings(p[symbolHistory])+p[recent].orEmpty().split(" ")).filter { it.isNotEmpty() }.distinct().map { Symbol(it) }
