@@ -1,5 +1,8 @@
 package dev.neki
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.withContext
 import android.media.AudioManager
 import android.os.SystemClock
 import android.os.VibrationEffect
@@ -69,12 +72,21 @@ private class KeyFeedback(private val view: View, vibration: Boolean, sound: Boo
         VibrationEffect.createOneShot(4L + level / 12, amplitude)
     }
 
+    // A slow system service must not stall the next pointer event or queue old clicks.
+    private val pulses = Channel<Pair<Long, Boolean>>(Channel.CONFLATED)
     fun play() {
-        if (vibrator != null && view.isHapticFeedbackEnabled) {
-            if (effect != null) vibrator.vibrate(effect)
-            else view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        val enabled = vibrator != null && view.isHapticFeedbackEnabled
+        if (enabled && effect == null) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        val vibrate = enabled && effect != null
+        if (vibrate || audio != null) pulses.trySend(SystemClock.uptimeMillis() to vibrate)
+    }
+
+    suspend fun consume() = withContext(Dispatchers.Default) {
+        for ((time,vibrate) in pulses) {
+            if (SystemClock.uptimeMillis() - time > 60L) continue
+            if (vibrate && effect != null) vibrator?.vibrate(effect)
+            audio?.playSoundEffect(AudioManager.FX_KEY_CLICK)
         }
-        audio?.playSoundEffect(AudioManager.FX_KEY_CLICK)
     }
 }
 
@@ -89,6 +101,7 @@ fun KeyHost(p: Preferences, session: Int = 0, content: @Composable () -> Unit) {
     val sound = p.enabled(4)
     val level = p[strength] ?: 35
     val feedback = remember(view,vibration,sound,level) { KeyFeedback(view,vibration,sound,level) }
+    LaunchedEffect(feedback) { feedback.consume() }
     val settings = remember(p) { p.particleSettings() }
     val burst = remember(settings,session) {
         if (p[particles] == true && p[animations] != false && (p[particleOpacity] ?: 100) > 0 &&
@@ -203,7 +216,7 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                 while (true) {
                     var first = awaitPointerEvent().changes.firstOrNull { it.changedToDown() } ?: continue
                     first.consume()
-                    val printable = !special || gesture == "space"
+                    val printable = !special || gesture == "space" || gesture == "delete"
                     val owner = touch
                     // Settle older taps and dispatch before coordinate transforms or haptics.
                     host.order.settle(first.uptimeMillis)
@@ -226,6 +239,7 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                         val limit = (host.coordinates?.size?.width ?: 0) - length * cell
                         return (center - length * cell / 2f).roundToInt().coerceIn(0,limit.coerceAtLeast(0))
                     }
+                    var repeats = 0
                     fun press(): PressOrder.Press? {
                         touch.set(true)
                         val key = currentLabel
@@ -235,7 +249,7 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                         return if (printable && !direct) host.order.begin {
                             touch.set(false)
                             host.hide(owner)
-                            dispatch(key)
+                            if (repeats == 0) dispatch(key)
                         } else null
                     }
                     var ticket = press()
@@ -246,13 +260,13 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                     var splitTrace: SplitTrace? = null
                     var vertical = false
                     var startX = 0f
-                    val threshold = host.threshold * minOf(w,h)
+                    fun startsSwipe(point: Offset) = crossesGlideThreshold(
+                        first.position.x,first.position.y,point.x,point.y,w,h,host.threshold)
                     val minSample = w*.08f
                     var path: MutableList<Knot>? = null
                     var previous = first.position
                     var choices = ""
                     var choice = -1
-                    var repeats = 0
                     val hold = host.holdMillis
                     var deadline = SystemClock.uptimeMillis() + hold
                     var steps = 0
@@ -294,6 +308,7 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                             if (second != null && printable && !moved && choices.isEmpty()) {
                                 second.consume()
                                 host.order.settle(second.uptimeMillis)
+                                repeats = 0
                                 first = second
                                 previous = second.position
                                 steps = 0
@@ -323,8 +338,8 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                                 if (!change.pressed) upward?.invoke(0)
                             // Coalesced events may already be back near the starting key.
                             } else if (origin != null && choices.isEmpty() && (moved ||
-                                (change.position-first.position).getDistanceSquared() >= threshold*threshold ||
-                                change.historical.any { (it.position-first.position).getDistanceSquared() >= threshold*threshold })) {
+                                startsSwipe(change.position) ||
+                                change.historical.any { startsSwipe(it.position) })) {
                                 if (!moved) {
                                     ticket?.detach()
                                     host.hide(owner)
@@ -378,6 +393,7 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                                 for (past in change.historical) distance = maxOf(distance,first.position.x-past.position.x)
                                 val target = (distance / eraseDistance).toInt()
                                 if (target > steps) {
+                                    ticket?.detach()
                                     drag(steps-target)
                                     moved = true
                                     steps = target

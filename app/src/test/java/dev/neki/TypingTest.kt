@@ -4,6 +4,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TypingTest {
+    @Test fun driftInsideKeyIsNotASwipe() {
+        assertFalse(crossesGlideThreshold(1f,1f,27f,55f,28f,56f,.5f))
+        assertFalse(crossesGlideThreshold(14f,28f,14f,58f,28f,56f,.7f))
+        assertFalse(crossesGlideThreshold(36f,16f,76f,16f,72f,32f,.7f))
+        assertFalse(crossesGlideThreshold(27f,27f,29f,27f,28f,56f,.5f))
+    }
+
+    @Test fun swipeAcrossRowsAndColumnsRespectsSensitivity() {
+        assertTrue(crossesGlideThreshold(14f,28f,42f,28f,28f,56f,.7f))
+        assertTrue(crossesGlideThreshold(14f,28f,14f,-28f,28f,56f,.7f))
+        assertFalse(crossesGlideThreshold(14f,28f,42f,28f,28f,56f,1.1f))
+        assertTrue(crossesGlideThreshold(14f,28f,40f,63f,28f,56f,1.1f))
+    }
+
     @Test fun spaceGesturesRespectTogglesAndCursorLock() {
         fun target(dx: Int,ms: Long = 70,up: Boolean = false,tracking: Boolean = false,
                    language: Boolean = true,cursor: Boolean = true) =

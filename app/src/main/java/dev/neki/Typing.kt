@@ -232,3 +232,12 @@ internal class SplitTrace(layout: LetterLayout,origin: Knot,pitch: Float,width: 
 
 internal fun isUpGesture(dx: Float,dy: Float,threshold: Float) =
     dy <= -threshold && -dy > kotlin.math.abs(dx)*1.35f
+
+// Measure drift in key widths and heights so narrow and landscape keys behave alike.
+internal fun crossesGlideThreshold(x0: Float,y0: Float,x: Float,y: Float,
+                                   width: Float,height: Float,threshold: Float): Boolean {
+    if (width <= 0f || height <= 0f || (x >= 0f && x < width && y >= 0f && y < height)) return false
+    val dx = (x-x0)/width
+    val dy = (y-y0)/height
+    return dx*dx + dy*dy >= threshold*threshold
+}
