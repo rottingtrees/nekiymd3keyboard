@@ -69,7 +69,6 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
     var suppressAuto by remember(ime.session,autoCaps) { mutableStateOf(false) }
     fun upper() = layer == 0 && (shift > 0 ||
         (!search && autoCaps && ime.capitalize && !suppressAuto))
-    val displayShift = if (shift == 2) 2 else if (upper()) 1 else 0
     val panelMs = p.panelDuration
     val pageMs = p.pageDuration
     var priorPanel by remember(ime.session) { mutableStateOf(panel) }
@@ -292,6 +291,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                                 NumberPad(ime,pad,page == 1,size,{ extra = !extra },::enter)
                             }
                         } else PageSlide(layer,pageMs) { page ->
+                            val displayShift = if (page != 0) 0 else if (shift == 2) 2 else if (upper()) 1 else 0
                             val rows = if (page == 0) layout.rows else symbolRows(page,lang)
                             if (page == 0 && showDigits) Row {
                                 "1234567890".forEachIndexed { j,ch ->
@@ -396,14 +396,17 @@ internal fun bottomInset(): Dp {
     }
 }
 
+private val emptyHints = Hints()
+
 @Composable
 private fun Toolbar(ime: Keyboard, barHeight: Dp, panel: String, query: String, target: String, hand: Int, order: String?, count: Int, select: (String) -> Unit) {
     val c = LocalKeyColors.current
     val ink = c.board.ink()
-    val hints = ime.hints
-    val clip = ime.pastePreview
-    val offers = ime.offers
-    val offerPaste = clip.isNotBlank() && offers.isEmpty()
+    // Hidden tools do not subscribe to changes of the suggestion strip.
+    val offers = if (panel.isEmpty()) ime.offers else emptyList()
+    val clip = if (panel.isEmpty() && offers.isEmpty()) ime.pastePreview else ""
+    val offerPaste = clip.isNotBlank()
+    val hints = if (panel.isEmpty() && offers.isEmpty() && !offerPaste) ime.hints else emptyHints
     val hasContent = panel.isEmpty() && (offerPaste || offers.isNotEmpty() || hints.words.isNotEmpty())
     Row(Modifier.fillMaxWidth().height(barHeight).padding(horizontal = 5.dp,vertical = if (barHeight < 46.dp) 1.dp else 3.dp)
         .background(lerp(c.board,ink,.065f).copy(alpha = .86f),RoundedCornerShape(50)),

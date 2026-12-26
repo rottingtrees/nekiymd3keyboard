@@ -37,7 +37,15 @@ compare_release() {
     adb shell settings put global animator_duration_scale 0
 }
 
-if [[ -d baseline-114 ]]; then
+if [[ -d compare-previous ]]; then
+    (
+        cd compare-previous
+        BUILD_LABEL=previous BENCH_ONLY=1 bash ../scripts/smoke-ime.sh
+    )
+    adb uninstall dev.neki.test
+    adb uninstall dev.neki
+    adb shell settings put global animator_duration_scale 0
+elif [[ -d baseline-114 ]]; then
     compare_release 1.14 baseline-114 018627fbf114732555de4636425447e6f4cb6259fdd6259b3141a44d4e9b6d32
     compare_release 1.14.2 baseline-142 cc4447169dd51e7d69ae94ad798f64dd034364bef0861fa885bbcb6252d853cc
 elif [[ -d "$baseline" ]]; then

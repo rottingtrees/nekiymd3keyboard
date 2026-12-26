@@ -215,6 +215,7 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
             awaitPointerEventScope {
                 while (true) {
                     var first = awaitPointerEvent().changes.firstOrNull { it.changedToDown() } ?: continue
+                    var received = if (LatencyProbe.active != null) SystemClock.uptimeMillis() else 0L
                     first.consume()
                     val printable = !special || gesture == "space" || gesture == "delete"
                     val owner = touch
@@ -223,7 +224,7 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                     fun dispatch(value: String) {
                         LatencyProbe.active?.let { probe ->
                             if (!special && value.singleOrNull()?.isLetter() == true)
-                                probe.sent(first.uptimeMillis,SystemClock.uptimeMillis())
+                                probe.sent(first.uptimeMillis,SystemClock.uptimeMillis(),received)
                         }
                         action(value)
                     }
@@ -306,10 +307,12 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                             // A second thumb can hit the same letter before the first lifts.
                             val second = event.changes.firstOrNull { it.id != first.id && it.changedToDown() }
                             if (second != null && printable && !moved && choices.isEmpty()) {
+                                val nextReceived = if (LatencyProbe.active != null) SystemClock.uptimeMillis() else 0L
                                 second.consume()
                                 host.order.settle(second.uptimeMillis)
                                 repeats = 0
                                 first = second
+                                received = nextReceived
                                 previous = second.position
                                 steps = 0
                                 if (direct) dispatch(currentLabel)

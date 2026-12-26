@@ -20,7 +20,7 @@ jobs:
       matrix:
         api: ${{ fromJSON(inputs.compatibility && '[26,30,34,35,36]' || '[34]') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 32
     steps:
       - uses: actions/checkout@v4
         with:
@@ -83,6 +83,11 @@ jobs:
             cp optimized/androidTest/debug/app-debug-androidTest.apk .
             cp optimized/release/app-release.apk .
             if [[ "${{ matrix.api }}" == 30 ]]; then cp optimized/upgrade/app-previous.apk .; fi
+            if [[ "${{ matrix.api }}" == 34 && "${{ inputs.compatibility }}" == true && "${{ contains(github.event.head_commit.message, '[compare-previous]') }}" == true ]]; then
+              mkdir compare-previous
+              cp optimized/upgrade/app-previous.apk compare-previous/app-release.apk
+              cp app-debug-androidTest.apk compare-previous/
+            fi
             unzip -tq app-release.apk
             "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs app-release.apk > cert.txt
             digest=$(awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print $NF}' cert.txt)

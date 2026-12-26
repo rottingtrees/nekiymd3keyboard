@@ -31,4 +31,4 @@ for phase in before after; do
         exit 1
     fi
 done
-echo "::notice::Neki: in-place update from 2.0 preserved the selected IME, lower-case preference and Room clipboard"
+echo "::notice::Neki: in-place update from 2.0.1 preserved the selected IME, lower-case preference and Room clipboard"

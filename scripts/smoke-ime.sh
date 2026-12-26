@@ -15,7 +15,7 @@ trap 'diagnose "$LINENO"' ERR
 apk=app-debug.apk
 if [[ -f app-release.apk ]]; then apk=app-release.apk; fi
 notice() {
-    if [[ ${COMPARE:-0} == 1 ]]; then echo "$1"; else echo "::notice::$1"; fi
+    if [[ ${COMPARE:-0} == 1 || ${BENCH_ONLY:-0} == 1 ]]; then echo "$1"; else echo "::notice::$1"; fi
 }
 notice "Starting IME checks on $apk"
 if [[ "$apk" == app-release.apk && -f app-debug.apk && ${COMPARE:-0} != 1 ]]; then
@@ -96,20 +96,27 @@ if [[ -f app-debug-androidTest.apk ]]; then
     trap 'cat result.txt 2>/dev/null | head -c 1000 | sed "s|^|::error::|" || true; diagnose "$LINENO"' ERR
     scenario=full
     marker='Neki: OK, settings and live preview verified'
-    if [[ ${CHECK_API:-34} != 34 ]]; then
+    if [[ ${BENCH_ONLY:-0} == 1 ]]; then
+        scenario=benchmark
+        marker='Neki: OK benchmark'
+    elif [[ ${CHECK_API:-34} != 34 ]]; then
         scenario=compat
         marker="Neki: OK compat API $CHECK_API"
     fi
     args=(-e scenario "$scenario")
     if [[ -n "${TEST_CERT:-}" && ${COMPARE:-0} != 1 ]]; then args+=(-e certificate "$TEST_CERT"); fi
-    timeout 540s adb shell am instrument -w -r "${args[@]}" dev.neki.test/dev.neki.test.KeyboardCheck > result.txt
+    timeout 780s adb shell am instrument -w -r "${args[@]}" dev.neki.test/dev.neki.test.KeyboardCheck > result.txt
     if ! grep -Fq "$marker" result.txt; then
         python3 -c 'print("::error::"+open("result.txt").read()[-6000:].replace("%","%25").replace("\n","%0A"))'
         adb logcat -d -b crash | head -60 | python3 -c 'import sys; data=sys.stdin.read(); data and print("::error::"+data.replace("%","%25").replace("\n","%0A"))'
         exit 1
     fi
     summary=$(grep 'Neki: ' result.txt | sed 's/^.*Neki: //' | cut -c1-490 | tr -d '\r' | paste -sd '|' -)
-    notice "${BUILD_LABEL:-current} $summary"
+    if [[ ${BENCH_ONLY:-0} == 1 ]]; then
+        echo "::notice::previous $summary"
+    else
+        notice "${BUILD_LABEL:-current} $summary"
+    fi
     if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
         grep 'Neki: ' result.txt | sed 's/^.*Neki: /- /' >> "$GITHUB_STEP_SUMMARY"
     fi

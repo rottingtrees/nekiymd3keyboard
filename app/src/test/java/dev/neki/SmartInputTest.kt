@@ -40,6 +40,20 @@ class SmartInputTest {
         assertEquals("встречи",d.suggest("До скорой ").words.first())
     }
 
+    @Test fun cachedCorrectionsAgreeWithBoundaryChecks() {
+        val d = LocalDictionary(listOf("friend","привет","пока","tomorrow","the","day","встречи"))
+        d.learnedNext = mapOf("my" to listOf("friend"))
+        d.personal = setOf("temorrrow")
+        for (before in listOf("teh","До скорой встреци","до скорой   встреци","my Fruend",
+            "my\nfruend","my, fruend","my! fruend","Have a great dat","test temorrrow","Завтра Првиет")) {
+            val word = before.takeLastWhile(Char::isLetter)
+            for (level in 0..2) for (predict in listOf(false,true)) {
+                assertEquals(before,d.automaticCorrection(word,level,before),
+                    d.suggest(before,predict,true,level).correction)
+            }
+        }
+    }
+
     @Test fun repeatThresholdAndBoundedLearning() {
         var entries = learnWord(emptySet(),"Неки")
         assertTrue(learnedEntries(entries).isEmpty())

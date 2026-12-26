@@ -12,15 +12,18 @@ internal class LatencyProbe {
     companion object {
         var active: LatencyProbe? = null
     }
-    private data class Timing(val down: Long, val sent: Long)
+    private data class Timing(val down: Long, val received: Long, val sent: Long)
     private val pending = ArrayDeque<Timing>()
     private val total = LongArray(100)
     private val dispatch = LongArray(100)
+    private val queue = LongArray(total.size)
+    private val key = LongArray(total.size)
+    private val editor = LongArray(total.size)
     private var count = 0
 
-    fun sent(down: Long, now: Long) {
+    fun sent(down: Long, now: Long, received: Long = down) {
         if (pending.size == 32) pending.removeFirst()
-        pending.addLast(Timing(down,now))
+        pending.addLast(Timing(down,received,now))
     }
 
     fun changed(letters: Int, now: Long): String? {
@@ -30,18 +33,23 @@ internal class LatencyProbe {
         }
         repeat(letters) {
             val timing = pending.removeFirst()
-            if (timing.down <= timing.sent && timing.sent <= now && now-timing.down < 2000) {
-                total[count % total.size] = now-timing.down
-                dispatch[count % total.size] = timing.sent-timing.down
+            if (timing.received in timing.down..timing.sent && timing.sent <= now && now-timing.down < 2000) {
+                val slot = count % total.size
+                total[slot] = now-timing.down
+                dispatch[slot] = timing.sent-timing.down
+                queue[slot] = timing.received-timing.down
+                key[slot] = timing.sent-timing.received
+                editor[slot] = now-timing.sent
                 count++
             }
         }
         val n = minOf(count,total.size)
         if (n == 0) return null
         val times = total.copyOf(n).apply { sort() }
-        val sends = dispatch.copyOf(n).apply { sort() }
+        fun LongArray.median() = copyOf(n).apply { sort() }[(n-1)/2]
         return "Букв $n · медиана ${times[(n-1)/2]} мс · P95 ${times[(n-1)*95/100]} мс\n" +
-            "До отправки буквы · медиана ${sends[(n-1)/2]} мс"
+            "До отправки буквы · медиана ${dispatch.median()} мс\n" +
+            "Медианы по этапам · очередь ${queue.median()} мс · клавиша ${key.median()} мс · редактор ${editor.median()} мс"
     }
 
     fun detach() {
@@ -72,5 +80,5 @@ internal fun LatencyPanel() {
         if (it.isFocused) LatencyProbe.active = probe else probe.detach()
     },label = { Text("Тест ввода Neki") },maxLines = 2)
     TextButton({ running = false }) { Text("Завершить и очистить") }
-    Note("Печатайте буквами в конце строки без свайпов. Для сравнения наберите 80 букв. Измеряется время от касания до изменения текста, включая ожидание отпускания. P95 показывает задержку, в которую укладывается около 95% нажатий.")
+    Note("Печатайте буквами в конце строки без свайпов. Для сравнения наберите 80 букв. Измеряется время от касания до изменения текста, включая ожидание отпускания. «Очередь» измеряет время до получения касания, «клавиша» включает ожидание отпускания и распознавание жеста, «редактор» — время от отправки до изменения текста. Медианы считаются отдельно. P95 показывает задержку, в которую укладывается около 95% нажатий.")
 }

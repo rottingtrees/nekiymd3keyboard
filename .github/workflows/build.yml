@@ -52,14 +52,26 @@ jobs:
           PY
             exit 1
           }
-      - name: Build the previous version with this job's signing identity
+      - name: Prepare the previous signed release for update tests
         if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[compat]')
         run: |
-          previous="$RUNNER_TEMP/neki-old"
-          mkdir -p "$previous" app/build/outputs/apk/upgrade
-          git archive 5a754c2c56187f67108346bf5f96e8c461285442 | tar -x -C "$previous"
-          ./gradlew --init-script "$GITHUB_WORKSPACE/scripts/ci-signing.gradle" -p "$previous" assembleDebug --max-workers=2
-          cp "$previous/app/build/outputs/apk/debug/app-debug.apk" app/build/outputs/apk/upgrade/app-previous.apk
+          set -euo pipefail
+          version=2.0.1
+          previous_commit=1da73ca65925bb4ec988844ce25103b6c093310e
+          digest=60abd56b8bba613878543aa350cee60f66a1235d4214c118fec0ecf8a5cadab8
+          dest=app/build/outputs/apk/upgrade/app-previous.apk
+          mkdir -p "$(dirname "$dest")"
+          if [[ "${NEKI_CERT:-}" == 5f4f6408b854ebfce441ea1007d2a523bcc74a1af0852a5f169d97cbc2f44737 ]]; then
+            curl -fsSL --retry 3 "https://github.com/rottingtrees/nekiymd3keyboard/releases/download/v$version/Neki-$version.apk" -o "$dest"
+            echo "$digest  $dest" | sha256sum -c -
+          else
+            # A fork or temporary build needs the same key for both APKs.
+            previous="$RUNNER_TEMP/neki-old"
+            mkdir -p "$previous"
+            git archive "$previous_commit" | tar -x -C "$previous"
+            ./gradlew --init-script "$GITHUB_WORKSPACE/scripts/ci-signing.gradle" -p "$previous" assembleRelease --max-workers=2
+            cp "$previous/app/build/outputs/apk/release/app-release.apk" "$dest"
+          fi
       - name: Check APK integrity and signature
         id: apk
         run: |

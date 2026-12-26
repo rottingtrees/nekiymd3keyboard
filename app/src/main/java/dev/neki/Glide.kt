@@ -113,7 +113,7 @@ object Glide {
         val destination = trace.last()
         val contextWords = context.take(6).toSet()
         fun score(word: String,prior: Float, model: Float, endpointCost: Float) {
-            if (word.length !in 2..24 || !accepts(word.first())) return
+            if (word.length !in 2..24) return
             if (model <= 0f || model > length*2+2 || model < length*.4f) return
             val boost = if (word in contextWords) .16f else 0f
             val base = endpointCost + prior - boost + .19f*abs(model-length)/(length+1f)
@@ -141,7 +141,7 @@ object Glide {
             return .52f*(start*start + end*end)
         }
         fun local(word: String,prior: Float) {
-            if (word.length !in 2..24) return
+            if (word.length !in 2..24 || !accepts(word.first())) return
             val cost = endpoints(word.first(),word.last()) ?: return
             score(word,prior,pathLength(word,layout),cost)
         }
@@ -151,18 +151,22 @@ object Glide {
         val buckets = ArrayList<Pair<Float,WordIndex.Bucket>>()
         for ((initial,groups) in index.byEndpoints) {
             if (!accepts(initial)) continue
-            if ((center(initial) ?: continue).distance(origin) > 1.28f) continue
+            val start = (center(initial) ?: continue).distance(origin)
+            if (start > 1.28f) continue
             for ((end,bucket) in groups) {
-                val cost = endpoints(initial,end) ?: continue
-                buckets.add(cost to bucket)
+                val finish = (center(end) ?: continue).distance(destination)
+                if (finish > 1.34f) continue
+                buckets.add(.52f*(start*start + finish*finish) to bucket)
             }
         }
         buckets.sortBy { it.first }
+        val custom = personal.isNotEmpty() || learned.isNotEmpty()
+        val maxBoost = if (contextWords.isEmpty()) 0f else .16f
         for ((cost,bucket) in buckets) {
-            if (best.size == 3 && cost - .16f >= best.last().second) break
+            if (best.size == 3 && cost - maxBoost >= best.last().second) break
             for (i in bucket.words.indices) {
                 val word = bucket.words[i]
-                if (word !in personal && word !in learned)
+                if (!custom || word !in personal && word !in learned)
                     score(word,bucket.priority[i],bucket.length[i],cost)
             }
         }

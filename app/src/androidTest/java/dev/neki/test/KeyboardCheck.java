@@ -75,7 +75,7 @@ public final class KeyboardCheck extends Instrumentation {
             info.notificationTimeout = 0;
             info.flags |= AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
             ui.setServiceInfo(info);
-            if (!scenario.equals("full")) {
+            if (!scenario.equals("full") && !scenario.equals("benchmark")) {
                 switch (scenario) {
                     case "compat": checkCompatibility(); break;
                     case "before": checkUpdate(true); break;
@@ -97,6 +97,11 @@ public final class KeyboardCheck extends Instrumentation {
             waitFor("home",() -> text("Моя клавиатура"));
             waitFor("active performance mode",() -> text("Максимальный"));
             runBurst("fast");
+            if (scenario.equals("benchmark")) {
+                result.putString("stream","Neki: OK benchmark\n");
+                finish(Activity.RESULT_OK,result);
+                return;
+            }
             checkLearning();
             checkPunctuation();
             checkGlide();
@@ -278,7 +283,7 @@ public final class KeyboardCheck extends Instrumentation {
     }
 
     private void checkUpdate(boolean before) {
-        String text = "Neki 2.0 · сохранить ★";
+        String text = "Neki 2.0.1 · сохранить ★";
         String replacement = "Neki replacement clip";
         if (before) {
             setAutoCaps(false);
@@ -1241,6 +1246,8 @@ public final class KeyboardCheck extends Instrumentation {
             }
         });
         StringBuilder sample = new StringBuilder();
+        long[] cpu = new long[2];
+        runOnMainSync(() -> cpu[0] = android.os.Debug.threadCpuTimeNanos());
         try {
             for (int i = 0; i < 8; i++) {
                 sample.append(ROW);
@@ -1248,6 +1255,7 @@ public final class KeyboardCheck extends Instrumentation {
             }
             // Wait for the last spring, key preview and particles to settle, then sample the IME only.
             SystemClock.sleep(1700);
+            runOnMainSync(() -> cpu[1] = android.os.Debug.threadCpuTimeNanos());
             int settled = received.get();
             SystemClock.sleep(1000);
             idleFrames = received.get() - settled;
@@ -1284,7 +1292,8 @@ public final class KeyboardCheck extends Instrumentation {
         data.putString("stream","Neki: " + mode + " verified " + actual.length() + " characters in " + elapsed +
                 "ms, down to editor change " + stats(times) + ", IME frames " + stats(frames) +
                 ", input " + stats(input) + ", layout " + stats(layout) + ", draw " + stats(draw) + ", GPU " + stats(gpu) +
-                ", missed deadlines=" + late + ", lost reports=" + lostReports + ", idle frames/s=" + idleFrames + "\n");
+                ", missed deadlines=" + late + ", lost reports=" + lostReports + ", idle frames/s=" + idleFrames +
+                ", UI CPU ms=" + (cpu[1] - cpu[0]) / 1_000_000 + "\n");
         sendStatus(0,data);
         if (mode.equals("fast")) verifyDirectPress(keys.get(0),expected + "ф");
         else {
@@ -1364,7 +1373,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("2.0.1");
+        clickText("2.0.2");
         waitFor("change log",() -> text("Что нового"));
         clickText("Проверить подпись APK");
         waitFor("installed certificate",() -> {

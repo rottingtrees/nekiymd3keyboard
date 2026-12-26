@@ -13,6 +13,16 @@ class LatencyTest {
         assertTrue(summary.contains("отправки буквы · медиана 15 мс"))
     }
 
+    @Test fun recordsDeliveryHoldAndEditorSeparately() {
+        val probe = LatencyProbe()
+        probe.sent(100,150,109)
+        val summary = probe.changed(1,166)!!
+        assertTrue(summary.contains("медиана 66 мс"))
+        assertTrue(summary.contains("очередь 9 мс · клавиша 41 мс · редактор 16 мс"))
+        probe.sent(200,225,230)
+        assertTrue(probe.changed(1,250)!!.startsWith("Букв 1 "))
+    }
+
     @Test fun ignoreUnmatchedEditsAndBoundHistory() {
         val probe = LatencyProbe()
         probe.sent(0,5)

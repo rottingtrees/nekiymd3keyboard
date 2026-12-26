@@ -7,6 +7,10 @@ interface Dictionary {
 
 // Only the public word list is shared. Personal entries belong to the IME instance.
 class WordIndex(words: List<String>,val layout: LetterLayout? = null) {
+    val rank = run {
+        var i = 0
+        words.associateWith { i++ }
+    }
     val byInitial = words.groupBy { it.first() }
     // Compute geometry on the dictionary loader thread. Store primitive
     // arrays per endpoint pair instead of a separate template for every word.
@@ -20,7 +24,8 @@ class WordIndex(words: List<String>,val layout: LetterLayout? = null) {
     internal val byEndpoints = run {
         var latin = 0
         var russian = 0
-        val ranks = words.associateWith { if (layout != null || it.first() in 'a'..'z') latin++ else russian++ }
+        // Production indexes are per language. Only mixed indexes need separate ranks.
+        val ranks = if (layout != null) rank else words.associateWith { if (it.first() in 'a'..'z') latin++ else russian++ }
         byInitial.mapValues { (_,group) ->
             group.groupBy { it.last() }.mapValues { (_,bucket) -> Bucket(bucket,ranks,layout) }
         }
@@ -35,7 +40,6 @@ class WordIndex(words: List<String>,val layout: LetterLayout? = null) {
             if (order < 1500) add(word)
         }
     }
-    val rank = words.withIndex().associate { it.value to it.index }
 }
 
 class LocalDictionary(private val index: WordIndex, private val pairedIndex: WordIndex? = null) : Dictionary {
@@ -70,21 +74,31 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         else -> word
     }
 
-    fun automaticCorrection(word: String, level: Int = 1, before: String = word): String? {
+    fun automaticCorrection(word: String, level: Int = 1, before: String = word): String? =
+        automaticCorrection(word,level,before,null)
+
+    private fun automaticCorrection(word: String, level: Int, before: String, next: List<String>?): String? {
         if (word.length !in 3..24 || word.drop(1).any(Char::isUpperCase)) return null
         val key = word.lowercase()
         if (key in personalIndex || key in learned || pairedIndex?.rank?.containsKey(key) == true) return null
         if (key !in rank) conversion?.convert(word)?.let { return it }
         if (level == 0) return if (key in fixes) correction(word,false) else null
         if (key !in rank && key.length in 4..18 && word.all(Char::isLetter) && before.length > word.length) {
-            val stem = before.dropLast(word.length).trimEnd()
-            val previous = stem.takeLastWhile(Char::isLetter).lowercase()
-            if (previous.isNotEmpty()) {
-                val matches = continuations(previous,stem).filter { candidate ->
-                    contextMatch(key,candidate.lowercase())
-                }
-                matches.singleOrNull()?.let { return matchCase(it,word) }
+            val options = next ?: run {
+                val stem = before.dropLast(word.length).trimEnd()
+                val previous = stem.takeLastWhile(Char::isLetter).lowercase()
+                if (previous.isEmpty()) emptyList() else continuations(previous,stem)
             }
+            var match: String? = null
+            for (candidate in options) {
+                if (!contextMatch(key,candidate.lowercase())) continue
+                if (match != null) {
+                    match = null
+                    break
+                }
+                match = candidate
+            }
+            if (match != null) return matchCase(match,word)
         }
         correction(word,false)?.let { return it }
         return if (level == 2) correction(word,true) else null
@@ -208,7 +222,9 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
                 if (word.startsWith(prefix,true)) add(word)
             }
         }
-        val automatic = if (autoCorrect) automaticCorrection(prefix,level,before) else null
+        // The same phrase can drive both prediction and automatic correction.
+        val automatic = if (autoCorrect) automaticCorrection(prefix,level,before,
+            next.takeIf { predict && stem.endsWith(' ') }) else null
         val correction = automatic ?: correct(prefix)
         automatic?.let { add(it) }
         fill(local.values)
@@ -253,24 +269,43 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
 
     private fun continuations(previous: String, stem: String): List<String> {
         val context = stem.trimEnd().lowercase()
-        val sentence = context.substring(context.indexOfLast { it in ".!?…\n" } + 1)
-        val words = sentenceWords.findAll(sentence).map { it.value }.toList()
-        val pair = if (words.size >= 2) "${words[words.lastIndex - 1]} $previous" else ""
-        // Prioritize continuations seen after the same two words, then
-        // continuations after just the last word in the current sentence.
-        val repeatedPair = ArrayList<String>()
-        val repeatedWord = ArrayList<String>()
-        for (i in words.lastIndex - 1 downTo 0) {
-            if (words[i] != previous) continue
-            val candidate = words[i+1]
-            if (candidate.length !in 2..32 || !sameAlphabet(previous,candidate)) continue
-            if (i > 0 && "${words[i-1]} $previous" == pair) repeatedPair.add(candidate)
-            else repeatedWord.add(candidate)
+        val words = ArrayList<String>()
+        var pos = context.indexOfLast { it in ".!?…\n" } + 1
+        // Skip separators directly instead of creating a regex MatchResult for each word.
+        while (pos < context.length) {
+            val code = context.codePointAt(pos)
+            val start = pos
+            pos += Character.charCount(code)
+            if (!Character.isLetter(code)) continue
+            while (pos < context.length) {
+                val letter = context.codePointAt(pos)
+                if (!Character.isLetter(letter)) break
+                pos += Character.charCount(letter)
+            }
+            words.add(context.substring(start,pos))
         }
-        val triple = if (words.size >= 3) words.takeLast(3).joinToString(" ") else ""
+        val last = words.lastIndex
         val predictions = localized[language] ?: phrases
-        return (repeatedPair + predictions[triple].orEmpty() + predictions[pair].orEmpty() +
-            learnedNext[previous].orEmpty() + repeatedWord + predictions[previous].orEmpty()).distinct()
+        val learned = learnedNext[previous].orEmpty()
+        val single = predictions[previous].orEmpty()
+        if (last < 1 && learned.isEmpty()) return single
+        val pair = if (last >= 1) "${words[last-1]} $previous" else ""
+        val triple = if (last >= 2) "${words[last-2]} ${words[last-1]} ${words[last]}" else ""
+        val result = LinkedHashSet<String>()
+        fun repeated(pairMatch: Boolean) {
+            for (i in last-1 downTo 0) {
+                if (words[i] != previous || (i > 0 && words[i-1] == words[last-1]) != pairMatch) continue
+                val candidate = words[i+1]
+                if (candidate.length in 2..32 && sameAlphabet(previous,candidate)) result.add(candidate)
+            }
+        }
+        repeated(true)
+        predictions[triple]?.let { result.addAll(it) }
+        predictions[pair]?.let { result.addAll(it) }
+        result.addAll(learned)
+        repeated(false)
+        result.addAll(single)
+        return result.toList()
     }
 
     private fun sameAlphabet(first: String, second: String): Boolean =
@@ -300,7 +335,6 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
             "becuase" to "because", "pleasr" to "please", "wiht" to "with", "wrold" to "world"
         )
 
-        val sentenceWords = Regex("\\p{L}+")
         val localized = mapOf(
             Language.UK to "добрий:день ранок вечір|як:справи ти|будь:ласка|дуже:дякую добре|до:зустрічі завтра|гарного:дня вечора|я:хочу буду тебе",
             Language.BE to "добры:дзень вечар|як:справы ты|калі:ласка|вялікі:дзякуй|да:сустрэчы заўтра|я:хачу буду",

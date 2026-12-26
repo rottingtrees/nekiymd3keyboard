@@ -39,7 +39,10 @@ internal fun learnPair(entries: Set<String>, language: Language, left: String, r
     return entries - replace + "1:$key"
 }
 
-internal fun nextWords(entries: Set<String>, language: Language) = entries.asSequence()
-    .filter { it.startsWith("2:${language.code}:") }
-    .map { it.substringAfter(':').substringAfter(':') }
-    .groupBy({ it.substringBefore(':') },{ it.substringAfter(':') })
+internal fun nextWords(entries: Set<String>, language: Language): Map<String,List<String>> {
+    val prefix = "2:${language.code}:"
+    return entries.asSequence()
+        .filter { it.startsWith(prefix) }
+        .map { it.substring(prefix.length) }
+        .groupBy({ it.substringBefore(':') },{ it.substringAfter(':') })
+}

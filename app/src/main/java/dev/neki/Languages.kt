@@ -46,7 +46,7 @@ data class LetterLayout(val language: Language,val rows: List<String> = language
             for (ch in chars) if (ch.isLetter() && points[ch.code] == null) points[ch.code] = points[base.code]
         }
     }
-    fun center(c: Char) = points.getOrNull(c.lowercaseChar().code)
+    fun center(c: Char) = points.getOrNull(c.code) ?: points.getOrNull(c.lowercaseChar().code)
     fun pitch(c: Char) = widths[requireNotNull(center(c)).y.toInt()]
     fun near(a: Char,b: Char): Boolean {
         val left = center(a) ?: return false

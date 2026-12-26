@@ -59,6 +59,8 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     private var contextRead: Job? = null
     private var lookup: Job? = null
     private var hintVersion = -1L
+    private var correctionVersion = -1L
+    private var learnedJob: Job? = null
     private var skipCorrection = false
     private var learning = false
     private var typedWord = ""
@@ -84,12 +86,36 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         if (active) select(prefs ?: return,target)
     }
 
-    private fun updateLocalWords() {
+    private fun updatePersonalWords() {
+        dictionary.personal = prefs?.get(personalWords).orEmpty().filter(layout.language::accepts).toSet()
+    }
+
+    // Learning writes can arrive after each space. Never parse hundreds of entries
+    // on the IME thread, and do not apply a result after switching dictionaries.
+    private fun updateLearnedWords() {
+        learnedJob?.cancel()
+        val target = dictionary
+        if (!target.ready) return
+        if (!learning) {
+            target.learned = emptySet()
+            target.learnedNext = emptyMap()
+            hints = Hints()
+            updateHints()
+            return
+        }
         val lang = layout.language
-        dictionary.personal = prefs?.get(personalWords).orEmpty().filter(lang::accepts).toSet()
-        dictionary.learned = if (learning) learnedEntries(learningState[lang.countsKey()].orEmpty())
-            .filter(lang::accepts).toSet() else emptySet()
-        dictionary.learnedNext = if (learning) nextWords(learningState[learnedPairs].orEmpty(),lang) else emptyMap()
+        val state = learningState
+        learnedJob = lifecycleScope.launch {
+            val (words,pairs) = withContext(Dispatchers.Default) {
+                val words = learnedEntries(state[lang.countsKey()].orEmpty()).filterTo(linkedSetOf(),lang::accepts)
+                val pairs = nextWords(state[learnedPairs].orEmpty(),lang)
+                if (words == target.learned && pairs == target.learnedNext) null else words to pairs
+            } ?: return@launch
+            if (target !== dictionary || !learning) return@launch
+            target.learned = words
+            target.learnedNext = pairs
+            updateHints()
+        }
     }
 
     private fun select(config: Preferences,lang: Language) {
@@ -106,6 +132,10 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         layout = selected
         opposite = other
         modelJob?.cancel()
+        learnedJob?.cancel()
+        lookup?.cancel()
+        startLookup.cancel()
+        correctionVersion = -1L
         resetEdits()
         hints = Hints()
         dictionary = LocalDictionary(emptyList())
@@ -121,8 +151,9 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
                 }
             }
             dictionary = loaded
-            updateLocalWords()
-            updateHints()
+            updatePersonalWords()
+            updateLearnedWords()
+            if (learning) updateHints()
         }
     }
     private var lastGlide: GlideEdit? = null
@@ -159,7 +190,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
             learningStore.data.collect { state ->
                 learningState = state
                 learning = state[learningEnabled] == true
-                updateLocalWords()
+                updateLearnedWords()
                 if (!learning) {
                     typedWord = ""
                     previousTyped = null
@@ -180,7 +211,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
                 val target = if (old == null || order != languages) order.first() else layout.language
                 languages = order
                 select(config,target)
-                if (old?.get(personalWords) != config[personalWords]) updateLocalWords()
+                if (old?.get(personalWords) != config[personalWords]) updatePersonalWords()
                 val previous = profile
                 profile = config.profile()
                 if (previous != profile && active) requestRefreshRate()
@@ -522,6 +553,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     private fun updateHints(wait: Long = profile.hintWait) {
         lookup?.cancel()
         lookup = null
+        correctionVersion = -1L
         val text = buffer.before.takeIf { active && policy.typing }
         val config = prefs
         capitalize = autoCapital(text,config?.enabled(8) == true)
@@ -562,6 +594,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
             }
             if (version == buffer.version && active && policy.suggestions) {
                 hintVersion = version
+                if (answer == null && dictionaryEnabled && autoCorrect) correctionVersion = version
                 if (answer != null) offers = listOf(answer)
                 hints = result
             }
@@ -708,7 +741,10 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
 
     private fun correctAtBoundary(before: String, current: String, separator: String): Boolean {
         if (!policy.suggestions || skipCorrection || prefs?.enabled(6) != true || !canCorrect(before,current)) return false
-        val fixed = inputWords.automaticCorrection(current,prefs?.get(correctionLevel) ?: 1,before) ?: return false
+        // Reuse the background result, including a negative result. Any edit, change
+        // of dictionary, learning state or preferences invalidates it via updateHints.
+        val fixed = (if (correctionVersion == buffer.version) hints.correction
+            else inputWords.automaticCorrection(current,prefs?.get(correctionLevel) ?: 1,before)) ?: return false
         if (!replaceSuffix(current,fixed + separator)) return false
         resetEdits()
         pending = Correction(current,fixed,before.dropLast(current.length).takeLast(32),separator)

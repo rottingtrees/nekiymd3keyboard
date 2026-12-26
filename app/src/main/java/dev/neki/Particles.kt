@@ -130,10 +130,12 @@ internal class Burst(val prefs: Preferences) {
     private val opacity = (prefs[particleOpacity] ?: 100)/100f
     private val gravity = 1.85f*(prefs[particleGravity] ?: 100)
     private val motion = prefs[particleMotion] ?: 0
+    private val count = prefs[particleCount] ?: 6
+    private val particleDiameter = (prefs[particleSize] ?: 10).dp
 
     fun emit(origin: Offset) {
         val now = SystemClock.uptimeMillis()
-        repeat(prefs[particleCount] ?: 6) {
+        repeat(count) {
             val s = pool.acquire(now) ?: return@repeat
             s.color = colorIndex
             colorIndex = (colorIndex + 1) % 12
@@ -152,8 +154,10 @@ internal class Burst(val prefs: Preferences) {
                 else -> Offset(cos(angle)*49f,-speed*1.35f)
             }
         }
+        // An active frame loop already observes the extended deadline.
+        val idle = now >= until
         until = now + duration
-        wake.trySend(Unit)
+        if (idle) wake.trySend(Unit)
     }
 
     @Composable
@@ -175,7 +179,7 @@ internal class Burst(val prefs: Preferences) {
         }
         Canvas(modifier.clipToBounds().graphicsLayer()) {
             val now = clock
-            val diameter = (prefs[particleSize] ?: 10).dp.toPx()
+            val diameter = particleDiameter.toPx()
             pool.expire(now)
             for (i in 0 until pool.count) {
                 val s = pool[i]
