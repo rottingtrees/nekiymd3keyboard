@@ -9,8 +9,7 @@ if [[ -z "${SIGNING_KEY:-}" ]]; then
     echo "::warning::NEKI_DEBUG_KEYSTORE missing. Using ephemeral debug signing."
     exit 0
 fi
-mkdir -p "$HOME/.android"
-key="$HOME/.android/debug.keystore"
+key=$(mktemp "${RUNNER_TEMP:?}/neki.XXXXXXXX.keystore")
 printf '%s' "$SIGNING_KEY" | base64 --decode > "$key"
 unset SIGNING_KEY
 cert=$(keytool -exportcert -keystore "$key" -alias androiddebugkey -storepass android |
@@ -20,3 +19,4 @@ if [[ -n "${EXPECTED_CERT:-}" && "$cert" != "$EXPECTED_CERT" ]]; then
     exit 1
 fi
 echo "NEKI_CERT=$cert" >> "$GITHUB_ENV"
+echo "NEKI_STORE_FILE=$key" >> "$GITHUB_ENV"

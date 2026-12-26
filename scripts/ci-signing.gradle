@@ -1,0 +1,11 @@
+// Both the current project and the archived upgrade fixture use this identity.
+def path = System.getenv('NEKI_STORE_FILE')
+if (path) {
+    def store = new File(path)
+    if (!store.isFile()) throw new GradleException("Missing Neki signing key")
+    gradle.beforeProject { p ->
+        p.pluginManager.withPlugin('com.android.application') {
+            p.extensions.getByName('android').signingConfigs.getByName('debug').storeFile = store
+        }
+    }
+}

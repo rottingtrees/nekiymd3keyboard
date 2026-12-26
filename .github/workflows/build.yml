@@ -41,7 +41,7 @@ jobs:
       - name: Build debug, optimized APK and tests
         run: |
           set -o pipefail
-          ./gradlew assembleDebug testDebugUnitTest assembleDebugAndroidTest assembleRelease assembleOnline --max-workers=2 2>&1 | tee "$RUNNER_TEMP/build.log" || {
+          ./gradlew --init-script "$GITHUB_WORKSPACE/scripts/ci-signing.gradle" assembleDebug testDebugUnitTest assembleDebugAndroidTest assembleRelease assembleOnline --max-workers=2 2>&1 | tee "$RUNNER_TEMP/build.log" || {
             grep -Ev '^> Task|^w: |^$' "$RUNNER_TEMP/build.log" | tail -60 | while IFS= read -r line; do
               echo "$line"
             done
@@ -58,7 +58,7 @@ jobs:
           previous="$RUNNER_TEMP/neki-old"
           mkdir -p "$previous" app/build/outputs/apk/upgrade
           git archive b245fcfcc4a1506bd08d277dcec67651dd6de67a | tar -x -C "$previous"
-          ./gradlew -p "$previous" assembleDebug --max-workers=2
+          ./gradlew --init-script "$GITHUB_WORKSPACE/scripts/ci-signing.gradle" -p "$previous" assembleDebug --max-workers=2
           cp "$previous/app/build/outputs/apk/debug/app-debug.apk" app/build/outputs/apk/upgrade/app-previous.apk
       - name: Check APK integrity and signature
         id: apk
@@ -97,7 +97,7 @@ jobs:
             digest=$(awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print $NF}' "$RUNNER_TEMP/cert.txt")
             [[ "$digest" =~ ^[0-9a-f]{64}$ ]] || exit 1
             if [[ -n "$cert" && "$digest" != "$cert" ]]; then
-              echo "::error::Unexpected APK signing certificate for $variant"
+              echo "::error::Unexpected APK signing certificate for $variant (expected $cert, found $digest)"
               exit 1
             fi
             cert="$digest"
