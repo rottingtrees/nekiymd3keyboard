@@ -1085,6 +1085,13 @@ public final class KeyboardCheck extends Instrumentation {
         clickText("Конструктор тем");
         waitFor("interactive paint preview",() -> text("Выберите клавишу или фон"));
         clickText("Микс");
+        waitFor("style gallery",() -> described("Готовые стили"));
+        // New looks are prepended. Compose only exposes visible cards to accessibility.
+        for (int page = 0; page < 18 && control("Сакура") == null; page++) {
+            AccessibilityNodeInfo gallery = waitFor("scrollable styles",() -> described("Готовые стили"));
+            if (!gallery.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) break;
+            SystemClock.sleep(550);
+        }
         clickText("Сакура");
         waitFor("draft can be applied",() -> {
             AccessibilityNodeInfo button = control("Применить");

@@ -10,13 +10,16 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.*
 import androidx.datastore.preferences.core.*
 
 @Composable
 fun Editor.Gallery(choose: ((Look) -> Unit)? = null) {
     if (choose == null) SectionTitle("Стиль клавиатуры")
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyRow(Modifier.semantics { contentDescription = "Готовые стили" },
+        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         items(if (choose == null) Look.entries else Look.entries.reversed(),key = { it.name },contentType = { "look" }) { look ->
             val scheme = designs[look.palette]
             val bg = Color(scheme.board)
