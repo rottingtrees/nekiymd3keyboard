@@ -23,6 +23,8 @@ internal data class Macro(
         category.length > 32 -> "Категория до 32 символов"
         body.isEmpty() || body.length > 4096 -> "Введите шаблон до 4096 символов"
         body.indexOf("{cursor}") != body.lastIndexOf("{cursor}") -> "Оставьте один {cursor}"
+        token.findAll(body).any { it.value.startsWith("{random:") &&
+            it.groupValues[1].toLong() > it.groupValues[2].toLong() } -> "Начало диапазона больше конца"
         auto && "{clipboard}" in body -> "Для буфера доступна только вставка по нажатию"
         else -> null
     }
@@ -54,7 +56,7 @@ internal data class Macro(
 
     companion object {
         private val commandPattern = Regex("/[\\p{L}0-9_]{1,32}")
-        private val token = Regex("""\{(?:date|time|cursor|clipboard|random:(-?\d{1,9})-(-?\d{1,9}))}""")
+        private val token = Regex("""\{(?:date|time|cursor|clipboard|random:(-?\d{1,9})-(-?\d{1,9}))\}""")
         private val date = DateTimeFormatter.ofPattern("dd.MM.yyyy")
         private val time = DateTimeFormatter.ofPattern("HH:mm")
 

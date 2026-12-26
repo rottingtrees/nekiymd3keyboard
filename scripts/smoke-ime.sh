@@ -97,6 +97,7 @@ if [[ -f app-debug-androidTest.apk ]]; then
     timeout 360s adb shell am instrument -w -r dev.neki.test/dev.neki.test.KeyboardCheck > result.txt
     if ! grep -Fq 'Neki: OK, settings and live preview verified' result.txt; then
         python3 -c 'print("::error::"+open("result.txt").read()[-6000:].replace("%","%25").replace("\n","%0A"))'
+        adb logcat -d -b crash | head -60 | python3 -c 'import sys; data=sys.stdin.read(); data and print("::error::"+data.replace("%","%25").replace("\n","%0A"))'
         exit 1
     fi
     while IFS= read -r line; do

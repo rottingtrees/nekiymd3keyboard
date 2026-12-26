@@ -572,7 +572,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
             ic.getTextAfterCursor(1,0)?.firstOrNull()?.isLetterOrDigit() == true) return false
         ic.beginBatchEdit()
         val success = try {
-            (expected.isEmpty() || ic.deleteSurroundingText(expected.length,0)) && ic.commitText(value,1)
+            (expected.isEmpty() || ic.deleteSurroundingText(expected.length,0)) && commitChunks(ic,value) == value.length
         } finally { ic.endBatchEdit() }
         if (success) edited(expected.length, value) else syncContext(0)
         return success
@@ -690,10 +690,6 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
             macro.expand { safeClip()?.let(::clipText) } ?: return false
         val position = buffer.cursor
         if (expanded.cursor != null && position < offer.suffix.length) return false
-        if (expanded.text.length > 32000) {
-            android.widget.Toast.makeText(this,"Для длинного текста используйте панель буфера",android.widget.Toast.LENGTH_SHORT).show()
-            return false
-        }
         if (!replaceSuffix(offer.suffix,expanded.text)) return false
         resetEdits()
         expanded.cursor?.let { offset ->
@@ -767,11 +763,13 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     fun send(value: String): Boolean {
         val ic = currentInputConnection ?: return false
         resetEdits()
-        if (value.length <= 32000) {
-            val committed = ic.commitText(value,1)
-            if (committed) edited(0,value)
-            return committed
-        }
+        val written = commitChunks(ic,value)
+        if (written > 0) edited(0, if (written == value.length) value else value.substring(0,written))
+        return written == value.length
+    }
+
+    private fun commitChunks(ic: InputConnection,value: String): Int {
+        if (value.length <= 32000) return if (ic.commitText(value,1)) value.length else -1
         var start = 0
         while (start < value.length) {
             var end = minOf(value.length, start + 32000)
@@ -779,8 +777,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
             if (!ic.commitText(value.substring(start,end),1)) break
             start = end
         }
-        if (start > 0) edited(0, if (start == value.length) value else value.substring(0,start))
-        return start == value.length
+        return start
     }
 
     fun eraseWord(words: Int) {

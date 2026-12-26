@@ -86,6 +86,7 @@ public final class KeyboardCheck extends Instrumentation {
             expectEditor("2+3");
             tap(boardControl("= 5"));
             expectEditor("5");
+            checkMacro();
             checkStudio();
             checkSymbols();
             checkBoardModes();
@@ -144,6 +145,56 @@ public final class KeyboardCheck extends Instrumentation {
             result.putString("stream",Log.getStackTraceString(error));
             finish(Activity.RESULT_CANCELED,result);
         }
+    }
+
+    private void checkMacro() {
+        launch();
+        searchSettings("макросы");
+        clickText("Ввод");
+        waitFor("input settings",() -> text("Заглавные в начале предложения"));
+        for (int i = 0; i < 12 && control("Создать макрос") == null; i++) {
+            ui.clearCache();
+            AccessibilityNodeInfo list = find(ui.getRootInActiveWindow(),n -> n.isScrollable() &&
+                    (n.getActions() & AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) != 0);
+            if (list != null) list.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
+            SystemClock.sleep(550);
+        }
+        clickText("Создать макрос");
+        waitFor("macro dialog",() -> text("Текст шаблона"));
+        String[] values = {"Test","/x","«{cursor}»"};
+        for (int index = 0; index < values.length; index++) {
+            int which = index;
+            Bundle args = new Bundle();
+            args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,values[index]);
+            waitFor("macro field " + index,() -> {
+                ui.clearCache();
+                int[] counter = {0};
+                AccessibilityNodeInfo input = find(ui.getRootInActiveWindow(),n ->
+                        "android.widget.EditText".equals(n.getClassName()) && counter[0]++ == which);
+                return input != null && input.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args) ? input : null;
+            });
+            SystemClock.sleep(300);
+        }
+        clickText("Сохранить");
+        SystemClock.sleep(800);
+        openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
+        tap(boardControl("?123"));
+        SystemClock.sleep(450);
+        tap(boardControl("/"));
+        tap(boardControl("ABC"));
+        SystemClock.sleep(450);
+        tap(boardControl("x"));
+        expectEditor("/x");
+        tap(boardControl("/x · Test"));
+        expectEditor("«»");
+        waitFor("macro cursor",() -> {
+            ui.clearCache();
+            AccessibilityNodeInfo node = field();
+            return node != null && node.getTextSelectionStart() == 1 && node.getTextSelectionEnd() == 1 ? node : null;
+        });
+        Bundle data = new Bundle();
+        data.putString("stream","Neki: inline calculator, custom macro and cursor verified\n");
+        sendStatus(0,data);
     }
 
     private void checkScreenshot() throws Exception {
