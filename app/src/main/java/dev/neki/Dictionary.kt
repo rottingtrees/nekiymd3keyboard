@@ -38,7 +38,8 @@ class WordIndex(words: List<String>,val layout: LetterLayout? = null) {
     val rank = words.withIndex().associate { it.value to it.index }
 }
 
-class LocalDictionary(private val index: WordIndex) : Dictionary {
+class LocalDictionary(private val index: WordIndex, private val pairedIndex: WordIndex? = null) : Dictionary {
+    private val paired = pairedIndex?.let { LocalDictionary(it) }
     constructor(words: List<String>): this(WordIndex(words))
     private val language = index.layout?.language
     @Volatile var conversion: LayoutConversion? = null
@@ -51,7 +52,7 @@ class LocalDictionary(private val index: WordIndex) : Dictionary {
         set(value) { personalIndex = value.associateBy { it.lowercase() } }
     @Volatile var learned: Set<String> = emptySet()
     // Share immutable word indexes, never personal entries or learned pairs.
-    internal val builtIn by lazy { LocalDictionary(index).also { it.conversion = conversion } }
+    internal val builtIn by lazy { LocalDictionary(index,pairedIndex).also { it.conversion = conversion } }
 
     fun publicGlide(trace: List<Knot>, ru: Boolean) =
         Glide.decode(trace,ru,index,emptySet()).firstOrNull()
@@ -63,27 +64,6 @@ class LocalDictionary(private val index: WordIndex) : Dictionary {
         return Glide.decode(trace,ru,index,personalIndex.keys,learned,next)
     }
     val ready get() = index.rank.isNotEmpty()
-    private val fixes = mapOf(
-        "пожайлуста" to "пожалуйста", "извеняюсь" to "извиняюсь", "вобщем" to "в общем",
-        "помошь" to "помощь", "счасстье" to "счастье", "позжее" to "позже",
-        "definitly" to "definitely", "tommorrow" to "tomorrow", "alot" to "a lot",
-        "adress" to "address", "succesful" to "successful", "langauge" to "language",
-        "здрвствуйте" to "здравствуйте", "здравствуте" to "здравствуйте",
-        "пожалуйтса" to "пожалуйста", "превед" to "привет",
-        "клавитура" to "клавиатура",
-        "извените" to "извините", "сдесь" to "здесь", "вообщем" to "в общем",
-        "definately" to "definitely", "seperate" to "separate", "wierd" to "weird",
-        "mesage" to "message", "keybord" to "keyboard", "tahnk" to "thank",
-        "превет" to "привет", "привте" to "привет", "првиет" to "привет",
-        "спасбо" to "спасибо", "спосибо" to "спасибо", "спасибл" to "спасибо",
-        "севодня" to "сегодня", "сегодян" to "сегодня", "завтро" to "завтра",
-        "пожалуста" to "пожалуйста", "пожалуйсто" to "пожалуйста", "хоршо" to "хорошо",
-        "сейчса" to "сейчас", "потмоу" to "потому",
-        "teh" to "the", "helo" to "hello", "thnaks" to "thanks", "helllo" to "hello",
-        "recieve" to "receive", "adn" to "and", "woudl" to "would", "tommorow" to "tomorrow",
-        "becuase" to "because", "pleasr" to "please", "wiht" to "with", "wrold" to "world"
-    )
-
     private fun matchCase(word: String, prefix: String) = when {
         prefix.length > 1 && prefix.all { it.isUpperCase() } -> word.uppercase()
         prefix.first().isUpperCase() -> word.replaceFirstChar { it.uppercase() }
@@ -93,22 +73,39 @@ class LocalDictionary(private val index: WordIndex) : Dictionary {
     fun automaticCorrection(word: String, level: Int = 1, before: String = word): String? {
         if (word.length !in 3..24 || word.drop(1).any(Char::isUpperCase)) return null
         val key = word.lowercase()
-        if (key in personalIndex || key in learned) return null
+        if (key in personalIndex || key in learned || pairedIndex?.rank?.containsKey(key) == true) return null
         if (key !in rank) conversion?.convert(word)?.let { return it }
         if (level == 0) return if (key in fixes) correction(word,false) else null
-        correction(word,false)?.let { return it }
-        if (key in rank || key.length !in 4..18 || !word.all(Char::isLetter)) return null
-        val stem = before.dropLast(word.length).trimEnd()
-        val previous = stem.takeLastWhile(Char::isLetter).lowercase()
-        if (previous.isNotEmpty()) {
-            val matches = continuations(previous,stem).filter { candidate ->
-                if (candidate.length != key.length) return@filter false
-                val i = key.indices.firstOrNull { key[it] != candidate[it] } ?: return@filter false
-                neighbour(key[i],candidate[i]) && key.regionMatches(i+1,candidate,i+1,key.length-i-1)
+        if (key !in rank && key.length in 4..18 && word.all(Char::isLetter) && before.length > word.length) {
+            val stem = before.dropLast(word.length).trimEnd()
+            val previous = stem.takeLastWhile(Char::isLetter).lowercase()
+            if (previous.isNotEmpty()) {
+                val matches = continuations(previous,stem).filter { candidate ->
+                    contextMatch(key,candidate.lowercase())
+                }
+                matches.singleOrNull()?.let { return matchCase(it,word) }
             }
-            matches.singleOrNull()?.let { return matchCase(it,word) }
         }
+        correction(word,false)?.let { return it }
         return if (level == 2) correction(word,true) else null
+    }
+
+    // A specific phrase or learned pair can disambiguate one nearby key,
+    // transposition or internal omission. Never change a valid dictionary word.
+    private fun contextMatch(key: String,candidate: String): Boolean {
+        val delta = candidate.length - key.length
+        if (delta !in -1..1) return false
+        val end = minOf(key.length,candidate.length)
+        var i = 0
+        while (i < end && key[i] == candidate[i]) i++
+        if (i == end) return false
+        return when (delta) {
+            1 -> i > 0 && key.regionMatches(i,candidate,i+1,end-i)
+            -1 -> i > 0 && key.regionMatches(i+1,candidate,i,end-i)
+            else -> (neighbour(key[i],candidate[i]) && key.regionMatches(i+1,candidate,i+1,end-i-1)) ||
+                (i+1 < end && key[i] == candidate[i+1] && key[i+1] == candidate[i] &&
+                    key.regionMatches(i+2,candidate,i+2,end-i-2))
+        }
     }
 
     override fun correct(word: String) = correction(word,allowNeighbour = true)
@@ -116,7 +113,7 @@ class LocalDictionary(private val index: WordIndex) : Dictionary {
     private fun correction(word: String, allowNeighbour: Boolean): String? {
         if (word.length !in 3..20) return null
         val key = word.lowercase()
-        if (key in personalIndex || key in learned) return null
+        if (key in personalIndex || key in learned || pairedIndex?.rank?.containsKey(key) == true) return null
         if (language == null || language == Language.RU || language == Language.EN) fixes[key]?.let {
             if (allowNeighbour || key !in rank || key in safeTypos) return matchCase(it,word)
         }
@@ -169,6 +166,27 @@ class LocalDictionary(private val index: WordIndex) : Dictionary {
     override fun complete(prefix: String) = suggest(prefix, predict = false).words
 
     fun suggest(before: String, predict: Boolean = true, autoCorrect: Boolean = false, level: Int = 1): Hints {
+        val main = singleLanguage(before,predict,autoCorrect,level)
+        val alternative = paired ?: return main
+        val prefix = before.takeLastWhile(Char::isLetter)
+        if (prefix.length > 64 || prefix.length == 1 && language?.accepts(prefix) == true) return main
+        val stem = before.dropLast(prefix.length).trimEnd()
+        val previous = stem.takeLastWhile(Char::isLetter).lowercase()
+        val foreign = previous.isNotEmpty() && previous !in rank && previous in alternative.rank
+        if (prefix.isEmpty() && (!predict || previous.isEmpty())) return main
+        if (prefix.isNotEmpty() && alternative.language?.accepts(prefix) != true) return main
+        val second = alternative.singleLanguage(before,predict,false,0)
+        val completions = second.words.filter { it.startsWith(prefix,true) }
+        if (completions.isEmpty()) return main
+        val lead = foreign || (prefix.isNotEmpty() && language?.accepts(prefix) == false)
+        val primary = if (lead) completions else main.words
+        val secondary = if (lead) main.words else completions
+        val result = (listOfNotNull(main.correction) + primary.take(2) + secondary + primary.drop(2))
+            .distinctBy { it.lowercase() }.take(3)
+        return Hints(result,prefix.isEmpty(),main.correction)
+    }
+
+    private fun singleLanguage(before: String,predict: Boolean,autoCorrect: Boolean,level: Int): Hints {
         val prefix = before.takeLastWhile(Char::isLetter)
         if (prefix.length > 64) return Hints()
         val key = prefix.lowercase()
@@ -200,8 +218,7 @@ class LocalDictionary(private val index: WordIndex) : Dictionary {
         // For unknown words consider one insertion, deletion or keyboard
         // neighbour. Ambiguous matches are suggestions only.
         val fuzzy = key.length in 4..18 && key !in rank && key !in local && key !in learned && correction == null
-        val noPrefix = fuzzy && result.size < 3 && common.orEmpty().none { it.startsWith(key) }
-        if (!noPrefix) fill(common.orEmpty())
+        fill(common.orEmpty())
         if (fuzzy && result.size < 3) neighbours(key,next).forEach(::add)
         return Hints(result, correction = automatic)
     }
@@ -262,6 +279,27 @@ class LocalDictionary(private val index: WordIndex) : Dictionary {
         else second.all { it in 'а'..'я' || it == 'ё' }
 
     private companion object {
+        val fixes = mapOf(
+            "пожайлуста" to "пожалуйста", "извеняюсь" to "извиняюсь", "вобщем" to "в общем",
+            "помошь" to "помощь", "счасстье" to "счастье", "позжее" to "позже",
+            "definitly" to "definitely", "tommorrow" to "tomorrow", "alot" to "a lot",
+            "adress" to "address", "succesful" to "successful", "langauge" to "language",
+            "здрвствуйте" to "здравствуйте", "здравствуте" to "здравствуйте",
+            "пожалуйтса" to "пожалуйста", "превед" to "привет",
+            "клавитура" to "клавиатура",
+            "извените" to "извините", "сдесь" to "здесь", "вообщем" to "в общем",
+            "definately" to "definitely", "seperate" to "separate", "wierd" to "weird",
+            "mesage" to "message", "keybord" to "keyboard", "tahnk" to "thank",
+            "превет" to "привет", "привте" to "привет", "првиет" to "привет",
+            "спасбо" to "спасибо", "спосибо" to "спасибо", "спасибл" to "спасибо",
+            "севодня" to "сегодня", "сегодян" to "сегодня", "завтро" to "завтра",
+            "пожалуста" to "пожалуйста", "пожалуйсто" to "пожалуйста", "хоршо" to "хорошо",
+            "сейчса" to "сейчас", "потмоу" to "потому",
+            "teh" to "the", "helo" to "hello", "thnaks" to "thanks", "helllo" to "hello",
+            "recieve" to "receive", "adn" to "and", "woudl" to "would", "tommorow" to "tomorrow",
+            "becuase" to "because", "pleasr" to "please", "wiht" to "with", "wrold" to "world"
+        )
+
         val sentenceWords = Regex("\\p{L}+")
         val localized = mapOf(
             Language.UK to "добрий:день ранок вечір|як:справи ти|будь:ласка|дуже:дякую добре|до:зустрічі завтра|гарного:дня вечора|я:хочу буду тебе",
@@ -292,6 +330,33 @@ class LocalDictionary(private val index: WordIndex) : Dictionary {
         }
 
         val phrases = """
+            доброго времени:суток
+            с днём:рождения
+            с днем:рождения
+            с новым:годом
+            спасибо за вашу:помощь поддержку работу
+            я сегодня:буду работаю дома
+            хороших:выходных снов новостей
+            во сколько ты:будешь придёшь сможешь
+            всё в:порядке силе норме
+            все в:порядке силе норме
+            напиши мне:когда пожалуйста завтра
+            подскажи пожалуйста:как где когда
+            давай я:тебе помогу напишу
+            добрый день:можно подскажите всем
+            сейчас я:не буду могу
+            happy new:year
+            have a good:day night time
+            thank you so:much
+            i am going:to home
+            i would like:to a some
+            please let me:know
+            i need:to help a
+            what time:are is do
+            how do you:do feel know
+            good to:know see hear
+            get back:to home
+            i will get:back it
             как у тебя:дела настроение прошёл
             увидимся:завтра вечером позже
             до скорой:встречи

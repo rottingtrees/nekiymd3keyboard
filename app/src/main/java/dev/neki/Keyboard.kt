@@ -68,6 +68,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     var layout by mutableStateOf(LetterLayout(Language.RU))
         private set
     private var opposite: LetterLayout? = null
+    private var paired: LetterLayout? = null
 
     fun nextLanguage() {
         val config = prefs ?: return
@@ -97,7 +98,10 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
             Language.EN -> Language.RU
             else -> null
         }?.takeIf { it in languages && config[fixLayout] == true }?.let { config.layoutFor(it) }
-        if (selected == layout && other == opposite && modelJob != null) return
+        val secondary = if (config[dualHints] == true)
+            pairedLanguage(lang,languages)?.let { config.layoutFor(it) } else null
+        if (selected == layout && other == opposite && secondary == paired && modelJob != null) return
+        paired = secondary
         layout = selected
         opposite = other
         modelJob?.cancel()
@@ -107,7 +111,10 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         modelJob = lifecycleScope.launch {
             val loaded = withContext(Dispatchers.Default) {
                 val index = wordIndex(applicationContext,selected)
-                LocalDictionary(index).apply {
+                ensureActive()
+                val second = secondary?.let { wordIndex(applicationContext,it) }
+                ensureActive()
+                LocalDictionary(index,second).apply {
                     if (other != null) conversion = LayoutConversion(selected,other,
                         wordIndex(applicationContext,other).rank.keys)
                 }

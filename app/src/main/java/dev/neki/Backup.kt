@@ -32,7 +32,7 @@ internal object Backup {
         powerMode to 0..2, cursorStep to 7..28, glideThreshold to 50..110, traceWidth to 2..12,
         toneKey to 0..6, traceColor to Int.MIN_VALUE..Int.MAX_VALUE
     ) + modeRanges
-    private val switches = listOf(calculate,wideCustom,wideDigits,fixLayout,supportedOnly,animations,panelMotion,pageMotion,eraseGlide,themeMotion) + flags.map { booleanPreferencesKey(it) } +
+    private val switches = listOf(dualHints,calculate,wideCustom,wideDigits,fixLayout,supportedOnly,animations,panelMotion,pageMotion,eraseGlide,themeMotion) + flags.map { booleanPreferencesKey(it) } +
         listOf(glideEnabled,traceVisible,spaceSwitch,spaceCursor,wordErase)
 
     fun encode(p: Preferences): JSONObject {

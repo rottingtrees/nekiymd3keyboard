@@ -24,23 +24,30 @@ enum class Language(val code: String, val title: String, val rows: List<String>,
     }
 }
 
+// Prefer a language the current keys can actually spell. With disjoint scripts
+// the second dictionary can still complete pasted text or a changed layout.
+internal fun pairedLanguage(active: Language, order: List<Language>): Language? =
+    order.firstOrNull { it != active && it.latin == active.latin }
+        ?: order.firstOrNull { it != active }
+
 data class LetterLayout(val language: Language,val rows: List<String> = language.rows) {
     val side = if (language.latin) 1.45f else 1.18f
-    private val points = HashMap<Char,Knot>()
+    // Indexed once per layout. Avoid boxing Cyrillic characters for every swipe candidate.
+    private val points = arrayOfNulls<Knot>(language.alphabet.maxOf { it.code } + 1)
     private val widths = FloatArray(3)
     init {
         rows.forEachIndexed { y,row ->
             val inset = if (y == 2) side else 0f
             val pitch = 11f/(row.length + 2*inset)
             widths[y] = pitch
-            row.forEachIndexed { x,c -> points[c] = Knot((x+inset+.5f)*pitch,y.toFloat()) }
+            row.forEachIndexed { x,c -> points[c.code] = Knot((x+inset+.5f)*pitch,y.toFloat()) }
         }
         language.extras.forEach { (base,chars) ->
-            for (ch in chars) if (ch.isLetter()) points.putIfAbsent(ch,points.getValue(base))
+            for (ch in chars) if (ch.isLetter() && points[ch.code] == null) points[ch.code] = points[base.code]
         }
     }
-    fun center(c: Char) = points[c.lowercaseChar()]
-    fun pitch(c: Char) = widths[points.getValue(c.lowercaseChar()).y.toInt()]
+    fun center(c: Char) = points.getOrNull(c.lowercaseChar().code)
+    fun pitch(c: Char) = widths[requireNotNull(center(c)).y.toInt()]
     fun near(a: Char,b: Char): Boolean {
         val left = center(a) ?: return false
         val right = center(b) ?: return false

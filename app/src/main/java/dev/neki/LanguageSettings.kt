@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.*
 
 internal val languageOrder = stringPreferencesKey("languageOrder")
 internal val correctionLevel = intPreferencesKey("correctionLevel")
+internal val dualHints = booleanPreferencesKey("dualHints")
 internal val fixLayout = booleanPreferencesKey("fixLayout")
 internal val learnedPairs = stringSetPreferencesKey("pairs")
 internal val rowKeys = Language.entries.associateWith { stringPreferencesKey("rows.${it.code}") }
@@ -47,6 +48,16 @@ internal fun Editor.LanguagePage() {
         }
     }
     Note("Нажмите название языка, чтобы изменить ряды букв. Удержание открывает дополнительные буквы, например ґ, ү, ß и é.")
+    if (order.size > 1) {
+        SectionTitle("Два языка")
+        Group {
+            Toggle("Подсказки на двух языках",dualHints,false)
+            if (p[dualHints] == true) {
+                Note("Второй словарь выбирается по порядку языков. Слова из него защищены от автозамены. Для свайпа остаётся активная раскладка.")
+                order.forEach { lang -> Text(lang.title + " + " + pairedLanguage(lang,order)?.title) }
+            }
+        }
+    }
     editing?.let { lang ->
         val key = rowKeys.getValue(lang)
         var rows by remember(lang) { mutableStateOf(p.layoutFor(lang).rows) }

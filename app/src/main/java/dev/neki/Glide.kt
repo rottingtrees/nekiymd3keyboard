@@ -58,28 +58,39 @@ object Glide {
         return total
     }
 
-    // Uniform arc-length sampling makes scores independent of finger speed.
-    private fun sample(path: List<Knot>, out: FloatArray, knownLength: Float = 0f): Float {
-        var length = knownLength
-        if (length == 0f) for (i in 1 until path.size) length += path[i].distance(path[i-1])
-        if (length < .01f) return 0f
+    // Smooth dense motion samples without changing the first/last key or sparse turns.
+    private fun filtered(path: List<Knot>): List<Knot> {
+        if (path.size < 8) return path
+        return List(path.size) { i ->
+            val p = path[i]
+            if (i == 0 || i == path.lastIndex) return@List p
+            val a = path[i-1]
+            val b = path[i+1]
+            if (a.distance(p) > .62f || p.distance(b) > .62f) p
+            else Knot((a.x + 2*p.x + b.x)*.25f,(a.y + 2*p.y + b.y)*.25f)
+        }
+    }
+
+    // Sample once for the finger trace. Compare each candidate as it is sampled,
+    // stopping as soon as its partial squared error cannot make the top three.
+    private inline fun sample(count: Int, length: Float, point: (Int) -> Knot,
+                              visit: (Int,Float,Float) -> Unit) {
         var edge = 1
+        var a = point(0)
+        var b = point(1)
         var start = 0f
-        var segment = path[0].distance(path[1])
-        for (i in 0 until out.size/2) {
-            val target = length*i/(out.size/2-1)
-            while (edge < path.lastIndex && (start+segment < target || segment == 0f)) {
+        var segment = a.distance(b)
+        for (i in 0 until 24) {
+            val target = length*i/23
+            while (edge < count-1 && (start+segment < target || segment == 0f)) {
                 start += segment
-                edge++
-                segment = path[edge-1].distance(path[edge])
+                a = b
+                b = point(++edge)
+                segment = a.distance(b)
             }
             val t = if (segment == 0f) 1f else ((target-start)/segment).coerceIn(0f,1f)
-            val a = path[edge-1]
-            val b = path[edge]
-            out[2*i] = a.x+(b.x-a.x)*t
-            out[2*i+1] = (a.y+(b.y-a.y)*t)*1.45f
+            visit(2*i,a.x+(b.x-a.x)*t,(a.y+(b.y-a.y)*t)*1.45f)
         }
-        return length
     }
 
     fun decode(trace: List<Knot>, ru: Boolean, index: WordIndex, personal: Set<String>,
@@ -89,33 +100,30 @@ object Glide {
         fun accepts(c: Char) = if (layout == null) (c in 'a'..'z') != ru else layout.center(c) != null
         if (trace.size < 2) return emptyList()
         val raw = FloatArray(48)
-        val length = sample(trace,raw)
-        if (length < .65f) return emptyList()
-        val template = FloatArray(raw.size)
-        val points = ArrayList<Knot>(24)
+        val path = filtered(trace)
+        var length = 0f
+        for (i in 1 until path.size) length += path[i].distance(path[i-1])
+        if (!length.isFinite() || length < .65f) return emptyList()
+        sample(path.size,length,{ path[it] }) { i,x,y ->
+            raw[i] = x
+            raw[i+1] = y
+        }
         val best = ArrayList<Pair<String,Float>>(4)
         val origin = trace.first()
         val destination = trace.last()
         val contextWords = context.take(6).toSet()
         fun score(word: String,prior: Float, model: Float, endpointCost: Float) {
             if (word.length !in 2..24 || !accepts(word.first())) return
-            if (model > length*2+2 || model < length*.4f) return
+            if (model <= 0f || model > length*2+2 || model < length*.4f) return
             val boost = if (word in contextWords) .16f else 0f
             val base = endpointCost + prior - boost + .19f*abs(model-length)/(length+1f)
             val budget = ((if (best.size == 3) best.last().second else 2.25f) - base)*24f
             if (budget <= 0f) return
-            points.clear()
-            for (c in word) {
-                if (!accepts(c)) return
-                val point = center(c) ?: return
-                if (point != points.lastOrNull()) points.add(point)
-            }
-            if (points.size < 2) return
-            sample(points,template,model)
             var error = 0f
-            for (i in raw.indices) {
-                val diff = raw[i]-template[i]
-                error += diff*diff
+            sample(word.length,model,{ center(word[it]) ?: return }) { i,x,y ->
+                val dx = raw[i] - x
+                val dy = raw[i+1] - y
+                error += dx*dx + dy*dy
                 if (error > budget) return
             }
             val cost = error/24f + base
@@ -130,7 +138,7 @@ object Glide {
             if (start > 1.28f) return null
             val end = center(last)?.distance(destination) ?: return null
             if (end > 1.34f) return null
-            return .38f*(start*start + end*end)
+            return .52f*(start*start + end*end)
         }
         fun local(word: String,prior: Float) {
             if (word.length !in 2..24) return
