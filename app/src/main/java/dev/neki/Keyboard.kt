@@ -342,20 +342,23 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         }
     }
 
-    internal fun navigate(code: Int,selecting: Boolean) {
+    internal fun navigate(code: Int,selecting: Boolean,byWord: Boolean = false) {
         val ic = currentInputConnection ?: return
         resetEdits()
-        if (!selecting) sendDownUpKeyEvents(code) else {
+        if (!selecting && !byWord) sendDownUpKeyEvents(code) else {
             val now = SystemClock.uptimeMillis()
             fun key(action: Int,key: Int,meta: Int) {
                 ic.sendKeyEvent(KeyEvent(now,SystemClock.uptimeMillis(),action,key,0,meta,
                     android.view.KeyCharacterMap.VIRTUAL_KEYBOARD,0,KeyEvent.FLAG_SOFT_KEYBOARD))
             }
-            val shift = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
-            key(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_SHIFT_LEFT,shift)
-            key(KeyEvent.ACTION_DOWN,code,shift)
-            key(KeyEvent.ACTION_UP,code,shift)
-            key(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_SHIFT_LEFT,0)
+            val shift = if (selecting) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0
+            val ctrl = if (byWord) KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON else 0
+            if (selecting) key(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_SHIFT_LEFT,shift)
+            if (byWord) key(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_CTRL_LEFT,shift or ctrl)
+            key(KeyEvent.ACTION_DOWN,code,shift or ctrl)
+            key(KeyEvent.ACTION_UP,code,shift or ctrl)
+            if (byWord) key(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_CTRL_LEFT,shift)
+            if (selecting) key(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_SHIFT_LEFT,0)
         }
     }
 

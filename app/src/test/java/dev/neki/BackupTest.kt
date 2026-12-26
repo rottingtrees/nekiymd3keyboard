@@ -28,6 +28,21 @@ class BackupTest {
         assertThrows(IllegalArgumentException::class.java) { Backup.decode(Backup.encode(source)) }
     }
 
+    @Test fun splitAndUpwardActionsHaveIndependentRanges() {
+        val p = mutablePreferencesOf(landscapeMode.mode to 4,landscapeMode.gap to 30,
+            portraitMode.mode to 1,Shortcut.SPACE.key to UpAction.SELECT.ordinal,
+            Shortcut.GLOBE.key to UpAction.EMOJI.ordinal)
+        val restored = Backup.decode(Backup.encode(p))
+        p.asMap().forEach { (key,value) -> assertEquals(value,restored.asMap()[key]) }
+        assertEquals(UpAction.NONE,Shortcut.ENTER.action(restored))
+        assertEquals(UpAction.SELECT,Shortcut.SPACE.action(restored))
+        p[landscapeMode.gap] = 80
+        assertThrows(IllegalArgumentException::class.java) { Backup.decode(Backup.encode(p)) }
+        p.remove(landscapeMode.gap)
+        p[Shortcut.SPACE.key] = UpAction.entries.size
+        assertThrows(IllegalArgumentException::class.java) { Backup.decode(Backup.encode(p)) }
+    }
+
     @Test fun languagesAndCustomLayoutSurviveBackup() {
         val key = rowKeys.getValue(Language.EN)
         val p = mutablePreferencesOf(languageOrder to "fr,en",key to "qwertzuiop/asdfghjkl/yxcvbnm",

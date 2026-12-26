@@ -142,6 +142,8 @@ public final class KeyboardCheck extends Instrumentation {
             tap(boardControl("Neki clipboard test"));
             expectEditor("Neki clipboard test");
             checkScreenshot();
+            checkShortcut();
+            checkLandscape();
             result.putString("stream","Neki: OK, settings and live preview verified\n");
             finish(Activity.RESULT_OK,result);
         } catch (Throwable error) {
@@ -211,6 +213,89 @@ public final class KeyboardCheck extends Instrumentation {
         Bundle data = new Bundle();
         data.putString("stream","Neki: inline calculator, custom macro and cursor verified\n");
         sendStatus(0,data);
+    }
+
+    private void checkShortcut() {
+        ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK);
+        SystemClock.sleep(450);
+        launch();
+        searchSettings("свайп вверх");
+        clickText("Ввод");
+        waitFor("input settings",() -> text("Заглавные в начале предложения"));
+        for (int i = 0; i < 14 && control("Глобус") == null; i++) {
+            ui.clearCache();
+            AccessibilityNodeInfo list = find(ui.getRootInActiveWindow(),n -> n.isScrollable() &&
+                    (n.getActions() & AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) != 0);
+            if (list != null) list.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
+            SystemClock.sleep(550);
+        }
+        clickText("Глобус");
+        clickText("Правка текста");
+        SystemClock.sleep(550);
+        openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0,"hello world");
+        PointF start = boardControl("Сменить язык");
+        PointF end = new PointF(start.x,start.y-48*getTargetContext().getResources().getDisplayMetrics().density);
+        long down = SystemClock.uptimeMillis();
+        inject(down,MotionEvent.ACTION_DOWN,start);
+        SystemClock.sleep(70);
+        inject(down,MotionEvent.ACTION_MOVE,end);
+        SystemClock.sleep(60);
+        inject(down,MotionEvent.ACTION_UP,end);
+        boardControl("‹ слово");
+        SystemClock.sleep(400);
+        tap(boardControl("Выделять"));
+        SystemClock.sleep(400);
+        tap(boardControl("‹ слово"));
+        waitFor("select one word",() -> {
+            ui.clearCache();
+            AccessibilityNodeInfo editor = field();
+            return editor != null && Math.abs(editor.getTextSelectionEnd()-editor.getTextSelectionStart()) == 5
+                    ? editor : null;
+        });
+        expectEditor("hello world");
+        tap(boardControl("К буквам"));
+        Bundle data = new Bundle();
+        data.putString("stream","Neki: configurable upward gesture and word selection verified\n");
+        sendStatus(0,data);
+    }
+
+    private void checkLandscape() {
+        ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK);
+        SystemClock.sleep(550);
+        require(ui.setRotation(UiAutomation.ROTATION_FREEZE_90),"Could not rotate emulator");
+        try {
+            waitFor("landscape",() -> {
+                android.util.DisplayMetrics metrics = getTargetContext().getResources().getDisplayMetrics();
+                return metrics.widthPixels > metrics.heightPixels ? metrics : null;
+            });
+            SystemClock.sleep(1000);
+            openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
+            tap(boardControl("Режим одной руки"));
+            tap(boardControl("Разделить клавиатуру"));
+            boardControl("Соединить клавиатуру");
+            SystemClock.sleep(550);
+            String language = waitFor("split language",() -> {
+                ui.clearCache();
+                for (String label : new String[]{"English","Русский","Українська"})
+                    if (find(keyboard(),n -> label.contentEquals(String.valueOf(n.getText()))) != null) return label;
+                return null;
+            });
+            String word = language.equals("English") ? "hello" : language.equals("Русский") ? "привет" : "привіт";
+            swipeWord(word,Character.toUpperCase(word.charAt(0)) + word.substring(1));
+            tap(boardControl("Удалить"));
+            waitFor("remove split swipe",() -> {
+                ui.clearCache();
+                AccessibilityNodeInfo editor = field();
+                return editor != null && android.text.TextUtils.isEmpty(editor.getText()) ? editor : null;
+            });
+            tap(boardControl("Соединить клавиатуру"));
+            boardControl("Режим одной руки");
+            Bundle data = new Bundle();
+            data.putString("stream","Neki: landscape split swipe and return to full width verified\n");
+            sendStatus(0,data);
+        } finally {
+            ui.setRotation(UiAutomation.ROTATION_UNFREEZE);
+        }
     }
 
     private void checkScreenshot() throws Exception {
@@ -1054,7 +1139,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("1.23");
+        clickText("1.24");
         waitFor("change log",() -> text("Что нового"));
         clickText("Закрыть");
         clickText("Оформление");

@@ -191,3 +191,38 @@ internal fun wordEraseLength(before: String, words: Int): Int {
     }
     return before.length-end
 }
+
+// Split rows keep a common central gap, even when one side has an extra letter.
+// Scale both halves back to their original layout before matching swipe paths.
+internal class SplitRow(count: Int,side: Float = 0f) {
+    val left = (count + 1) / 2
+    val boundary = 11f * (left + side) / (count + 2f * side)
+    val leftScale = 5.5f / boundary
+    val rightScale = 5.5f / (11f - boundary)
+    fun scale(index: Int) = if (index < left) leftScale else rightScale
+
+    fun fromLayout(x: Float,gap: Float) =
+        if (x < boundary) x * leftScale else 5.5f + gap + (x-boundary)*rightScale
+
+    fun toLayout(x: Float,gap: Float) = when {
+        x < 5.5f -> x/leftScale
+        x > 5.5f + gap -> boundary + (x-5.5f-gap)/rightScale
+        else -> boundary
+    }
+}
+
+internal class SplitTrace(layout: LetterLayout,origin: Knot,pitch: Float,width: Float,gapPx: Float) {
+    private val rows = layout.rows.mapIndexed { i,row -> SplitRow(row.length,if (i == 2) layout.side else 0f) }
+    private val row = rows[origin.y.toInt()]
+    private val unit = pitch * (if (origin.x < row.boundary) row.leftScale else row.rightScale) / width
+    private val gap = unit*gapPx
+    private val start = row.fromLayout(origin.x,gap) - unit*width*.5f
+
+    fun x(local: Float,y: Float): Float {
+        val target = (y+.5f).toInt().coerceIn(rows.indices)
+        return rows[target].toLayout(start + local*unit,gap)
+    }
+}
+
+internal fun isUpGesture(dx: Float,dy: Float,threshold: Float) =
+    dy <= -threshold && -dy > kotlin.math.abs(dx)*1.35f

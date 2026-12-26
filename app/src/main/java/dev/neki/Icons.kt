@@ -23,6 +23,7 @@ private val icons = mapOf(
     "▤" to (R.drawable.ic_clipboard to "Буфер обмена"),
     "☺" to (R.drawable.ic_emoji to "Эмодзи"),
     "Ω" to (R.drawable.ic_unicode to "Символы"),
+    "↔" to (R.drawable.ic_split to "Соединить клавиатуру"),
     "◫" to (R.drawable.ic_hand to "Режим одной руки"),
     "→" to (R.drawable.ic_right to "Справа"),
     "←" to (R.drawable.ic_left to "Слева"),

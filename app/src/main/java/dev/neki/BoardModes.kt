@@ -33,6 +33,7 @@ internal val wideCustom = booleanPreferencesKey("wideCustom")
 internal class BoardMode(val wide: Boolean) {
     private fun setting(name: String) = intPreferencesKey(if (wide) "wide.$name" else name)
     val mode = setting("boardMode")
+    val gap = setting("splitSpace")
     val hand = setting("handWidth")
     val width = setting("floatingWidth")
     val row = setting("floatingRow")
@@ -43,7 +44,7 @@ internal class BoardMode(val wide: Boolean) {
     val defaultRow = if (wide) 35 else 48
     val widthRange = (if (wide) 40 else 65)..98
     val handRange = (if (wide) 45 else 65)..86
-    val ranges = mapOf(mode to 0..3,hand to handRange,width to widthRange,row to 30..64,x to 0..100,y to 0..100)
+    val ranges = mapOf(mode to 0..4,gap to 8..36,hand to handRange,width to widthRange,row to 30..64,x to 0..100,y to 0..100)
 }
 
 internal val portraitMode = BoardMode(false)
@@ -55,11 +56,16 @@ internal val modeRanges = portraitMode.ranges + landscapeMode.ranges + mapOf(
 @Composable
 internal fun Editor.ModeSettings() {
     SectionTitle("Размер и положение")
-    var wide by remember { mutableStateOf(false) }
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    var wide by remember(landscape) { mutableStateOf(landscape) }
     Options(listOf("Вертикально","Горизонтально"),if (wide) 1 else 0) { wide = it == 1 }
     val keys = if (wide) landscapeMode else portraitMode
     Group {
-        Options(listOf("Обычная","Справа","Слева","Плавающая"),p[keys.mode] ?: 0) { save(keys.mode,it) }
+        Options(listOf("Обычная","Справа","Слева","Плавающая","Раздельная"),p[keys.mode] ?: 0) { save(keys.mode,it) }
+        if (p[keys.mode] == 4) {
+            Slide("Промежуток",keys.gap,22,8..36,"%")
+            Note("Две половины и два пробела при ширине от 480 dp. В узком окне автоматически используется обычная клавиатура.")
+        }
         Slide("Одна рука · ширина",keys.hand,keys.defaultHand,keys.handRange,"%")
         Slide("Плавающая · ширина",keys.width,keys.defaultWidth,keys.widthRange,"%")
         Slide("Плавающая · высота ряда",keys.row,keys.defaultRow,30..64)
@@ -154,9 +160,11 @@ internal fun TextTools(ime: Keyboard,area: Dp,close: () -> Unit) {
             item("В конец") { ime.navigate(KeyEvent.KEYCODE_MOVE_END,selecting) }
         }
         Row(Modifier.weight(1f),horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            item("‹ слово") { ime.navigate(KeyEvent.KEYCODE_DPAD_LEFT,selecting,byWord = true) }
             item("←") { ime.navigate(KeyEvent.KEYCODE_DPAD_LEFT,selecting) }
             item("↓") { ime.navigate(KeyEvent.KEYCODE_DPAD_DOWN,selecting) }
             item("→") { ime.navigate(KeyEvent.KEYCODE_DPAD_RIGHT,selecting) }
+            item("слово ›") { ime.navigate(KeyEvent.KEYCODE_DPAD_RIGHT,selecting,byWord = true) }
         }
         Row(Modifier.weight(1f),horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             item("Выделять",selecting) { selecting = !selecting }
@@ -164,9 +172,11 @@ internal fun TextTools(ime: Keyboard,area: Dp,close: () -> Unit) {
             item("К буквам",true,close)
         }
         Row(Modifier.weight(1f),horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            item("↶") { ime.editorAction(android.R.id.undo) }
             item("Копировать") { selecting = false; ime.editorAction(android.R.id.copy) }
             item("Вырезать") { selecting = false; ime.editorAction(android.R.id.cut) }
             item("Вставить") { selecting = false; ime.editorAction(android.R.id.paste) }
+            item("↷") { ime.editorAction(android.R.id.redo) }
         }
     }
 }

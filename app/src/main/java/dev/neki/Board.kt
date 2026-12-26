@@ -39,7 +39,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
     var panel by remember(ime.session) { mutableStateOf("") }
     var query by remember(ime.session) { mutableStateOf("") }
     val floating = mode == 3
-    val hand = if (floating) 0 else mode
+    val hand = mode.takeIf { it == 1 || it == 2 } ?: 0
     val handFraction = (p[keys.hand] ?: keys.defaultHand)/100f
     val wide = keys.wide && p[wideCustom] != false
     val barHeight = if (wide) 36.dp else 46.dp
@@ -111,6 +111,8 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
         wide -> p[wideInset] ?: 12
         else -> p[sideInset] ?: 2
     }
+    val usableWidth = LocalConfiguration.current.screenWidthDp - 2*inset
+    val gap = if (mode == 4 && usableWidth >= 480) (usableWidth*(p[keys.gap] ?: 22)/100f).dp else 0.dp
     val available = if (floating) screen*.90f - 98 - bottomInset().value else screen * .78f - 52 - bottom.value
     val desired = when {
         floating -> p[keys.row] ?: keys.defaultRow
@@ -139,6 +141,32 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
         layer = 0
         shift = 0
     }
+    fun upAction(key: Shortcut): ((Int) -> Unit)? {
+        val action = key.action(p)
+        if (search || action == UpAction.NONE) return null
+        return { delta ->
+            if (action == UpAction.SELECT && delta != 0) {
+                val direction = if (delta < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
+                repeat(kotlin.math.abs(delta).coerceAtMost(32)) { ime.navigate(direction,true) }
+            } else if (delta == 0) {
+                query = ""
+                when (action) {
+                    UpAction.EDIT -> panel = "edit"
+                    UpAction.CLIPS -> panel = "clips"
+                    UpAction.EMOJI -> { group = ALL_EMOJI; panel = "emoji" }
+                    UpAction.SYMBOLS -> { group = "Стрелки"; panel = "unicode" }
+                    UpAction.MACROS -> panel = "macros"
+                    UpAction.LANGUAGE -> language()
+                    UpAction.UNDO -> ime.editorAction(android.R.id.undo)
+                    UpAction.REDO -> ime.editorAction(android.R.id.redo)
+                    UpAction.HOME -> ime.navigate(KeyEvent.KEYCODE_MOVE_HOME,false)
+                    UpAction.END -> ime.navigate(KeyEvent.KEYCODE_MOVE_END,false)
+                    UpAction.HIDE -> ime.requestHideSelf(0)
+                    UpAction.NONE,UpAction.SELECT -> Unit
+                }
+            }
+        }
+    }
     BoardBackground(p,Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 22.dp,topEnd = 22.dp))) {
         Box(Modifier.fillMaxWidth().padding(horizontal = inset.dp).padding(top = 3.dp, bottom = bottom),
             contentAlignment = when (hand) {
@@ -148,13 +176,14 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
             }) {
             if (hand != 0) {
                 val right = hand == 1
+                val control = minOf(46.dp,(barHeight + size*rowCount - 9.dp)/4)
                 Column(
                     Modifier.align(if (right) AbsoluteAlignment.CenterLeft else AbsoluteAlignment.CenterRight)
                         .fillMaxWidth(1f-handFraction),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    FilledTonalIconButton({ changeMode(if (right) 2 else 1) }) {
+                    FilledTonalIconButton({ changeMode(if (right) 2 else 1) },Modifier.size(control)) {
                         Glyph(if (right) R.drawable.ic_left else R.drawable.ic_right,
                             if (right) "Переместить влево" else "Переместить вправо")
                     }
@@ -162,12 +191,17 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                         val width = p[keys.hand] ?: keys.defaultHand
                         FilledTonalIconButton({
                             ime.boardSetting(keys.hand,(width+delta).coerceIn(keys.handRange))
-                        },modifier = Modifier.size(36.dp),enabled = width+delta.coerceIn(-1,1) in keys.handRange) {
+                        },modifier = Modifier.size(control),enabled = width+delta.coerceIn(-1,1) in keys.handRange) {
                             Text(if (delta > 0) "+" else "−",fontSize = 19.sp)
                         }
                     }
-                    FilledTonalIconButton({ changeMode(0) }) {
-                        Glyph(R.drawable.ic_keyboard, "На всю ширину")
+                    Row {
+                        if (usableWidth >= 480) FilledTonalIconButton({ changeMode(4) },Modifier.size(control)) {
+                            Glyph(R.drawable.ic_split,"Разделить клавиатуру")
+                        }
+                        FilledTonalIconButton({ changeMode(0) },Modifier.size(control)) {
+                            Glyph(R.drawable.ic_keyboard, "На всю ширину")
+                        }
                     }
                 }
             }
@@ -180,10 +214,10 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                             color = LocalKeyColors.current.board.ink(),maxLines = 1)
                         FilledTonalButton({ style = null }) { Text("Обычный") }
                     }
-                } else Toolbar(ime, barHeight, panel, query, target, hand, p[toolbarOrder],p[quickCount] ?: 5) { id ->
+                } else Toolbar(ime, barHeight, panel, query, target, if (gap > 0.dp) 4 else hand, p[toolbarOrder],p[quickCount] ?: 5) { id ->
                     when (id) {
                         "float" -> changeMode(if (floating) 0 else 3)
-                        "hand" -> changeMode((hand + 1) % 3)
+                        "hand" -> changeMode(if (gap > 0.dp) 0 else (hand + 1) % 3)
                         "settings" -> ime.startActivity(Intent(ime,MainActivity::class.java)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                         "return" -> panel = target
@@ -226,7 +260,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                                 query = ""
                                 when (tool) {
                                     Tool.FLOAT -> { panel = ""; changeMode(if (floating) 0 else 3) }
-                                    Tool.HAND -> { changeMode((hand + 1) % 3); panel = "" }
+                                    Tool.HAND -> { changeMode(if (gap > 0.dp) 0 else (hand + 1) % 3); panel = "" }
                                     Tool.SETTINGS -> ime.startActivity(Intent(ime,MainActivity::class.java)
                                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                                     Tool.FAVORITES -> { group = "Избранное"; panel = "unicode" }
@@ -260,14 +294,19 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                         } else PageSlide(layer,pageMs) { page ->
                             val rows = if (page == 0) layout.rows else symbolRows(page,lang)
                             if (page == 0 && showDigits) Row {
-                                "1234567890".forEach { Key(it.toString(),size,alternatives = keyVariants(1,it),tap = type) }
+                                "1234567890".forEachIndexed { j,ch ->
+                                    if (gap > 0.dp && j == 5) Spacer(Modifier.width(gap))
+                                    Key(ch.toString(),size,alternatives = keyVariants(1,ch),tap = type)
+                                }
                             }
                             rows.forEachIndexed { i, row ->
                                 val sideWeight = if (page == 0) layout.side else 1.45f
+                                val split = if (gap > 0.dp) SplitRow(row.length,if (i == 2) sideWeight else 0f) else null
                                 Row(Modifier.fillMaxWidth()) {
                                     if (i == 2) Key(if (page > 0) {
                                         if (page == 1) "=\\<" else "?123"
-                                    } else listOf("⇧","⬆","⇪")[displayShift],size,sideWeight,true) {
+                                    } else listOf("⇧","⬆","⇪")[displayShift],size,sideWeight*(split?.leftScale ?: 1f),true,
+                                        up = if (page == 0) upAction(Shortcut.SHIFT) else null) {
                                         if (page > 0) layer = 3 - page
                                         else {
                                             val now = SystemClock.uptimeMillis()
@@ -282,8 +321,10 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                                         }
                                     }
                                     row.forEachIndexed { j,ch ->
+                                        if (j == split?.left) Spacer(Modifier.width(gap))
                                         val options = if (page == 0) layout.options(i,j,ch) else keyVariants(page,ch)
                                         Key(if (displayShift > 0) ch.toString().keyUpper() else ch.toString(),size,
+                                            width = split?.scale(j) ?: 1f,splitGap = gap,
                                             alternatives = if (displayShift > 0) options.keyUpper() else options,
                                             layout = layout,
                                             swipe = if (page == 0 && !search && style == null && p[glideEnabled] == true && ime.canGlide) {
@@ -298,7 +339,8 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                                                 }
                                             } else null, tap = type)
                                     }
-                                    if (i == 2) Key("⌫",size,sideWeight,true,gesture = "delete",move = { delta ->
+                                    if (i == 2) Key("⌫",size,sideWeight*(split?.rightScale ?: 1f),true,
+                                        gesture = "delete",up = upAction(Shortcut.DELETE),move = { delta ->
                                         if (search) repeat(-delta) { query = query.trimEnd().dropLastWhile { !it.isWhitespace() } }
                                         else ime.eraseWord(-delta)
                                     }) {
@@ -312,15 +354,20 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                                     layer = if (page == 0) 1 else 0
                                     shift = 0
                                 }
-                                Key("🌐",size,1.1f,true) { language() }
+                                Key("🌐",size,1.1f,true,up = upAction(Shortcut.GLOBE)) { language() }
                                 Key(",",size,alternatives = ";:«»",tap = type)
-                                Key(lang.title,size,4.5f,true,
-                                    gesture = "space",move = { n ->
-                                        if (n == 0) language()
-                                        else if (!search) ime.moveCursor(n)
-                                    }) { type(" ") }
+                                val spaceGesture: (Int) -> Unit = { n ->
+                                    if (n == 0) language() else if (!search) ime.moveCursor(n)
+                                }
+                                Key(lang.title,size,if (gap > 0.dp) 1.75f else 4.5f,true,
+                                    gesture = "space",up = upAction(Shortcut.SPACE),move = spaceGesture) { type(" ") }
+                                if (gap > 0.dp) {
+                                    Spacer(Modifier.width(gap))
+                                    Key(lang.title,size,2.75f,true,gesture = "space",up = upAction(Shortcut.SPACE),
+                                        move = spaceGesture) { type(" ") }
+                                }
                                 Key(".",size,alternatives = "!?…–",tap = type)
-                                Key(if (search) "✓" else ime.actionLabel,size,1.6f,true,gesture = "enter") { enter() }
+                                Key(if (search) "✓" else ime.actionLabel,size,1.6f,true,gesture = "enter",up = upAction(Shortcut.ENTER)) { enter() }
                             }
                         }
                     }

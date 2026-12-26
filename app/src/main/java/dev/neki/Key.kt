@@ -169,6 +169,7 @@ private fun BoxScope.KeyPreview(host: KeySurface) {
 fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
     special: Boolean = false, alternatives: String = "", gesture: String = "",
     layout: LetterLayout? = null, swipe: ((List<Knot>) -> Boolean)? = null,
+    splitGap: Dp = 0.dp, up: ((Int) -> Unit)? = null,
     move: (Int) -> Unit = { error("Unexpected gesture") }, tap: (String) -> Unit) {
     val host = LocalKeys.current
     val anchor = remember { Anchor() }
@@ -177,6 +178,7 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
     val glide by rememberUpdatedState(swipe)
     val action by rememberUpdatedState(tap)
     val drag by rememberUpdatedState(move)
+    val upward by rememberUpdatedState(up)
     val scope = rememberCoroutineScope()
     val style = LocalKeyStyle.current
     val touch = remember(style) { KeyPress(scope,style) }
@@ -187,10 +189,11 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
     Box(Modifier.weight(width).height(size)
         .onPlaced { anchor.coordinates = it }
         .semantics { onClick { host.order.settle(); action(label); true } }
-        .pointerInput(label.lowercase(), alternatives.lowercase(), host, gesture, touch, layout, swipe != null) {
+        .pointerInput(label.lowercase(), alternatives.lowercase(), host, gesture, touch, layout, swipe != null, splitGap, up != null) {
             val direct = swipe == null && host.order.immediate(host.directEnabled,label,alternatives,special)
             val cursorPitch = host.step.toPx()
             val switchDistance = 38.dp.toPx()
+            val upDistance = 26.dp.toPx()
             val eraseDistance = 36.dp.toPx()
             val cell = 38.dp.roundToPx()
             val rise = 44.dp.toPx()
@@ -240,6 +243,9 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                     val w = this.size.width.toFloat()
                     val pitch = if (origin == null) 1f else requireNotNull(layout).pitch(currentLabel.first())
                     val h = this.size.height.toFloat()
+                    var splitTrace: SplitTrace? = null
+                    var vertical = false
+                    var startX = 0f
                     val threshold = host.threshold * minOf(w,h)
                     val minSample = w*.08f
                     var path: MutableList<Knot>? = null
@@ -289,8 +295,23 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                             val change = event.changes.firstOrNull { it.id == first.id } ?: break
                             if (change.isConsumed) break
                             val dx = change.position.x - first.position.x
+                            if (!moved && repeats == 0 && upward != null &&
+                                isUpGesture(dx,change.position.y-first.position.y,upDistance)) {
+                                ticket?.detach()
+                                host.hide(owner)
+                                vertical = true
+                                moved = true
+                                startX = change.position.x
+                            }
+                            if (vertical) {
+                                val distance = ((change.position.x-startX)/cursorPitch).toInt()
+                                if (distance != steps) {
+                                    upward?.invoke(distance-steps)
+                                    steps = distance
+                                }
+                                if (!change.pressed) upward?.invoke(0)
                             // Coalesced events may already be back near the starting key.
-                            if (origin != null && choices.isEmpty() && (moved ||
+                            } else if (origin != null && choices.isEmpty() && (moved ||
                                 (change.position-first.position).getDistanceSquared() >= threshold*threshold ||
                                 change.historical.any { (it.position-first.position).getDistanceSquared() >= threshold*threshold })) {
                                 if (!moved) {
@@ -298,6 +319,7 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                                     host.hide(owner)
                                     touch.set(false)
                                     moved = true
+                                    if (splitGap > 0.dp) splitTrace = SplitTrace(requireNotNull(layout),origin,pitch,w,splitGap.toPx())
                                     path = arrayListOf(origin)
                                     previous = first.position
                                     if (host.showTrail) {
@@ -309,7 +331,8 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                                 val samples = requireNotNull(path)
                                 fun appendPoint(at: Offset, finalPoint: Boolean) {
                                     if (!finalPoint && (at - previous).getDistanceSquared() <= minSample*minSample) return
-                                    val point = Knot(origin.x + (at.x/w-.5f)*pitch,origin.y + at.y/h-.5f)
+                                    val y = origin.y + at.y/h-.5f
+                                    val point = Knot(splitTrace?.x(at.x,y) ?: (origin.x + (at.x/w-.5f)*pitch),y)
                                     Glide.append(samples,point)
                                     if (host.tracing === owner) {
                                         val mid = (previous + at) * .5f + position

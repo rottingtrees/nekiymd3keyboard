@@ -211,6 +211,7 @@ enum class Tool(val id: String, val glyph: String, val title: String) {
 
     fun icon(hand: Int) = when {
         this != HAND || hand == 0 -> glyph
+        hand == 4 -> "↔"
         hand == 1 -> "→"
         else -> "←"
     }
