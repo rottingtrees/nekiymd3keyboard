@@ -682,6 +682,13 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
             skipCorrection = true
             return
         }
+        // Key events may be delivered after the following commitText. Keep both edits
+        // on the InputConnection edit queue when the previous unit is a plain letter.
+        if (policy.typing && buffer.simpleBackspace() &&
+            currentInputConnection?.deleteSurroundingText(1,0) == true) {
+            edited(1,"")
+            return
+        }
         sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
         if (policy.typing) {
             if (!before.isNullOrEmpty()) {

@@ -160,6 +160,14 @@ class EditorBuffer {
         version++
     }
 
+    // Only collapsed, known text. Leave grapheme clusters and selections to the editor.
+    fun simpleBackspace(): Boolean {
+        if (cursor <= 0) return false
+        val last = before?.lastOrNull() ?: return false
+        return last in ' '..'~' || last in 'А'..'я' || last == 'ё' || last == 'Ё' ||
+            (last in '\u00c0'..'\u024f' || last in '\u0400'..'\u04ff') && last.isLetter()
+    }
+
     fun acknowledge(start: Int, end: Int): Boolean {
         if (start < 0 || start != end) return false
         val index = expected.indexOf(start)

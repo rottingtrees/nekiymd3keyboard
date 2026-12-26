@@ -4,6 +4,24 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TypingTest {
+    @Test fun orderedBackspaceRequiresKnownSimpleText() {
+        val b = EditorBuffer()
+        for (word in listOf("дж","a","É","і","қ","4"," ")) {
+            b.reset(word.length,word)
+            assertTrue(b.simpleBackspace())
+        }
+        for (word in listOf("","🦊","e\u0301","❤️","한")) {
+            b.reset(word.length,word)
+            assertFalse(b.simpleBackspace())
+        }
+        b.reset(-1,"selection")
+        assertFalse(b.simpleBackspace())
+        b.reset(2,"дж")
+        b.edit(1,"")
+        b.edit(0,"ф")
+        assertEquals("дф",b.before)
+    }
+
     @Test fun driftInsideKeyIsNotASwipe() {
         assertFalse(crossesGlideThreshold(1f,1f,27f,55f,28f,56f,.5f))
         assertFalse(crossesGlideThreshold(14f,28f,14f,58f,28f,56f,.7f))
