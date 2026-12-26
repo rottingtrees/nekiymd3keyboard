@@ -23,6 +23,7 @@ import androidx.datastore.preferences.core.*
 import kotlin.math.roundToInt
 
 internal val quickCount = intPreferencesKey("quickCount")
+internal const val DEFAULT_WIDE_HEIGHT = 39
 internal val wideHeight = intPreferencesKey("wideHeight")
 internal val wideBottom = intPreferencesKey("wideBottom")
 internal val wideInset = intPreferencesKey("wideInset")
@@ -65,7 +66,7 @@ internal fun Editor.ModeSettings() {
         if (wide) {
             Toggle("Отдельные настройки при повороте",wideCustom,true)
             if (p[wideCustom] != false) {
-                Slide("Высота обычного ряда",wideHeight,36,30..60)
+                Slide("Высота обычного ряда",wideHeight,DEFAULT_WIDE_HEIGHT,30..60)
                 Slide("Боковые поля",wideInset,12,0..80)
                 Slide("Нижний отступ",wideBottom,0,0..28)
                 Toggle("Цифры в горизонтальном режиме",wideDigits,false)

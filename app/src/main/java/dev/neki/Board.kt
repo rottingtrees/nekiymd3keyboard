@@ -114,7 +114,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
     val available = if (floating) screen*.90f - 98 - bottomInset().value else screen * .78f - 52 - bottom.value
     val desired = when {
         floating -> p[keys.row] ?: keys.defaultRow
-        wide -> p[wideHeight] ?: 36
+        wide -> p[wideHeight] ?: DEFAULT_WIDE_HEIGHT
         else -> p[height] ?: DEFAULT_ROW_HEIGHT
     }
     val size = minOf(desired,(available/rowCount).toInt().coerceAtLeast(30)).dp
@@ -254,7 +254,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                         } else PageSlide(layer,pageMs) { page ->
                             val rows = if (page == 0) layout.rows else symbolRows(page,lang)
                             if (page == 0 && showDigits) Row {
-                                "1234567890".forEach { Key(it.toString(),size,tap = type) }
+                                "1234567890".forEach { Key(it.toString(),size,alternatives = keyVariants(1,it),tap = type) }
                             }
                             rows.forEachIndexed { i, row ->
                                 val sideWeight = if (page == 0) layout.side else 1.45f

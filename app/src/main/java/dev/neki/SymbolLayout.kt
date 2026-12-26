@@ -17,6 +17,7 @@ internal val variants = mapOf('е' to "ё", 'ь' to "ъ", 'х' to "ъ", 'а' to 
     'м' to "!", 'б' to "?", 'm' to "?", 'v' to "!")
 
 private val symbolVariants = mapOf(
+    '0' to "°", '1' to "!", '2' to "²√", '3' to "³∛", '4' to "^", '5' to "%", '6' to "π", '√' to "∛",
     '₴' to "₽€\$£", '₸' to "₽€\$£", '€' to "\$₽£¥",
     '₽' to "\$€£¥", '\$' to "₽€£¥", '#' to "№", '&' to "§", '*' to "×★",
     '/' to "\\÷", '\'' to "’‘`", '"' to "«»“”", '!' to "¡", '?' to "¿",

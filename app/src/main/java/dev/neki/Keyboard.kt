@@ -500,7 +500,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     }
 
     private fun mathCandidate(text: String) = prefs?.get(calculate) != false &&
-        text.lastOrNull()?.let { it.isDigit() || it == ')' || it == '%' } == true
+        mathEnding(text)
 
     private fun lookupWords() {
         if (!active || !policy.suggestions) return

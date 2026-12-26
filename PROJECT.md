@@ -1,4 +1,4 @@
-# Neki 1.21 · состояние проекта
+# Neki 1.21.1 · состояние проекта
 
 Android-клавиатура для Android 8.0+ (API 26). Инструкции по установке и сборке см. в [README](README.md).
 
@@ -9,7 +9,7 @@ Android-клавиатура для Android 8.0+ (API 26). Инструкции 
 | Область | Где искать |
 |---|---|
 | Ввод | `Keyboard.kt` — сервис IME, жизненный цикл ComposeView и связь с редактором через InputConnection. `Board.kt` собирает экран, `Key.kt` обрабатывает касания и жесты. |
-| Шаблоны и расчёты | `MacroEditor.kt` и `Macros.kt` — команды и переменные. `Calculation.kt` — разбор арифметики. `Keyboard.kt` проверяет контекст перед заменой. |
+| Шаблоны и расчёты | `MacroEditor.kt` и `Macros.kt` — команды и переменные. `Calculation.kt` — разбор арифметики, корней, логарифмов и тригонометрии. `Keyboard.kt` проверяет контекст перед заменой. |
 | Языки | `Languages.kt` задаёт раскладки. `Typing.kt`, `Dictionary.kt`, `Glide.kt` и `LearnedWords.kt` отвечают за контекст, исправления, свайпы и обучение. Словари лежат в [assets](app/src/main/assets). |
 | Интерфейс | `MainActivity.kt` — подключение и настройки. `BoardModes.kt` — размер, положение и правка текста. `ToolGrid.kt` — инструменты. `ThemeEditor.kt` и `ThemeFiles.kt` — редактор и обмен темами. |
 | Данные | `Storage.kt` — DataStore для настроек и обучения, Room v2 для истории буфера. `ClipMedia.kt` — файлы, автоочистка через WorkManager. `Screenshots.kt` — наблюдение за MediaStore, `Panels.kt` — карточки, `ClipEditor.kt` — редактор и настройки буфера. `Backup.kt` и `AutoBackup.kt` — перенос данных и резервирование. |

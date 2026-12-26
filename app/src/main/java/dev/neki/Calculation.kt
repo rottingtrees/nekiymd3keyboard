@@ -2,27 +2,50 @@ package dev.neki
 
 import java.math.BigDecimal
 import java.math.MathContext
+import kotlin.math.*
 
-// Parse only a short arithmetic suffix. Never evaluate code or query the editor.
+private val functions = setOf("sqrt","cbrt","root","log","lg","ln","log2","log10","exp",
+    "sin","cos","tan","tg","cot","ctg","asin","acos","atan","abs","pi","e")
+private const val symbols = "0123456789., +-−*/×÷()%!^²³√∛π°;"
+private val approximate = MathContext(14)
+
+internal fun mathEnding(text: String): Boolean {
+    val last = text.lastOrNull() ?: return false
+    return last in "0123456789)%!²³π°" || text.endsWith("! ") ||
+        (last in "eE" && text.length > 1 && text[text.lastIndex-1] in "+-−*/×÷^(") ||
+        text.endsWith("pi",ignoreCase = true)
+}
+
+// Walk backwards over known math tokens only, leaving surrounding prose untouched.
 internal fun calculation(text: String): InlineOffer? {
     var start = text.length
-    while (start > 0 && text[start-1] in "0123456789., +-−*/×÷()%") {
-        start--
+    while (start > 0) {
+        val ch = text[start-1]
+        if (ch in symbols) start--
+        else if (ch in 'a'..'z' || ch in 'A'..'Z') {
+            var pos = start - 1
+            while (pos > 0 && text[pos-1].isLetter() && text[pos-1] != 'π') pos--
+            val name = text.substring(pos,start).lowercase()
+            if (name !in functions || (name !in setOf("pi","e") && text.getOrNull(start) != '(' &&
+                !(name == "log" && text.getOrNull(start)?.isDigit() == true))) break
+            start = pos
+        } else break
         if (text.length - start > 96) return null
     }
     while (start < text.length && text[start] == ' ') start++
-    if (start > 0 && !text[start-1].isWhitespace()) return null
+    if (start == text.length || start > 0 && !text[start-1].isWhitespace()) return null
     val suffix = text.substring(start)
-    if (suffix.none { it in "+-−*/×÷%" }) return null
-    val value = try {
-        Arithmetic(suffix.replace('−','-').replace('×','*').replace('÷','/').replace(',','.')).result()
-    } catch (_: IllegalArgumentException) { return null }
-      catch (_: ArithmeticException) { return null }
-    val label = value.stripTrailingZeros().toPlainString().replace('.',',')
-    return if (label.length <= 48) InlineOffer(suffix,label) else null
+    if (suffix.all { it.isDigit() || it in "., " }) return null
+    return try {
+        val input = suffix.lowercase().replace('−','-').replace('×','*').replace('÷','/').replace(',','.')
+        val value = Arithmetic(input).result().stripTrailingZeros()
+        val label = value.toPlainString().replace('.',',')
+        if (label.length <= 48) InlineOffer(suffix,label) else null
+    } catch (_: IllegalArgumentException) { null }
+      catch (_: ArithmeticException) { null }
 }
 
-private class Arithmetic(val input: String) {
+private class Arithmetic(private val input: String) {
     private var i = 0
     private var operations = 0
     private val precision = MathContext.DECIMAL64
@@ -33,9 +56,13 @@ private class Arithmetic(val input: String) {
         return answer
     }
 
-    private fun take(c: Char): Boolean {
+    private fun peek(): Char {
         while (input.getOrNull(i) == ' ') i++
-        if (input.getOrNull(i) != c) return false
+        return input.getOrNull(i) ?: '\u0000'
+    }
+
+    private fun take(c: Char): Boolean {
+        if (peek() != c) return false
         i++
         return true
     }
@@ -52,27 +79,130 @@ private class Arithmetic(val input: String) {
     }
 
     private fun term(base: BigDecimal? = null): BigDecimal {
-        var value = factor(base)
+        var value = power(base)
         while (true) {
-            val multiply = take('*')
-            if (!multiply && !take('/')) return value
-            val right = factor(null)
-            value = if (multiply) value * right else value.divide(right,precision)
+            val divide = take('/')
+            if (!divide && !take('*') && peek() !in "(π√∛" && peek() !in 'a'..'z') return value
+            val right = power(null)
+            value = if (divide) value.divide(right,precision) else value * right
             operations++
         }
     }
 
-    private fun factor(base: BigDecimal?): BigDecimal {
-        val negative = take('-')
-        var value = if (take('(')) expression().also { require(take(')')) } else {
-            val start = i
-            while (i < input.length && input[i] in "0123456789.") i++
-            input.substring(start,i).toBigDecimal()
+    // Powers associate to the right and bind more tightly than unary minus.
+    private fun power(base: BigDecimal?): BigDecimal {
+        if (take('-')) return -power(base)
+        if (take('+')) return power(base)
+        var value = atom()
+        while (true) {
+            value = when {
+                take('²') -> raised(value,BigDecimal(2))
+                take('³') -> raised(value,BigDecimal(3))
+                take('!') -> {
+                    val n = value.intValueExact()
+                    require(n in 0..40)
+                    (2..n).fold(BigDecimal.ONE) { acc,k -> acc * BigDecimal(k) }
+                }
+                take('°') -> decimal(Math.toRadians(real(value)))
+                else -> break
+            }
+            operations++
+        }
+        if (take('^')) {
+            value = raised(value,power(null))
+            operations++
         }
         if (take('%')) {
             value = value.movePointLeft(2) * (base ?: BigDecimal.ONE)
             operations++
         }
-        return if (negative) -value else value
+        return value
+    }
+
+    private fun raised(value: BigDecimal, exponent: BigDecimal): BigDecimal {
+        require(exponent.abs() <= BigDecimal(1000))
+        if (exponent.stripTrailingZeros().scale() > 0) return decimal(real(value).pow(real(exponent)))
+        val n = exponent.intValueExact()
+        require(n != 0 || value.signum() != 0)
+        // Bound both magnitude and scale before allocating a power.
+        require((value.precision().toLong() + abs(value.scale().toLong())) * abs(n) <= 4096)
+        val positive = value.pow(abs(n))
+        return if (n < 0) BigDecimal.ONE.divide(positive,precision) else positive
+    }
+
+    private fun atom(): BigDecimal {
+        if (take('(')) return expression().also { require(take(')')) }
+        if (take('√')) return function("sqrt",atom(),null)
+        if (take('∛')) return function("cbrt",if (take('-')) -atom() else atom(),null)
+        if (take('π')) {
+            operations++
+            return BigDecimal.valueOf(PI)
+        }
+        val start = i
+        if (peek() in 'a'..'z') {
+            while (i < input.length && input[i] in 'a'..'z') i++
+            if (input.substring(start,i) == "log") while (i < input.length && input[i].isDigit()) i++
+            val name = input.substring(start,i)
+            require(name in functions)
+            if (name == "pi" || name == "e") {
+                operations++
+                return BigDecimal.valueOf(if (name == "pi") PI else E)
+            }
+            require(take('('))
+            val x = expression()
+            val y = if (take(';')) expression() else null
+            require(take(')'))
+            return function(name,x,y)
+        }
+        while (i < input.length && input[i] in "0123456789.") i++
+        return input.substring(start,i).toBigDecimal()
+    }
+
+    private fun real(value: BigDecimal): Double = value.toDouble().also {
+        require(it.isFinite() && (it != 0.0 || value.signum() == 0))
+    }
+
+    private fun decimal(value: Double): BigDecimal {
+        require(value.isFinite())
+        return BigDecimal.valueOf(value).round(approximate)
+    }
+
+    private fun function(name: String,first: BigDecimal,second: BigDecimal?): BigDecimal {
+        operations++
+        if (second != null) require(name == "log" || name == "root")
+        if (name == "abs") return first.abs()
+        val x = real(first)
+        val y = second?.let(::real)
+        return decimal(when (name) {
+            "sqrt" -> sqrt(x)
+            "cbrt" -> Math.cbrt(x)
+            "root" -> {
+                require(y != null && x in 1.0..1000.0 && x == floor(x))
+                require(y >= 0 || x % 2 == 1.0)
+                sign(y) * abs(y).pow(1.0/x)
+            }
+            "ln" -> ln(x)
+            "lg","log10" -> log10(x)
+            "log2" -> log2(x)
+            "log" -> if (y == null) log10(x) else {
+                require(x > 0 && x != 1.0)
+                log(y,x)
+            }
+            "exp" -> exp(x).also { require(it != 0.0) }
+            "asin" -> asin(x)
+            "acos" -> acos(x)
+            "atan" -> atan(x)
+            "sin","cos","tan","tg","cot","ctg" -> {
+                val s = sin(x).let { if (abs(it) < 1e-13 && abs(x) > 1) 0.0 else it }
+                val c = cos(x).let { if (abs(it) < 1e-13) 0.0 else it }
+                when (name) {
+                    "sin" -> s
+                    "cos" -> c
+                    "tan","tg" -> s/c
+                    else -> c/s
+                }
+            }
+            else -> throw IllegalArgumentException()
+        })
     }
 }

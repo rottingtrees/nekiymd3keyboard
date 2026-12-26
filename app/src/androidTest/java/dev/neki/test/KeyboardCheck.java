@@ -86,6 +86,9 @@ public final class KeyboardCheck extends Instrumentation {
             expectEditor("2+3");
             tap(boardControl("= 5"));
             expectEditor("5");
+            openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0,"Итого √144+log(2;8)");
+            tap(boardControl("= 15"));
+            expectEditor("Итого 15");
             checkMacro();
             checkStudio();
             checkSymbols();
@@ -484,10 +487,16 @@ public final class KeyboardCheck extends Instrumentation {
     }
 
     private void openTypedField(int type, int options) {
+        openTypedField(type,options,"");
+    }
+
+    private void openTypedField(int type, int options, String initial) {
         launch();
         runOnMainSync(() -> {
             android.widget.EditText input = new android.widget.EditText(host);
             input.setInputType(type);
+            input.setText(initial);
+            input.setSelection(initial.length());
             input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE | options);
             host.setContentView(input,new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,300));
             input.requestFocus();
@@ -1032,7 +1041,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("1.21");
+        clickText("1.21.1");
         waitFor("change log",() -> text("Что нового"));
         clickText("Закрыть");
         clickText("Оформление");
