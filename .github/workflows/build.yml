@@ -66,12 +66,15 @@ jobs:
           node --test scripts/neki-sentry.test.mjs
           test -s app/build/test-results/testDebugUnitTest/TEST-dev.neki.TypingTest.xml
           test -s app/build/test-results/testDebugUnitTest/TEST-dev.neki.ThemeFilesTest.xml
+          test -s app/build/test-results/testDebugUnitTest/TEST-dev.neki.GlideCorpusTest.xml
           python3 - <<'PY'
           import glob, xml.etree.ElementTree as ET
           suites = [ET.parse(p).getroot() for p in glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml")]
           count = sum(int(s.get('tests')) for s in suites)
           skipped = sum(int(s.get('skipped', '0')) for s in suites)
           print(f"::notice::{count} JVM tests, {skipped} skipped in {len(suites)} suites")
+          if not count or skipped:
+              raise SystemExit("Missing or skipped JVM tests")
           PY
           test -s app/build/outputs/mapping/release/mapping.txt
           cert="${NEKI_CERT:-}"

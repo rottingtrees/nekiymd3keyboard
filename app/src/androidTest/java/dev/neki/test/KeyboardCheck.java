@@ -238,11 +238,14 @@ public final class KeyboardCheck extends Instrumentation {
         java.io.File file = getTargetContext().getDatabasePath("history.db");
         if (!file.isFile()) return false;
         try (android.database.sqlite.SQLiteDatabase database = android.database.sqlite.SQLiteDatabase.openDatabase(
-                file.getPath(),null,android.database.sqlite.SQLiteDatabase.OPEN_READONLY);
-             android.database.Cursor cursor = database.rawQuery(
-                "SELECT Clip.id FROM Clip JOIN Part ON Clip.id=Part.owner " +
-                "WHERE Part.position=0 AND CAST(Part.bytes AS TEXT)=?",new String[]{expected})) {
-            return cursor.moveToFirst();
+                file.getPath(),null,android.database.sqlite.SQLiteDatabase.OPEN_READONLY)) {
+            // Opening the file and committing Room's schema are separate steps on first use.
+            if (database.getVersion() == 0) return false;
+            try (android.database.Cursor cursor = database.rawQuery(
+                    "SELECT Clip.id FROM Clip JOIN Part ON Clip.id=Part.owner " +
+                    "WHERE Part.position=0 AND CAST(Part.bytes AS TEXT)=?",new String[]{expected})) {
+                return cursor.moveToFirst();
+            }
         } catch (android.database.sqlite.SQLiteDatabaseLockedException busy) {
             return false;
         }
@@ -262,7 +265,8 @@ public final class KeyboardCheck extends Instrumentation {
                 AccessibilityNodeInfo toggle = control("Заглавные в начале предложения");
                 return toggle != null && toggle.isCheckable() && !toggle.isChecked() ? toggle : null;
             });
-            require(hasRoomClip(text) && hasRoomClip(replacement),"Lost Room entries during upgrade");
+            waitFor("both Room entries after upgrade",() ->
+                    hasRoomClip(text) && hasRoomClip(replacement) ? Boolean.TRUE : null);
         }
         launch();
         openEditor("upgraded IME");

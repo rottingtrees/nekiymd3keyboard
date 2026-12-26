@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Only on a disposable CI runner. No private key or locally re-signed APK is uploaded.
 set -euo pipefail
+trap 'echo "::error::Offline signing check failed at line $LINENO"' ERR
 : "${RUNNER_TEMP:?}" "${GITHUB_WORKSPACE:?}" "${ANDROID_HOME:?}"
 [[ ${GITHUB_ACTIONS:-} == true ]]
 apk="$1"
