@@ -197,6 +197,7 @@ public final class KeyboardCheck extends Instrumentation {
         boardControl("0");
         require(find(keyboard(),n -> "*#".equals(n.getText()) || "ABC".equals(n.getText())) == null,
                 "PIN field exposes symbol pages");
+        checkProtectedClipboard();
         checkLongClipboard();
     }
 
@@ -214,6 +215,16 @@ public final class KeyboardCheck extends Instrumentation {
         setClipboard("Neki private example");
         SystemClock.sleep(1400);
         openTypedField(text,0);
+        openTypedField(text | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD,0);
+        setClipboard("Neki password example");
+        SystemClock.sleep(1400);
+        // Reopen a normal field before overwriting each clip. The keyboard must
+        // not import a protected item still present in Android's clipboard.
+        openTypedField(text,0);
+        openTypedField(text | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,0);
+        setClipboard("Neki silent example");
+        SystemClock.sleep(1400);
+        openTypedField(text,0);
         SystemClock.sleep(1000);
         runOnMainSync(() -> {
             android.content.ClipData clip = android.content.ClipData.newPlainText("test","Neki sensitive example");
@@ -226,28 +237,43 @@ public final class KeyboardCheck extends Instrumentation {
         tap(boardControl("Буфер обмена"));
         boardControl("Neki public control");
         refreshNodes();
-        require(find(keyboard(),n -> "Neki private example".contentEquals(String.valueOf(n.getText())) ||
-            "Neki sensitive example".contentEquals(String.valueOf(n.getText()))) == null,
-            "Unexpected protected clipboard item");
+        List<String> protectedItems = java.util.Arrays.asList("Neki private example","Neki sensitive example",
+                "Neki password example","Neki silent example");
+        require(find(keyboard(),n -> protectedItems.contains(String.valueOf(n.getText()))) == null,
+                "Unexpected protected clipboard item");
+        // A hidden or offscreen row is still a privacy failure.
+        waitFor("public Room control",() -> hasRoomClip("Neki public control",protectedItems) ? Boolean.TRUE : null);
         Bundle data = new Bundle();
         data.putString("stream","Neki: private field and sensitive clipboard isolation verified\n");
         sendStatus(0,data);
     }
 
     private boolean hasRoomClip(String expected) {
+        return hasRoomClip(expected,Collections.emptyList());
+    }
+
+    private boolean hasRoomClip(String expected, List<String> forbidden) {
         java.io.File file = getTargetContext().getDatabasePath("history.db");
         if (!file.isFile()) return false;
         try (android.database.sqlite.SQLiteDatabase database = android.database.sqlite.SQLiteDatabase.openDatabase(
                 file.getPath(),null,android.database.sqlite.SQLiteDatabase.OPEN_READONLY)) {
             // Opening the file and committing Room's schema are separate steps on first use.
             if (database.getVersion() == 0) return false;
-            try (android.database.Cursor cursor = database.rawQuery(
-                    "SELECT Clip.id FROM Clip JOIN Part ON Clip.id=Part.owner " +
-                    "WHERE Part.position=0 AND CAST(Part.bytes AS TEXT)=?",new String[]{expected})) {
-                return cursor.moveToFirst();
+            if (!containsClip(database,expected)) return false;
+            for (String blocked : forbidden) {
+                require(!containsClip(database,blocked),"Protected clipboard item was written to Room");
             }
+            return true;
         } catch (android.database.sqlite.SQLiteDatabaseLockedException busy) {
             return false;
+        }
+    }
+
+    private static boolean containsClip(android.database.sqlite.SQLiteDatabase database, String value) {
+        try (android.database.Cursor cursor = database.rawQuery(
+                "SELECT Clip.id FROM Clip JOIN Part ON Clip.id=Part.owner " +
+                "WHERE Part.position=0 AND CAST(Part.bytes AS TEXT)=?",new String[]{value})) {
+            return cursor.moveToFirst();
         }
     }
 
@@ -1336,7 +1362,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("1.25");
+        clickText("2.0");
         waitFor("change log",() -> text("Что нового"));
         clickText("Проверить подпись APK");
         waitFor("installed certificate",() -> {
