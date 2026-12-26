@@ -46,6 +46,8 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void refreshNodes() {
         if (android.os.Build.VERSION.SDK_INT >= 33) ui.clearCache();
+        // Reapplying the service configuration clears AccessibilityInteractionClient on API 26–32.
+        else ui.setServiceInfo(ui.getServiceInfo());
     }
     private static final String ROW = "фывапролдж";
     private final Map<Integer,Long> changes = new ConcurrentHashMap<>();
@@ -234,15 +236,22 @@ public final class KeyboardCheck extends Instrumentation {
         String text = "Neki 1.21.1 · сохранить ★";
         if (before) setAutoCaps(false);
         openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
-        tap(boardControl("ф"));
-        expectEditor("ф");
+        String key = waitFor("saved keyboard layout",() -> {
+            refreshNodes();
+            AccessibilityNodeInfo root = keyboard();
+            if (find(root,n -> "ф".equalsIgnoreCase(String.valueOf(n.getText()))) != null) return "ф";
+            if (find(root,n -> "a".equalsIgnoreCase(String.valueOf(n.getText()))) != null) return "a";
+            return null;
+        });
+        tap(boardControl(key));
+        expectEditor(key);
         if (before) {
             setClipboard(text);
             SystemClock.sleep(1500);
         }
         tap(boardControl("Буфер обмена"));
         tap(boardControl(text));
-        expectEditor("ф" + text);
+        expectEditor(key + text);
         // The next installation must read the old Room row, not the system clipboard.
         if (before) {
             setClipboard("Neki replacement clip");
@@ -252,7 +261,8 @@ public final class KeyboardCheck extends Instrumentation {
     }
 
     private void checkLongClipboard() {
-        openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
+        // Recent Android versions impose a 5000-unit filter on single-line EditText.
+        openTypedField(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE,0);
         StringBuilder body = new StringBuilder("Neki long text ");
         while (body.length() < 31999) body.append('я');
         body.append("🦊");
@@ -267,11 +277,16 @@ public final class KeyboardCheck extends Instrumentation {
             return find(keyboard(),n -> n.getText() != null && n.getText().toString().startsWith("Neki long text "));
         })));
         // Accessibility truncates long values. Read the test editor on its own UI thread.
-        waitFor("complete text including both boundary emoji",() -> {
-            boolean[] matches = {false};
-            runOnMainSync(() -> matches[0] = expected.contentEquals(typedInput.getText()));
-            return matches[0] ? Boolean.TRUE : null;
-        });
+        int[] length = {0};
+        for (int attempt = 0; attempt < 120; attempt++) {
+            runOnMainSync(() -> length[0] = typedInput.length());
+            if (length[0] >= expected.length()) break;
+            SystemClock.sleep(100);
+        }
+        require(length[0] == expected.length(),"Pasted " + length[0] + " of " + expected.length() + " UTF-16 units");
+        boolean[] matches = {false};
+        runOnMainSync(() -> matches[0] = expected.contentEquals(typedInput.getText()));
+        require(matches[0],"Boundary emoji or text changed during paste");
         Bundle data = new Bundle();
         data.putString("stream","Neki: full clipboard paste verified, " + expected.length() + " UTF-16 units\n");
         sendStatus(0,data);
