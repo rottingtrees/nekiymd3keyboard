@@ -289,6 +289,10 @@ internal fun spaceTarget(dx: Float, elapsed: Long, released: Boolean, tracking: 
     return if (cursor) cursorSteps(dx,step,previous) else 0
 }
 
+// A negative distance means the finger crossed back past the Delete key.
+internal fun eraseSteps(distance: Float, step: Float, previous: Int) =
+    cursorSteps(distance,step,previous).coerceAtLeast(0)
+
 internal fun wordEraseLength(before: String, words: Int): Int {
     var end = before.length
     repeat(words) {

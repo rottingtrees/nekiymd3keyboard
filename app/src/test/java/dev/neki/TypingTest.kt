@@ -127,6 +127,15 @@ class TypingTest {
         assertEquals(0,target(48,language = false,cursor = false))
     }
 
+    @Test fun deleteGestureCanRetreatAndCancelWithoutBoundaryJitter() {
+        var count = 0
+        val positions = listOf(0,35,36,34,80,114,85,48,20,-50,45)
+        assertEquals(listOf(0,0,1,1,2,3,2,1,0,0,1),positions.map {
+            count = eraseSteps(it.toFloat(),36f,count)
+            count
+        })
+    }
+
     @Test fun deleteDragBatchesOnlyCrossedWords() {
         val input = "один  два three   "
         assertEquals("один  ",input.dropLast(wordEraseLength(input,2)))

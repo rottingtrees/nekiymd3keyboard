@@ -87,6 +87,23 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         else -> word
     }
 
+    // Regular -ать/-ять/-еть verbs can have many forms absent from the
+    // frequency list. Require a matching infinitive before vetoing a fix.
+    private fun regularVerbForm(key: String): Boolean {
+        if (key.length < 5) return false
+        val ending = when (key.last()) {
+            'й','ю','л' -> 1
+            'ь' -> if (key.endsWith("ешь")) 3 else return false
+            'е' -> if (key.endsWith("йте") || key.endsWith("ете")) 3 else return false
+            'т' -> if (key.endsWith("ют") || key.endsWith("ет")) 2 else return false
+            'м' -> if (key.endsWith("ем")) 2 else return false
+            'а','и','о' -> if (key[key.lastIndex-1] == 'л') 2 else return false
+            else -> return false
+        }
+        val stem = key.length - ending
+        return stem >= 3 && key[stem-1] in "аяе" && key.substring(0,stem) + "ть" in rank
+    }
+
     fun automaticCorrection(word: String, level: Int = 1, before: String = word): String? =
         automaticCorrection(word,level,before,null)
 
@@ -97,6 +114,7 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         if (key in personalIndex || key in learned || pairedIndex?.rank?.containsKey(key) == true) return null
         if (key.length == 2) return shortCorrection(key,word,level,before,next)
         if (key in rank && key !in safeTypos) return null
+        if (language == Language.RU && key !in rank && regularVerbForm(key)) return null
         // A missing inflected form in the frequency list is not evidence
         // for changing a reflexive verb's gender or number.
         if ((language == Language.RU || language == null) && key.length >= 5 &&
@@ -226,10 +244,6 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         }
         if (ambiguous) return null
         val match = answer ?: return doubleEdit(key,level)
-        // A less frequent imperative can look like a noun plus a stray й.
-        // Keep the noun available as a suggestion without deleting the ending.
-        if (language == Language.RU && key.last() == 'й' && match.length == key.length-1 &&
-            key.startsWith(match) && match + "ть" in rank) return null
         val order = rank.getValue(match)
         if (order >= (if (level == 2) 30000 else 12000)) return null
         if (match.length < 4 || key.length == 4 && order >= 1500) return null

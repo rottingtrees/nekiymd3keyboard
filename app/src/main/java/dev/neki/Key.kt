@@ -252,7 +252,8 @@ internal fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                         if (neighbor && adjacent != null) adjacent.value(value) else action(value)
                     }
                     if (direct) dispatch(currentLabel)
-                    val position = if (host.burst != null || !special && (host.preview || alternatives.isNotEmpty() || swipe != null)) {
+                    val position = if (host.burst != null || (gesture == "delete" && host.eraseWords) ||
+                        (!special && (host.preview || alternatives.isNotEmpty() || swipe != null))) {
                         val parent = host.coordinates
                         val key = anchor.coordinates
                         if (parent?.isAttached == true && key?.isAttached == true) parent.localPositionOf(key,Offset.Zero) else Offset.Zero
@@ -263,6 +264,7 @@ internal fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                         val limit = (host.coordinates?.size?.width ?: 0) - length * cell
                         return (center - length * cell / 2f).roundToInt().coerceIn(0,limit.coerceAtLeast(0))
                     }
+                    var erasing = false
                     var repeats = 0
                     fun press(): PressOrder.Press? {
                         touch.set(true)
@@ -273,7 +275,7 @@ internal fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                         return if (ordered && !direct) host.order.begin {
                             touch.set(false)
                             host.hide(owner)
-                            if (repeats == 0) dispatch(key)
+                            if (repeats == 0 && !erasing) dispatch(key)
                         } else null
                     }
                     var ticket = press()
@@ -421,14 +423,23 @@ internal fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                                 for (past in change.historical) track(past.position.x,past.uptimeMillis,false)
                                 track(change.position.x,change.uptimeMillis,!change.pressed)
                             } else if (gesture == "delete" && host.eraseWords && repeats == 0) {
-                                var distance = -dx
-                                for (past in change.historical) distance = maxOf(distance,first.position.x-past.position.x)
-                                val target = (distance / eraseDistance).toInt()
-                                if (target > steps) {
-                                    ticket?.detach()
-                                    drag(steps-target)
-                                    moved = true
-                                    steps = target
+                                // Keep the press ordered so another key cancels the preview.
+                                // Even a complete out-and-back in one event must suppress the tap.
+                                val oldSteps = steps
+                                fun trackErase(x: Float) {
+                                    steps = eraseSteps(first.position.x-x,eraseDistance,steps)
+                                    if (steps > 0) {
+                                        erasing = true
+                                        moved = true
+                                    }
+                                }
+                                for (past in change.historical) trackErase(past.position.x)
+                                trackErase(change.position.x)
+                                if (!change.pressed) {
+                                    if (steps > 0) drag(-steps)
+                                } else if (steps != oldSteps) {
+                                    val count = steps.toString()
+                                    host.bubble = Bubble(owner,bubbleLeft(count.length),top,count,-1)
                                 }
                             }
                             change.consume()

@@ -27,6 +27,22 @@ class LexiconTest {
         assertEquals("пиши",small.automaticCorrection("пишии"))
     }
 
+    @Test fun regularVerbFormsSurviveContextAndMissingDictionaryEntries() {
+        val layout = LetterLayout(Language.RU)
+        val d = LocalDictionary(WordIndex(listOf("встреча","встречать","встречаете",
+            "проверять","проверяет","приступать","приступал","успеть","успел"),layout))
+        d.learnedNext = mapOf("сейчас" to listOf("встречаете"))
+        for (word in listOf("Встречайте","встречаю","проверяете","проверяешь","приступала",
+                "приступали","приступало","успели")) {
+            for (level in 1..2) {
+                val text = "сейчас $word"
+                assertNull(word,d.automaticCorrection(word,level,text))
+                assertNull(word,d.suggest(text,autoCorrect = true,level = level).correction)
+            }
+        }
+        assertEquals("проверяет",d.automaticCorrection("проверяеет"))
+    }
+
     @Test fun shortFunctionWordsRespectCasePersonalEntriesAndContext() {
         val assets = listOf(File("src/main/assets"),File("app/src/main/assets")).first { it.isDirectory }
         val raw = JSONObject(assets.resolve("words.json").readText())

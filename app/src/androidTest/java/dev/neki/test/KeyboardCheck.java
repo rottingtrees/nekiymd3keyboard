@@ -290,7 +290,7 @@ public final class KeyboardCheck extends Instrumentation {
     }
 
     private void checkUpdate(boolean before) {
-        String text = "Neki 2.0.17 · сохранить ★";
+        String text = "Neki 2.0.18 · сохранить ★";
         String replacement = "Neki replacement clip";
         if (before) {
             createMacro("Thanks","ty","Thank you",false);
@@ -1382,6 +1382,11 @@ public final class KeyboardCheck extends Instrumentation {
             AccessibilityNodeInfo node = field();
             return node != null && node.getTextSelectionStart() == 12 ? node : null;
         });
+        dragDeleteBack(0);
+        expectEditor("Привет hello");
+        dragDeleteBack(48);
+        expectEditor("Привет ");
+        openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0,"Привет hello");
         dragKey("Удалить",-48);
         waitFor("delete swipe",() -> {
             refreshNodes();
@@ -1391,6 +1396,20 @@ public final class KeyboardCheck extends Instrumentation {
         Bundle data = new Bundle();
         data.putString("stream","Neki: Russian and English swipe input verified\n");
         sendStatus(0,data);
+    }
+
+    private void dragDeleteBack(float remainingDp) {
+        PointF start = boardControl("Удалить");
+        float density = getTargetContext().getResources().getDisplayMetrics().density;
+        PointF far = new PointF(start.x-86*density,start.y);
+        PointF end = new PointF(start.x-remainingDp*density,start.y);
+        long down = SystemClock.uptimeMillis();
+        injectAt(down,down,MotionEvent.ACTION_DOWN,true,start);
+        SystemClock.sleep(55);
+        injectAt(down,SystemClock.uptimeMillis(),MotionEvent.ACTION_MOVE,true,far);
+        expectEditor("Привет hello");
+        injectAt(down,SystemClock.uptimeMillis(),MotionEvent.ACTION_MOVE,true,end);
+        injectAt(down,SystemClock.uptimeMillis(),MotionEvent.ACTION_UP,true,end);
     }
 
     private void dragKey(String label, float dxDp) {

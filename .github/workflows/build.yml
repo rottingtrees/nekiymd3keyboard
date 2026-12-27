@@ -56,9 +56,9 @@ jobs:
         if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[compat]')
         run: |
           set -euo pipefail
-          version=2.0.17
-          previous_commit=ff73ffbe836fb5527cf01140656afee88a8aef9f
-          digest=7891e8bd8ea9ea529e05fac298b21cf7a25c480f9c84d1a1821275f2aa9ba6fa
+          version=2.0.18
+          previous_commit=589050676e39dac44596cd59b773ec010555a347
+          digest=b0a5ff17de4720aebb3030804f57e56b2d48f413e3a3e16c586c692526114f9f
           dest=app/build/outputs/apk/upgrade/app-previous.apk
           mkdir -p "$(dirname "$dest")"
           if [[ "${NEKI_CERT:-}" == 5f4f6408b854ebfce441ea1007d2a523bcc74a1af0852a5f169d97cbc2f44737 ]]; then
