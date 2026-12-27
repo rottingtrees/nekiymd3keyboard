@@ -120,15 +120,42 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         val context = before.substringAfterLast('\n').trimEnd()
         val previous = context.takeLastWhile(Char::isLetter).lowercase()
         val next = if (previous.isEmpty()) emptyList() else continuations(previous,context).predictions
-        val result = Glide.decode(trace,ru,index,personalIndex.keys,learned,next)
-        if (language != Language.RU || result.none { it in RussianParticles.spellings }) return result
-        return result.map { if (it in personalIndex || it in learned) it else swipeSpelling(it) }
+        val local = personalIndex
+        val known = learned
+        val result = Glide.decode(trace,ru,index,local.keys,known,next,index.predictions[previous].orEmpty())
+        if (local.isEmpty() && (language != Language.RU || result.none { it in RussianParticles.spellings })) return result
+        return result.map { local[it] ?: if (it in known) it else swipeSpelling(it) }
     }
     val ready get() = index.rank.isNotEmpty()
     private fun matchCase(word: String, prefix: String) = when {
         prefix.length > 1 && prefix.all { it.isUpperCase() } -> word.uppercase()
         prefix.first().isUpperCase() -> word.replaceFirstChar { it.uppercase() }
         else -> word
+    }
+
+    // Only protect expressive spellings of familiar chat words. An extra
+    // consonant inside an ordinary word should still go through spellcheck.
+    private fun chatBase(key: String): String? {
+        if (language != Language.RU || key.length !in 2..24) return null
+        chatExpansions[key]?.let { return it }
+        var i = 1
+        while (i < key.length && key[i] != key[i-1]) i++
+        if (i == key.length) return null
+        val base = buildString(key.length) {
+            append(key,0,i)
+            while (i < key.length) {
+                if (key[i] != key[i-1]) append(key[i])
+                else if (key[i] !in "аеёиоуыэюя") {
+                    // Repeated consonants are expressive only at the end.
+                    while (i < key.length && key[i] == key[i-1]) i++
+                    if (i < key.length) return null
+                    break
+                }
+                i++
+            }
+        }
+        if (base == "клас") return "класс".takeUnless { key == it }
+        return base.takeIf { it in chatWords }
     }
 
     // Regular -ать/-ять/-еть verbs can have many forms absent from the
@@ -159,9 +186,10 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         if (language == Language.RU && level > 0) {
             RussianParticles.spellings[key]?.let { return matchCase(it,word) }
         }
+        if (language == Language.RU && key in chatExpansions) return null
         if (key.length == 2) return shortCorrection(key,word,level,before,next)
         if (key in rank && key !in safeTypos) return null
-        if (language == Language.RU && key !in rank && regularVerbForm(key)) return null
+        if (language == Language.RU && key !in rank && (regularVerbForm(key) || chatBase(key) != null)) return null
         // A missing inflected form in the frequency list is not evidence
         // for changing a reflexive verb's gender or number.
         if ((language == Language.RU || language == null) && key.length >= 5 &&
@@ -401,13 +429,15 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         val next = context.predictions
         // Statistical and generic fallbacks only affect suggestions, never correction.
         val related = index.predictions[previous].orEmpty()
+        val local = personalIndex
+        fun display(word: String) = if (local.isEmpty()) word else local[word.lowercase()] ?: word
         if (key.isEmpty()) {
             if (previous.isEmpty()) return Hints()
             val options = linkedSetOf<String>()
             fun include(words: Iterable<String>) {
                 for (word in words) {
                     if (options.size == 3) break
-                    if (!word.equals(previous,true) && options.none { it.equals(word,true) }) options.add(word)
+                    if (!word.equals(previous,true) && options.none { it.equals(word,true) }) options.add(display(word))
                 }
             }
             include(next)
@@ -418,12 +448,11 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
             }
             return Hints(options.toList(), nextWord = options.isNotEmpty())
         }
-        val local = personalIndex
         val common = if (key.length == 1) index.byInitial[key.first()] else index.starting(key)
         val result = mutableListOf<String>()
         fun add(word: String) {
             if (result.size < 3 && !word.equals(prefix,true) && result.none { it.equals(word,true) }) {
-                result.add(matchCase(word,prefix))
+                result.add(matchCase(display(word),prefix))
             }
         }
         fun fill(words: Collection<String>) {
@@ -440,7 +469,13 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
             context.takeIf { predict && stem.endsWith(' ') },edits) else null
         val correction = automatic ?: if (edits == null) correct(prefix) else manualHint(prefix,key,edits)
         automatic?.let { add(it) }
+        if (key !in local && key !in learned) chatBase(key)?.let { add(it) }
         fill(context.personal)
+        // A confirmed continuation also wins ties between personal entries.
+        if (local.size > 1) for (candidate in next) {
+            if (result.size == 3) break
+            if (candidate in local && candidate.startsWith(key)) add(candidate)
+        }
         fill(local.values)
         fill(context.words)
         fill(related)
@@ -514,7 +549,11 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
 
     private class Continuations(val words: List<String>, val preferred: Int = 0,
                                 val personal: List<String> = emptyList()) {
-        val predictions = if (personal.isEmpty()) words else (personal + words).distinct()
+        val predictions = when {
+            personal.isEmpty() -> words
+            words.isEmpty() -> personal
+            else -> (personal + words).distinct()
+        }
     }
     private val noContext = Continuations(emptyList())
 
@@ -539,7 +578,10 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         val predictions = localized[language] ?: phrases
         val learned = learnedNext[previous].orEmpty()
         val single = predictions[previous].orEmpty()
-        if (last < 1 && learned.isEmpty()) return Continuations(single)
+        // Normalizing expressive spelling helps prediction only. Keep it
+        // out of the list used by automaticCorrection.
+        val chat = if (single.isEmpty()) chatBase(previous)?.let { predictions[it] } else null
+        if (last < 1 && learned.isEmpty()) return Continuations(single,personal = chat.orEmpty())
         val pair = if (last >= 1) "${words[last-1]} $previous" else ""
         val triple = if (last >= 2) "${words[last-2]} ${words[last-1]} ${words[last]}" else ""
         val result = LinkedHashSet<String>()
@@ -561,7 +603,8 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         // A habitual completion may outrank a stock phrase in the strip, but
         // it must not introduce another automatic spelling correction.
         val personal = if (last >= 1 && context.endsWith(pair)) learnedNext[pair] else null
-        return Continuations(options,specific?.size ?: 0,personal.orEmpty())
+        val priority = personal ?: if (options.isEmpty()) chat.orEmpty() else emptyList()
+        return Continuations(options,specific?.size ?: 0,priority)
     }
 
     private fun sameAlphabet(first: String, second: String): Boolean =
@@ -570,6 +613,10 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         else second.all { it in 'а'..'я' || it == 'ё' }
 
     private companion object {
+        val chatExpansions = mapOf("прив" to "привет","щас" to "сейчас","спс" to "спасибо",
+            "пж" to "пожалуйста","пжл" to "пожалуйста","норм" to "нормально")
+        val chatWords = setOf("ну","да","нет","ага","угу","ой","ах","ох","эх","ура","вау","ау",
+            "привет","пока","спасибо","давай","круто","супер","точно","ладно","хорошо","люблю")
         val shortTargets = ("привет спасибо сегодня завтра сейчас хорошо пожалуйста почему когда " +
             "работа работает нормально просто правильно сделать можно нужно будет время всегда " +
             "потом потому вообще очень давай ничего конечно дякую привіт " +

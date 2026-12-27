@@ -1260,6 +1260,11 @@ public final class KeyboardCheck extends Instrumentation {
         openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
         for (String key : new String[]{"п","р","и","с","т","у","п","а","й","Русский"}) tap(boardControl(key));
         expectEditor("Приступай ");
+        openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0,"Привееет");
+        boardControl("Привет");
+        tap(boardControl("Русский"));
+        expectEditor("Привееет ");
+        boardControl("как");
         openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0,"Кто то");
         tap(boardControl("Русский"));
         expectEditor("Кто-то ");

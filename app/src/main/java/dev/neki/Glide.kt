@@ -111,7 +111,8 @@ object Glide {
     }
 
     fun decode(trace: List<Knot>, ru: Boolean, index: WordIndex, personal: Set<String>,
-               learned: Set<String> = emptySet(), context: List<String> = emptyList()): List<String> {
+               learned: Set<String> = emptySet(), context: List<String> = emptyList(),
+               related: List<String> = emptyList()): List<String> {
         val layout = index.layout
         fun center(c: Char) = if (layout == null) Glide.center(c) else layout.center(c)
         fun accepts(c: Char) = if (layout == null) (c in 'a'..'z') != ru else layout.center(c) != null
@@ -145,11 +146,16 @@ object Glide {
         val limit = if (layout == null) 2.25f else 3.25f
         val origin = trace.first()
         val destination = path.last()
-        val contextWords = context.take(6).toSet()
+        // Preserve phrase order when two spellings have identical paths
+        // (e.g. to/too). Corpus pairs are weaker than explicit continuations.
+        val boosts = if (context.isEmpty() && related.isEmpty()) emptyMap() else buildMap {
+            for (i in 0 until minOf(6,context.size)) put(context[i],.16f - .02f*i)
+            for (i in 0 until minOf(3,related.size)) if (related[i] !in this) put(related[i],.05f - .01f*i)
+        }
         fun score(word: String,prior: Float, model: Float, endpointCost: Float) {
             if (word.length !in 2..24) return
             if (model <= 0f || model > length*2+2 || model < length*.4f) return
-            val boost = if (word in contextWords) .16f else 0f
+            val boost = boosts[word] ?: 0f
             val base = endpointCost + prior - boost + .19f*abs(model-length)/(length+1f)
             val budget = ((if (best.size == 3) best.last().second else limit) - base)*24f
             if (budget <= 0f) return
@@ -212,7 +218,7 @@ object Glide {
         }
         buckets.sortBy { it.first }
         val custom = personal.isNotEmpty() || learned.isNotEmpty()
-        val maxBoost = if (contextWords.isEmpty()) 0f else .16f
+        val maxBoost = if (boosts.isEmpty()) 0f else .16f
         for ((cost,bucket) in buckets) {
             if (best.size == 3 && cost - maxBoost >= best.last().second) break
             for (i in bucket.words.indices) {

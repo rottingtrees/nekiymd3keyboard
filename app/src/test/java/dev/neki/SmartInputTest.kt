@@ -4,6 +4,59 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SmartInputTest {
+    @Test fun personalSpellingSurvivesSwipeAndContextRanking() {
+        val layout = LetterLayout(Language.EN)
+        val d = LocalDictionary(WordIndex(listOf("home","house"),layout))
+        d.personal = linkedSetOf("Neo","Nexus","Neki")
+        d.learnedNext = mapOf("using" to listOf("neki"))
+        assertEquals("Neki",d.suggest("using ").words.first())
+        assertEquals("Neki",d.suggest("using ne").words.first())
+        assertEquals("NEKI",d.suggest("using NE").words.first())
+        val trace = "neki".map { layout.center(it)!! }
+        assertEquals("Neki",d.glide(trace,false,"using ").first())
+        assertFalse("Neki" in d.builtIn.glide(trace,false,"using "))
+        assertFalse("Neki" in d.builtIn.suggest("using ").words)
+        assertNull(d.automaticCorrection("neki"))
+    }
+
+    @Test fun swipeResolvesIdenticalPathsWithRankedContext() {
+        val layout = LetterLayout(Language.EN)
+        val d = LocalDictionary(WordIndex(listOf("to","too"),layout,mapOf("me" to listOf("too"))))
+        val trace = "to".map { layout.center(it)!! }
+        assertEquals("to",d.glide(trace,false,"").first())
+        assertEquals("too",d.glide(trace,false,"me ").first())
+        d.learnedNext = mapOf("me" to listOf("to","too"),"also" to listOf("too","to"))
+        assertEquals("to",d.glide(trace,false,"me ").first())
+        assertEquals("too",d.glide(trace,false,"also ").first())
+        assertEquals("to",d.glide(trace,false,"also. ").first())
+        assertEquals("to",d.publicGlide(trace,false))
+    }
+
+    @Test fun chatEmphasisIsOptionalAndKeepsNextWordSuggestions() {
+        val d = LocalDictionary(WordIndex(listOf("да","ну","привет","спасибо","программа","работа"),
+            LetterLayout(Language.RU)))
+        for ((input,normal) in mapOf("Нууу" to "Ну","дааа" to "да","привеет" to "привет",
+                "Приветтт" to "Привет","спасииибо" to "спасибо","классс" to "класс",
+                "щас" to "сейчас","спс" to "спасибо","Пж" to "Пожалуйста","спаасибо" to "спасибо")) {
+            for (level in 0..2) {
+                val hints = d.suggest(input,autoCorrect = true,level = level)
+                assertNull(input,hints.correction)
+                assertNull(input,d.automaticCorrection(input,level))
+                assertEquals(input,normal,hints.words.first())
+            }
+        }
+        assertEquals("как",d.suggest("Привееет ").words.first())
+        assertEquals("как",d.suggest("Прив ").words.first())
+        assertEquals("большое",d.suggest("спс ").words.first())
+        d.personal = setOf("Прив")
+        assertNull(d.suggest("Прив",autoCorrect = true).correction)
+        assertEquals("большое",d.suggest("спасииибо бо").words.first())
+        assertTrue(d.suggest("привеет ",predict = false).words.isEmpty())
+        assertEquals("работа",d.automaticCorrection("раббота"))
+        assertEquals("программа",d.automaticCorrection("программма"))
+    }
+
+
     @Test fun personalThreeWordPatternsOverrideDefaultsOnlyForTheirExactContext() {
         val context = LearningContext("Я").advance("на")
         var entries = learnPhrase(emptySet(),Language.RU,context,"тренировке")

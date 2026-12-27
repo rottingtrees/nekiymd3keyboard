@@ -12,7 +12,7 @@ android {
         applicationId = "dev.neki"
         minSdk = 26
         targetSdk = 35
-        versionCode = 62
+        versionCode = 63
         versionName = "2.0.20"
         testInstrumentationRunner = "dev.neki.test.KeyboardCheck"
     }
