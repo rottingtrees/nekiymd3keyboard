@@ -1260,6 +1260,13 @@ public final class KeyboardCheck extends Instrumentation {
         openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
         for (String key : new String[]{"п","р","и","с","т","у","п","а","й","Русский"}) tap(boardControl(key));
         expectEditor("Приступай ");
+        openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0,"Кто то");
+        tap(boardControl("Русский"));
+        expectEditor("Кто-то ");
+        tap(boardControl("Удалить"));
+        expectEditor("Кто то");
+        tap(boardControl("Русский"));
+        expectEditor("Кто то ");
         openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
         for (String key : new String[]{"н","к","Русский"}) tap(boardControl(key));
         expectEditor("Ну ");
@@ -1351,6 +1358,12 @@ public final class KeyboardCheck extends Instrumentation {
         tap(boardControl("Удалить"));
         expectEditor("Привет ");
         swipeWord("хахахаха","Привет хахахаха");
+        tap(boardControl("Удалить"));
+        expectEditor("Привет ");
+        swipeWord("приступай","Привет приступай");
+        tap(boardControl("Удалить"));
+        expectEditor("Привет ");
+        swipeWord("ктонибудь","Привет кто-нибудь");
         tap(boardControl("Удалить"));
         expectEditor("Привет ");
         swipeWord("появилось","Привет появилось");
@@ -1653,7 +1666,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("2.0.19");
+        clickText("2.0.20");
         waitFor("change log",() -> text("Что нового"));
         clickText("Проверить подпись APK");
         waitFor("installed certificate",() -> {

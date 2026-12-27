@@ -776,7 +776,13 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         val anchor = buffer.before.orEmpty().takeLast(12)
         val trailing = prefs?.get(glideSpace) != false
         val priorAutoSpace = autoSpacePending && last == ' '
-        val inserted = (if (space) " $word" else word) + if (trailing) " " else ""
+        val separator = if (trailing) " " else ""
+        if (joinParticle(buffer.before.orEmpty(),word,separator,swipe = true)) {
+            autoSpacePending = trailing
+            glideVersion = buffer.version
+            return true
+        }
+        val inserted = (if (space) " $word" else word) + separator
         if (!send(inserted)) return false
         // A swipe is already a whole word. Space and punctuation must not
         // run a second, independent spelling correction on that choice.
@@ -903,8 +909,25 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
             (learning && allowHistory && rejectedTwice(learningState[learnedRejections].orEmpty(),
                 layout.language,original,replacement))
 
+    // Replace the complete pair only after checking it against the live editor.
+    // A single Backspace restores the user's spelling, including the space.
+    private fun joinParticle(prefix: String, part: String, separator: String, swipe: Boolean): Boolean {
+        if (layout.language != Language.RU || !policy.suggestions || skipCorrection ||
+            prefs?.enabled(6) != true || prefs?.get(correctionLevel) == 0) return false
+        val base = RussianParticles.separated(prefix,part) ?: return false
+        val original = "$base $part"
+        val joined = "$base-$part"
+        val expected = if (swipe) "$base " else original
+        if (!replaceSuffix(expected,joined + separator)) return false
+        resetEdits()
+        pending = Correction(original,joined,prefix.dropLast(base.length+1).takeLast(32),separator)
+        return true
+    }
+
     private fun correctAtBoundary(before: String, current: String, separator: String): Boolean {
         if (!policy.suggestions || skipCorrection || glideVersion == buffer.version || prefs?.enabled(6) != true || !canCorrect(before,current)) return false
+        if (current.length in 2..6 && before.getOrNull(before.length-current.length-1) == ' ' &&
+            joinParticle(before.dropLast(current.length),current,separator,swipe = false)) return true
         // Reuse the background result, including a negative result. Any edit, change
         // of dictionary, learning state or preferences invalidates it via updateHints.
         val fixed = (if (correctionVersion == buffer.version) hints.correction

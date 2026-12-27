@@ -5,6 +5,28 @@ interface Dictionary {
     fun correct(word: String): String?
 }
 
+// Swipe paths contain letters only. Keep punctuation out of the geometry
+// and restore it after ranking, using the same spellings as typed input.
+internal object RussianParticles {
+    private val bases = ("кто кого кому кем что чего чему чем чём где куда откуда когда " +
+        "как почему зачем отчего сколько скольких скольким сколькими " +
+        "какой какая какое какие какого какому каким каком какую каких какими " +
+        "чей чья чьё чьи чьего чьей чьему чьим чьём чью чьих чьими").split(' ')
+    private val particles = listOf("то","либо","нибудь")
+    val spellings = buildMap {
+        for (base in bases) for (part in particles) put(base + part,"$base-$part")
+    }
+
+    fun separated(before: String, part: String): String? {
+        if (part !in particles || !before.endsWith(' ')) return null
+        val stem = before.dropLast(1)
+        val base = stem.takeLastWhile(Char::isLetter)
+        if (base.isEmpty() || !canCorrect(stem,base) || base.drop(1).any(Char::isUpperCase)) return null
+        if (base.lowercase() !in bases) return null
+        return base
+    }
+}
+
 // Only the public word list is shared. Personal entries belong to the IME instance.
 class WordIndex(words: List<String>,val layout: LetterLayout? = null,
                 val predictions: Map<String,List<String>> = emptyMap()) {
@@ -17,7 +39,7 @@ class WordIndex(words: List<String>,val layout: LetterLayout? = null,
     internal class Bucket(val words: List<String>, ranks: Map<String,Int>,layout: LetterLayout?) {
         val length = FloatArray(words.size) { Glide.pathLength(words[it],layout) }
         val priority = FloatArray(words.size) {
-            val rank = ranks.getValue(words[it])
+            val rank = ranks[words[it]] ?: 30000
             0.20f * rank / (rank + 6000f)
         }
     }
@@ -26,7 +48,24 @@ class WordIndex(words: List<String>,val layout: LetterLayout? = null,
         var russian = 0
         // Production indexes are per language. Only mixed indexes need separate ranks.
         val ranks = if (layout != null) rank else words.associateWith { if (it.first() in 'a'..'z') latin++ else russian++ }
-        byInitial.mapValues { (_,group) ->
+        // Only enrich swipe buckets. Synthetic forms must not compete with
+        // real words in the spelling or completion indexes.
+        val extra = if (layout?.language == Language.RU) buildList {
+            for (word in words) {
+                if (word.length < 5 || !word.endsWith("ть") || word[word.length-3] !in "аяе") continue
+                val stem = word.dropLast(2)
+                if (stem + "ет" !in rank) continue
+                for (ending in listOf("й","йте")) {
+                    val form = stem + ending
+                    if (form !in rank) add(form)
+                }
+            }
+            for ((path,spelling) in RussianParticles.spellings) {
+                if (path !in rank && spelling.substringBefore('-') in rank) add(path)
+            }
+        }.groupBy { it.first() } else emptyMap()
+        byInitial.mapValues { (initial,original) ->
+            val group = extra[initial]?.let { original + it } ?: original
             group.groupBy { it.last() }.mapValues { (_,bucket) -> Bucket(bucket,ranks,layout) }
         }
     }
@@ -72,13 +111,18 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
     internal val builtIn by lazy { LocalDictionary(index,pairedIndex).also { it.conversion = conversion } }
 
     fun publicGlide(trace: List<Knot>, ru: Boolean) =
-        Glide.decode(trace,ru,index,emptySet()).firstOrNull()
+        Glide.decode(trace,ru,index,emptySet()).firstOrNull()?.let { swipeSpelling(it) }
+
+    private fun swipeSpelling(word: String) = if (language == Language.RU)
+        RussianParticles.spellings[word] ?: word else word
 
     fun glide(trace: List<Knot>, ru: Boolean, before: String): List<String> {
         val context = before.substringAfterLast('\n').trimEnd()
         val previous = context.takeLastWhile(Char::isLetter).lowercase()
         val next = if (previous.isEmpty()) emptyList() else continuations(previous,context).predictions
-        return Glide.decode(trace,ru,index,personalIndex.keys,learned,next)
+        val result = Glide.decode(trace,ru,index,personalIndex.keys,learned,next)
+        if (language != Language.RU || result.none { it in RussianParticles.spellings }) return result
+        return result.map { if (it in personalIndex || it in learned) it else swipeSpelling(it) }
     }
     val ready get() = index.rank.isNotEmpty()
     private fun matchCase(word: String, prefix: String) = when {
@@ -112,6 +156,9 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         if (word.length !in 2..24 || word.drop(1).any(Char::isUpperCase)) return null
         val key = word.lowercase()
         if (key in personalIndex || key in learned || pairedIndex?.rank?.containsKey(key) == true) return null
+        if (language == Language.RU && level > 0) {
+            RussianParticles.spellings[key]?.let { return matchCase(it,word) }
+        }
         if (key.length == 2) return shortCorrection(key,word,level,before,next)
         if (key in rank && key !in safeTypos) return null
         if (language == Language.RU && key !in rank && regularVerbForm(key)) return null
@@ -260,7 +307,7 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         var answer: String? = null
         for (word in bucket.words) {
             if (word.length !in key.length-1..key.length+1 || word.length < 8) continue
-            if (!twoSlips(key,word,1,1,2)) continue
+            if (!twoSlips(key,word,1,1,2) || word !in rank) continue
             if (answer != null) return null
             answer = word
         }

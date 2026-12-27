@@ -6,6 +6,33 @@ import org.junit.Test
 import java.io.File
 
 class LexiconTest {
+    @Test fun russianSwipeAndParticleSpellings() {
+        val assets = listOf(File("src/main/assets"),File("app/src/main/assets")).first { it.isDirectory }
+        val raw = JSONObject(assets.resolve("words.json").readText())
+        val layout = LetterLayout(Language.RU)
+        val dict = LocalDictionary(WordIndex(commonWords(Language.RU,raw.getString("ru")),layout))
+        for (word in listOf("приступай","приступайте","запускай","выпускай","кто-то","кто-нибудь","что-либо","как-нибудь","где-то","что-то")) {
+            val path = word.replace("-","")
+            for (input in if (word == "приступай") listOf(path,"приступацй") else listOf(path)) {
+                val points = input.map { layout.center(it)!! }
+                assertEquals(input,word,dict.glide(points,true,"").first())
+                assertEquals(input,word,dict.publicGlide(points,true))
+            }
+            if ('-' in word) {
+                assertEquals(word,dict.automaticCorrection(path))
+                assertEquals(word,dict.suggest(path,autoCorrect = true).correction)
+                assertEquals(word.substringBefore('-'),RussianParticles.separated("Вот " + word.substringBefore('-') + " ",word.substringAfter('-')))
+            }
+        }
+        assertEquals("Кто-нибудь",dict.automaticCorrection("Ктонибудь"))
+        assertNull(dict.automaticCorrection("ктото",0))
+        assertNull(RussianParticles.separated("если придёт, ","то"))
+        assertNull(RussianParticles.separated("чай ","либо"))
+        assertNull(RussianParticles.separated("то ","есть"))
+        assertNull(RussianParticles.separated("@кто ","то"))
+        assertNull(RussianParticles.separated("кто  ","то"))
+    }
+
     @Test fun preserveRussianImperativesMissingFromFrequencyList() {
         val assets = listOf(File("src/main/assets"),File("app/src/main/assets")).first { it.isDirectory }
         val raw = JSONObject(assets.resolve("words.json").readText())
@@ -255,7 +282,7 @@ class LexiconTest {
             val index = WordIndex(words,layout)
             val dictionary = LocalDictionary(index)
             // These common typos already occur in the frequency list.
-            val exceptions = mapOf("нк" to "ну","teh" to "the","becuase" to "because","helo" to "hello",
+            val exceptions = mapOf("чтото" to "что-то","нк" to "ну","teh" to "the","becuase" to "because","helo" to "hello",
                 "вобще" to "вообще","recieve" to "receive","definately" to "definitely",
                 "seperate" to "separate","occured" to "occurred")
             for (word in words) assertEquals(word,exceptions[word],dictionary.automaticCorrection(word))
