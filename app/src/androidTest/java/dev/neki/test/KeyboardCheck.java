@@ -1258,6 +1258,9 @@ public final class KeyboardCheck extends Instrumentation {
             return toggle != null && toggle.isChecked() ? toggle : null;
         });
         openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
+        for (String key : new String[]{"п","р","и","с","т","у","п","а","й","Русский"}) tap(boardControl(key));
+        expectEditor("Приступай ");
+        openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
         for (String key : new String[]{"н","к","Русский"}) tap(boardControl(key));
         expectEditor("Ну ");
         tap(boardControl("Удалить"));
@@ -1631,7 +1634,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("2.0.18");
+        clickText("2.0.19");
         waitFor("change log",() -> text("Что нового"));
         clickText("Проверить подпись APK");
         waitFor("installed certificate",() -> {

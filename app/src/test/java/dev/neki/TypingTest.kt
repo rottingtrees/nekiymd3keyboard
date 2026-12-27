@@ -100,6 +100,18 @@ class TypingTest {
         assertTrue(crossesGlideThreshold(14f,28f,40f,63f,28f,56f,1.1f))
     }
 
+    @Test fun smallReversalsDoNotShakeCursorOrSelection() {
+        for (direction in listOf(1,-1)) {
+            var previous = 0
+            val steps = listOf(9,10,9,10,19,20,19,17,7,0,-10).map { distance ->
+                previous = cursorSteps(distance.toFloat()*direction,10f,previous)
+                previous*direction
+            }
+            assertEquals(listOf(0,1,1,1,1,2,2,1,0,0,-1),steps)
+            assertEquals(direction,spaceTarget(9f*direction,400,true,true,true,true,38f,10f,direction))
+        }
+    }
+
     @Test fun spaceGesturesRespectTogglesAndCursorLock() {
         fun target(dx: Int,ms: Long = 70,up: Boolean = false,tracking: Boolean = false,
                    language: Boolean = true,cursor: Boolean = true) =

@@ -356,7 +356,7 @@ internal fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                                 startX = change.position.x
                             }
                             if (vertical) {
-                                val distance = ((change.position.x-startX)/cursorPitch).toInt()
+                                val distance = cursorSteps(change.position.x-startX,cursorPitch,steps)
                                 if (distance != steps) {
                                     upward?.invoke(distance-steps)
                                     steps = distance
@@ -411,7 +411,7 @@ internal fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                                 fun track(x: Float, time: Long, released: Boolean) {
                                     if (steps == SWITCH_LANGUAGE) return
                                     val target = spaceTarget(x-first.position.x,time-first.uptimeMillis,
-                                        released,moved,host.switchLanguage,host.moveCursor,switchDistance,cursorPitch)
+                                        released,moved,host.switchLanguage,host.moveCursor,switchDistance,cursorPitch,steps)
                                     if (target == steps) return
                                     ticket?.detach()
                                     moved = true

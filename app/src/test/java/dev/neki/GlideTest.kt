@@ -4,6 +4,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GlideTest {
+    @Test fun compactingLongGesturesKeepsSparseReversals() {
+        val layout = LetterLayout(Language.RU)
+        val start = layout.center('х')!!
+        val turn = layout.center('а')!!
+        for (pivot in listOf(151,152,383)) {
+            val samples = mutableListOf<Knot>()
+            repeat(385) { i ->
+                // A fast out-and-back between densely sampled sections.
+                Glide.append(samples,if (i == pivot) turn else start)
+            }
+            assertEquals("хах",Glide.traceLetters(samples,layout,turnsOnly = true))
+        }
+    }
+
     @Test fun periodicSwipesKeepTheirActualLengthAcrossLanguages() {
         for (text in listOf("хахахаха","ахахах","лололол","hahaha","abcabc","hehehehe")) {
             val lang = if (text.first() in 'a'..'z') Language.EN else Language.RU

@@ -271,13 +271,22 @@ fun canCorrect(before: String, word: String): Boolean {
 
 // Zero means no action. Once cursor tracking begins, never reinterpret it as a language switch.
 internal const val SWITCH_LANGUAGE = Int.MAX_VALUE
+// Hold the last cursor position through small reversals at a step boundary.
+// Crossing a new boundary still takes exactly one configured step.
+internal fun cursorSteps(dx: Float, step: Float, previous: Int): Int {
+    val position = dx / step
+    if (previous > 0 && position >= previous - .2f && position < previous) return previous
+    if (previous < 0 && position <= previous + .2f && position > previous) return previous
+    return position.toInt()
+}
+
 internal fun spaceTarget(dx: Float, elapsed: Long, released: Boolean, tracking: Boolean,
-                         language: Boolean, cursor: Boolean, switchDistance: Float, step: Float): Int {
+                         language: Boolean, cursor: Boolean, switchDistance: Float, step: Float, previous: Int = 0): Int {
     if (!tracking && language && (elapsed < 250 || !cursor)) {
         if (kotlin.math.abs(dx) >= switchDistance) return SWITCH_LANGUAGE
         if (!released) return 0
     }
-    return if (cursor) (dx / step).toInt() else 0
+    return if (cursor) cursorSteps(dx,step,previous) else 0
 }
 
 internal fun wordEraseLength(before: String, words: Int): Int {

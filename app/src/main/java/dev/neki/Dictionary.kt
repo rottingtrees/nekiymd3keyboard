@@ -226,6 +226,10 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         }
         if (ambiguous) return null
         val match = answer ?: return doubleEdit(key,level)
+        // A less frequent imperative can look like a noun plus a stray й.
+        // Keep the noun available as a suggestion without deleting the ending.
+        if (language == Language.RU && key.last() == 'й' && match.length == key.length-1 &&
+            key.startsWith(match) && match + "ть" in rank) return null
         val order = rank.getValue(match)
         if (order >= (if (level == 2) 30000 else 12000)) return null
         if (match.length < 4 || key.length == 4 && order >= 1500) return null

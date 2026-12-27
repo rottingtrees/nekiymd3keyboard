@@ -6,6 +6,27 @@ import org.junit.Test
 import java.io.File
 
 class LexiconTest {
+    @Test fun preserveRussianImperativesMissingFromFrequencyList() {
+        val assets = listOf(File("src/main/assets"),File("app/src/main/assets")).first { it.isDirectory }
+        val raw = JSONObject(assets.resolve("words.json").readText())
+        val layout = LetterLayout(Language.RU)
+        val bundled = LocalDictionary(WordIndex(commonWords(Language.RU,raw.getString("ru")),layout))
+        val small = LocalDictionary(WordIndex(listOf(
+            "приступа","приступать","запуска","запускать","выпуска","выпускать","пиши","погода"
+        ),layout))
+        for (level in 0..2) {
+            for (word in listOf("приступай","Приступай","запускай","выпускай")) {
+                for (dict in listOf(small,bundled)) {
+                    assertNull(word,dict.automaticCorrection(word,level))
+                    assertNull(word,dict.suggest("теперь $word",autoCorrect = true,level = level).correction)
+                }
+            }
+        }
+        assertTrue("приступа" in small.suggest("приступай",autoCorrect = true).words)
+        assertEquals("погода",small.automaticCorrection("погодай"))
+        assertEquals("пиши",small.automaticCorrection("пишии"))
+    }
+
     @Test fun shortFunctionWordsRespectCasePersonalEntriesAndContext() {
         val assets = listOf(File("src/main/assets"),File("app/src/main/assets")).first { it.isDirectory }
         val raw = JSONObject(assets.resolve("words.json").readText())

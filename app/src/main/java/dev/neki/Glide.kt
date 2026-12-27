@@ -40,8 +40,15 @@ object Glide {
     // Decimate old samples instead of dropping every subsequent bend on high-rate screens.
     internal fun append(samples: MutableList<Knot>, point: Knot) {
         if (samples.size == 384) {
-            for (i in 1..191) samples[i] = samples[i*2]
-            samples.subList(192,384).clear()
+            // Prefer a turn over its straight neighbour. Keep both endpoints,
+            // including the last sample just before the new finger position.
+            val turns = turningPoints(samples,.40f)
+            var write = 1
+            for (i in 1 until samples.lastIndex step 2) {
+                samples[write++] = samples[if (turns[i]) i else i+1]
+            }
+            samples[write++] = samples.last()
+            samples.subList(write,samples.size).clear()
         }
         samples.add(point)
     }
