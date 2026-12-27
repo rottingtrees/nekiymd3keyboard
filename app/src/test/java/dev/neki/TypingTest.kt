@@ -4,6 +4,49 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TypingTest {
+    @Test fun displayedCompletionFollowsTheLettersAppendedDuringLookup() {
+        val b = EditorBuffer()
+        b.reset(1,"H")
+        val shown = b.version
+        b.edit(0,"e")
+        b.edit(0,"l")
+        assertEquals("Hel",b.prefixForHint("Hello",shown,false))
+        assertNull(b.prefixForHint("Hey",shown,false))
+        assertNull(b.prefixForHint("hello",shown,false))
+        assertNull(b.prefixForHint("Hello",shown,true))
+        assertNull(b.prefixForHint("Hel",shown,false))
+        // A current correction can intentionally differ from the input.
+        assertEquals("Hel",b.prefixForHint("Hey",b.version,false))
+        b.reset(3,"Я п")
+        val russian = b.version
+        b.edit(0,"р")
+        assertEquals("пр",b.prefixForHint("привет",russian,false))
+    }
+
+    @Test fun aSelectionChangeOrAnEditInvalidatesOlderCompletions() {
+        val b = EditorBuffer()
+        b.reset(2,"He")
+        val shown = b.version
+        b.edit(1,"")
+        b.edit(0,"e")
+        assertNull(b.prefixForHint("Hello",shown,false))
+        val beforeJump = b.version
+        b.reset(2,"He")
+        assertNull(b.prefixForHint("Hello",beforeJump,false))
+        val beforeSpace = b.version
+        b.edit(0," ")
+        assertEquals("",b.prefixForHint("Hello",b.version,true))
+        b.edit(0,"H")
+        assertNull(b.prefixForHint("Hello",beforeSpace,false))
+        val beforePaste = b.version
+        b.edit(0,"el")
+        assertNull(b.prefixForHint("Hello",beforePaste,false))
+        b.reset(-1,"He")
+        val unknown = b.version
+        b.edit(0,"l")
+        assertNull(b.prefixForHint("Hello",unknown,false))
+    }
+
     @Test fun onlyFinalSelectionOfAnEditBatchIsDelivered() {
         val seen = mutableListOf<Pair<Int,Int>>()
         val updates = SelectionUpdates { start,end -> seen += start to end }

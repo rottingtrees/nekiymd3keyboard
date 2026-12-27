@@ -181,6 +181,7 @@ class EditorBuffer {
         private set
     var version = 0L
         private set
+    private var wordSince = 0L
     private val expected = ArrayDeque<Int>()
 
     fun reset(position: Int, text: String?) {
@@ -188,6 +189,7 @@ class EditorBuffer {
         before = text?.takeLast(LIMIT)
         expected.clear()
         version++
+        wordSince = version
     }
 
     fun edit(removed: Int, inserted: String) {
@@ -208,6 +210,18 @@ class EditorBuffer {
             if (expected.size > 64) expected.removeFirst()
         }
         version++
+        if (removed != 0 || inserted.length != 1 || !inserted[0].isLetter() ||
+            old.isEmpty() || !old.last().isLetter()) wordSince = version
+    }
+
+    // A visible completion can outlive its lookup while the next letter is
+    // being processed. Reuse it only for a continuous, matching word prefix.
+    internal fun prefixForHint(word: String, fromVersion: Long, nextWord: Boolean): String? {
+        val text = before ?: return null
+        val prefix = text.takeLastWhile(Char::isLetter)
+        if (fromVersion == version) return prefix.takeIf { it.isNotEmpty() || nextWord }
+        if (fromVersion < wordSince || fromVersion > version || cursor < 0 || nextWord) return null
+        return prefix.takeIf { it.isNotEmpty() && word.length > it.length && word.startsWith(it) }
     }
 
     // Only collapsed, known text. Leave grapheme clusters and selections to the editor.

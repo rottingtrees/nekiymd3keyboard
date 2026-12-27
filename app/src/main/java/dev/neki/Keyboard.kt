@@ -712,8 +712,8 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         val ic = currentInputConnection ?: return false
         val read = if (command) expected.length + 1 else expected.length
         val (left,right,position) = ic.slice(read,1) ?: return false
+        if (buffer.cursor >= 0 && position >= 0 && position != buffer.cursor) return false
         if (command) {
-            if (buffer.cursor >= 0 && position >= 0 && position != buffer.cursor) return false
             if (!matchesCommand(left,right.firstOrNull(),position,expected)) return false
         } else if (left != expected || right.firstOrNull()?.isLetterOrDigit() == true) return false
         return selections.writing {
@@ -749,10 +749,9 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     }
 
     fun replace(word: String) {
+        if (!active || !policy.suggestions || word !in hints.words) return
         val before = buffer.before ?: return
-        if (hintVersion != buffer.version || word !in hints.words) return
-        val prefix = before.takeLastWhile(Char::isLetter)
-        if (prefix.isEmpty() && !hints.nextWord) return
+        val prefix = buffer.prefixForHint(word,hintVersion,hints.nextWord) ?: return
         val swipe = lastGlide?.takeIf { it.matches(before,buffer.cursor) }
         resetEdits()
         autoSpacePending = replaceSuffix(prefix, word + " ")
