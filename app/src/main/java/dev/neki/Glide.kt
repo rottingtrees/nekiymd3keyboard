@@ -115,11 +115,25 @@ object Glide {
         for (i in 1 until path.size) length += path[i].distance(path[i-1])
         if (!length.isFinite()) return emptyList()
         if (length < .65f) return listOfNotNull(layout?.let { traceLetters(trace,it) })
+        val best = ArrayList<Pair<String,Float>>(4)
+        // A periodic gesture deliberately revisits the same turns. Crossed keys
+        // between turns must not inflate the repeated unit on fast swipes.
+        if (layout != null && trace.size >= 4) {
+            val literal = traceLetters(trace,layout,turnsOnly = true)
+            if (literal != null && literal.length >= 4 && literal.length < 64) {
+                for (period in 2..literal.length / 2) {
+                    if ((period until literal.length).all { literal[it] == literal[it-period] }) {
+                        // Leave room for two alternatives if the gesture was ambiguous.
+                        best.add(literal to -1f)
+                        break
+                    }
+                }
+            }
+        }
         sample(path.size,length,{ path[it] }) { i,x,y ->
             raw[i] = x
             raw[i+1] = y
         }
-        val best = ArrayList<Pair<String,Float>>(4)
         // A looser shape match is only used when the normal shortlist is empty.
         val limit = if (layout == null) 2.25f else 3.25f
         val origin = trace.first()
@@ -249,12 +263,12 @@ object Glide {
 
     // Preserve turns, not every key crossed on a straight segment. Sparse
     // samples already represent individual positions. Work in layout units.
-    internal fun traceLetters(trace: List<Knot>, layout: LetterLayout): String? {
+    internal fun traceLetters(trace: List<Knot>, layout: LetterLayout, turnsOnly: Boolean = false): String? {
         if (trace.size < 2 || trace.any { !it.x.isFinite() || !it.y.isFinite() }) return null
         val keep = turningPoints(trace,.40f)
         val text = StringBuilder()
         for (i in trace.indices) {
-            if (!keep[i] && (trace[i].distance(trace[i-1]) < .8f || trace[i].distance(trace[i+1]) < .8f)) continue
+            if (!keep[i] && (turnsOnly || trace[i].distance(trace[i-1]) < .8f || trace[i].distance(trace[i+1]) < .8f)) continue
             val point = trace[i]
             val row = layout.rows[(point.y+.5f).toInt().coerceIn(0,layout.rows.lastIndex)]
             val letter = row.minBy { abs(layout.center(it)!!.x-point.x) }
@@ -296,7 +310,9 @@ object Glide {
             val b = trace[i]
             val c = trace[i+1]
             val dot = (b.x-a.x)*(c.x-b.x)+(b.y-a.y)*(c.y-b.y)
-            if (dot < -.015f && b.distance(trace[begin]) > tolerance) {
+            // Dense samples on adjacent keys have tiny vectors even at a full reversal.
+            val reversal = dot < 0f && dot < -.65f * a.distance(b) * b.distance(c)
+            if ((dot < -.015f || reversal) && b.distance(trace[begin]) > tolerance) {
                 keep[i] = true
                 simplify(begin,i,32)
                 begin = i

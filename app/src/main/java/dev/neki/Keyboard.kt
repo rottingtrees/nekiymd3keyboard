@@ -128,7 +128,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
             val (words,pairs) = withContext(Dispatchers.Default) {
                 val words = learnedEntries(state[lang.countsKey()].orEmpty()).filterTo(linkedSetOf(),lang::accepts)
                 val pairs = nextWords(state[learnedPairs].orEmpty(),lang)
-                if (words == target.learned && pairs == target.learnedNext) null else words to pairs
+                if (words.toList() == target.learned.toList() && pairs == target.learnedNext) null else words to pairs
             } ?: return@launch
             if (target !== dictionary || !learning) return@launch
             target.learned = words
@@ -764,6 +764,8 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
             startLookup.cancel()
             hintVersion = buffer.version
             hints = Hints(choices)
+            // Give the user time to pick a different swipe match before predicting.
+            if (trailing && prefs?.enabled(13) == true) startLookup.schedule(1800L)
         }
         return true
     }
@@ -1085,7 +1087,13 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
                 android.util.Log.w("Neki","Cannot open bundled ${lang.code} dictionary",failure)
                 return WordIndex(emptyList(),layout)
             }
-            return WordIndex(words,layout).also { indexes.put(layout,it) }
+            val predictions = if (lang == Language.RU || lang == Language.EN) try {
+                ctx.assets.open("predictions/${lang.code}.txt").bufferedReader().useLines { readPredictions(it) }
+            } catch (failure: IOException) {
+                android.util.Log.w("Neki","Cannot load predictions for ${lang.code}",failure)
+                emptyMap()
+            } else emptyMap()
+            return WordIndex(words,layout,predictions).also { indexes.put(layout,it) }
         }
 
         // A single file contains two independent lists and their attribution.

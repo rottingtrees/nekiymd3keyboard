@@ -145,8 +145,9 @@ fun KeyHost(p: Preferences, session: Int = 0, content: @Composable () -> Unit) {
 // drawing layer only, without inserting, measuring or disposing any keys.
 @Composable
 private fun BoxScope.KeyPreview(host: KeySurface) {
-    val c = MaterialTheme.colorScheme
     val keys = LocalKeyStyle.current
+    val plateColor = keys.colors.key.copy(alpha = 1f)
+    val plateInk = plateColor.ink()
     val style = TextStyle(fontFamily = keys.face, fontSize = 23.sp,textGeometricTransform = keys.transform)
     val measurer = rememberTextMeasurer(cacheSize = 64)
     val accent = keys.colors.enter
@@ -165,7 +166,7 @@ private fun BoxScope.KeyPreview(host: KeySurface) {
         val corner = CornerRadius((if (single) 15 else 21).dp.toPx())
         val plate = Size(cell.width * bubble.text.length,cell.height)
         drawRoundRect(Color.Black.copy(alpha = .18f),Offset(0f,2.dp.toPx()),plate,corner)
-        drawRoundRect(if (bubble.selected < 0) accent else c.inverseSurface,start,plate,corner)
+        drawRoundRect(if (bubble.selected < 0) accent else plateColor,start,plate,corner)
         if (single) {
             val y = cell.height - 3.dp.toPx()
             drawLine(onAccent.copy(alpha = .65f),Offset(cell.width*.38f,y),Offset(cell.width*.62f,y),
@@ -176,7 +177,7 @@ private fun BoxScope.KeyPreview(host: KeySurface) {
             val selected = i == bubble.selected
             if (selected) drawRoundRect(accent,pos,cell,corner)
             val glyph = measurer.measure(ch.toString(),style = style,softWrap = false,maxLines = 1, constraints = Constraints(maxWidth = cell.width.toInt()))
-            drawText(glyph,color = if (selected || bubble.selected < 0) onAccent else c.inverseOnSurface,
+            drawText(glyph,color = if (selected || bubble.selected < 0) onAccent else plateInk,
                 topLeft = pos + Offset((cell.width - glyph.size.width) * .5f,(cell.height - glyph.size.height) * .5f))
         }
     }

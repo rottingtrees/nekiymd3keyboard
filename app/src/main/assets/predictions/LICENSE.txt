@@ -1,0 +1,19 @@
+ru.txt and en.txt are adapted frequency data under CC BY-SA 4.0
+https://creativecommons.org/licenses/by-sa/4.0/
+Neki extracts repeated adjacent word pairs, filters by vocabulary and part
+of speech, and retains up to five ranked continuations without counts.
+Source: Universal Dependencies release 2.16, training splits.
+
+Russian GSD (Ryan McDonald, Vitaly Nikolaev, Olga Lyashevskaya)
+https://github.com/UniversalDependencies/UD_Russian-GSD/tree/r2.16
+Russian Taiga (Olga Lyashevskaya, Olga Rudina, Natalia Vlasova, Anna Zhuravleva)
+https://github.com/UniversalDependencies/UD_Russian-Taiga/tree/r2.16
+English EWT (Natalia Silveira, Timothy Dozat, Christopher Manning, Sebastian
+Schuster, Ethan Chi, John Bauer, Miriam Connor, Marie-Catherine de Marneffe,
+Nathan Schneider, Sam Bowman, Hanzhi Zhu, Daniel Galbraith)
+https://github.com/UniversalDependencies/UD_English-EWT/tree/r2.16
+Universal Dependencies English Web Treebank annotations © 2013-2021
+by The Board of Trustees of The Leland Stanford Junior University.
+All Rights Reserved. Underlying texts include public domain material and
+portions that may be © 2012 Google Inc., © 2011 Yahoo! Inc., © 2012
+Trustees of the University of Pennsylvania and/or © other original authors.

@@ -4,6 +4,23 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GlideTest {
+    @Test fun periodicSwipesKeepTheirActualLengthAcrossLanguages() {
+        for (text in listOf("хахахаха","ахахах","лололол","hahaha","abcabc","hehehehe")) {
+            val lang = if (text.first() in 'a'..'z') Language.EN else Language.RU
+            val layout = LetterLayout(lang)
+            val dict = LocalDictionary(WordIndex(listOf(text.dropLast(2),text + text.take(2)),layout))
+            val points = text.map { layout.center(it)!! }
+            val trace = buildList {
+                add(points.first())
+                for ((a,b) in points.zipWithNext()) for (i in 1..20) {
+                    add(Knot(a.x+(b.x-a.x)*i/20+.06f,a.y+(b.y-a.y)*i/20-.06f))
+                }
+            }
+            assertEquals(text,dict.glide(points,!lang.latin,"").first())
+            assertEquals(text,dict.publicGlide(trace,!lang.latin))
+        }
+    }
+
     private val index = WordIndex(listOf("привет","пример","привезти","пока","hello","help","held","world","word"))
     private fun path(word: String) = word.map { requireNotNull(Glide.center(it)) }
 

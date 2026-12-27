@@ -401,7 +401,7 @@ private fun Editor.LearningSettings() {
         Text("Выучено слов: $count",style = MaterialTheme.typography.labelLarge)
         TextButton({ confirm = true },enabled = storedWords.isNotEmpty() || !stored[learnedPairs].isNullOrEmpty()) { Text("Очистить выученное",Modifier.searchAnchor("Очистить выученное")) }
     }
-    Note("После двух ручных вводов запоминаются слова и пары соседних слов. Чтобы завершить слово, нажмите пробел. Слова и счётчики хранятся на устройстве и не входят в резервную копию.")
+    Note("После двух ручных вводов запоминаются слова и пары соседних слов. Частые варианты поднимаются в подсказках. Чтобы завершить слово, нажмите пробел. Слова и счётчики хранятся на устройстве и не входят в резервную копию.")
     if (confirm) {
         AlertDialog(onDismissRequest = { confirm = false },title = { Text("Очистить выученное?") },
             text = { Text("Запомненные слова и счётчики будут удалены. Слова, добавленные вручную, сохранятся.") },

@@ -23,3 +23,8 @@ internal fun commonWords(language: Language, source: String): List<String> {
     }
     return result
 }
+
+internal fun readPredictions(lines: Sequence<String>): Map<String,List<String>> =
+    lines.filter { it.isNotBlank() }.associate { line ->
+        line.substringBefore(' ') to line.substringAfter(' ').split(' ')
+    }

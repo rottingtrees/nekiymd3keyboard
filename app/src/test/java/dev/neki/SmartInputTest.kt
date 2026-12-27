@@ -4,6 +4,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SmartInputTest {
+    @Test fun learningRanksRepeatedWordsAndPairsWithoutLeakingIntoPrivateMode() {
+        var words = setOf("2:море","2:мост")
+        var pairs = setOf("2:ru:вижу:море","2:ru:вижу:мост")
+        words = learnWord(words,"Мост")
+        pairs = learnPair(pairs,Language.RU,"вижу","мост")
+        val d = LocalDictionary(WordIndex(listOf("молоко","мороженое"),LetterLayout(Language.RU)))
+        d.learned = learnedEntries(words)
+        d.learnedNext = nextWords(pairs,Language.RU)
+        assertEquals("мост",d.suggest("вижу ").words.first())
+        assertEquals("мост",d.suggest("мо").words.first())
+        assertEquals("мост",d.suggest("некинеки ").words.first())
+        assertFalse("мост" in d.builtIn.suggest("вижу ").words)
+    }
+
     @Test fun usesContextForSimilarSwipePaths() {
         val words = WordIndex(listOf("to","too","two","про","просто"))
         val path = "to".map { requireNotNull(Glide.center(it)) }

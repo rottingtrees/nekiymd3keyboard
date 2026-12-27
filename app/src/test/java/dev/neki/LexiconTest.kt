@@ -6,6 +6,23 @@ import org.junit.Test
 import java.io.File
 
 class LexiconTest {
+    @Test fun suggestionsFillThreeSlotsWithoutChangingCorrections() {
+        val assets = listOf(File("src/main/assets"),File("app/src/main/assets")).first { it.isDirectory }
+        val raw = JSONObject(assets.resolve("words.json").readText())
+        for ((lang,phrase,first) in listOf(Triple(Language.RU,"думаю ","что"),Triple(Language.EN,"want ","to"))) {
+            val pairs = assets.resolve("predictions/${lang.code}.txt").useLines { readPredictions(it) }
+            val dict = LocalDictionary(WordIndex(commonWords(lang,raw.getString(lang.code)),LetterLayout(lang),pairs))
+            assertEquals(first,dict.suggest(phrase).words.first())
+            for (text in listOf(phrase,phrase + first.first(),if (lang == Language.RU) "некинеки " else "nekineki ")) {
+                val result = dict.suggest(text,autoCorrect = true)
+                assertEquals(text,3,result.words.distinct().size)
+                assertEquals(text.endsWith(' '),result.nextWord)
+                assertNull(result.correction)
+            }
+            assertTrue(dict.suggest(phrase,predict = false).words.isEmpty())
+        }
+    }
+
     @Test fun specificPhraseOutranksAnAmbiguousLearnedPair() {
         val assets = listOf(File("src/main/assets"),File("app/src/main/assets")).first { it.isDirectory }
         val raw = JSONObject(assets.resolve("words.json").readText())

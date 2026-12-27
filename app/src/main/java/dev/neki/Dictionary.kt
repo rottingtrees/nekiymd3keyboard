@@ -6,7 +6,8 @@ interface Dictionary {
 }
 
 // Only the public word list is shared. Personal entries belong to the IME instance.
-class WordIndex(words: List<String>,val layout: LetterLayout? = null) {
+class WordIndex(words: List<String>,val layout: LetterLayout? = null,
+                val predictions: Map<String,List<String>> = emptyMap()) {
     val rank: Map<String,Int> = HashMap<String,Int>(words.size*4/3+1).apply {
         words.forEachIndexed { i, word -> put(word,i) }
     }
@@ -329,7 +330,25 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         val previous = if (predict && stem.endsWith(' ')) stem.substringAfterLast('\n').trimEnd().takeLastWhile(Char::isLetter).lowercase() else ""
         val context = if (previous.isEmpty()) noContext else continuations(previous, stem)
         val next = context.words
-        if (key.isEmpty()) return Hints(next.take(3), nextWord = next.isNotEmpty())
+        // Statistical and generic fallbacks only affect suggestions, never correction.
+        val related = index.predictions[previous].orEmpty()
+        if (key.isEmpty()) {
+            if (previous.isEmpty()) return Hints()
+            val options = linkedSetOf<String>()
+            fun include(words: Iterable<String>) {
+                for (word in words) {
+                    if (options.size == 3) break
+                    if (!word.equals(previous,true) && options.none { it.equals(word,true) }) options.add(word)
+                }
+            }
+            include(next)
+            include(related)
+            if (language?.accepts(previous) == true) {
+                include(learned)
+                include(fallback[language].orEmpty())
+            }
+            return Hints(options.toList(), nextWord = options.isNotEmpty())
+        }
         val local = personalIndex
         val common = if (key.length == 1) index.byInitial[key.first()] else index.starting(key)
         val result = mutableListOf<String>()
@@ -350,14 +369,23 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         val correction = automatic ?: correct(prefix)
         automatic?.let { add(it) }
         fill(local.values)
+        fill(next)
+        fill(related)
         fill(learned)
         correction?.let { add(it) }
-        fill(next)
         // For unknown words consider one insertion, deletion or keyboard
         // neighbour. Ambiguous matches are suggestions only.
         val fuzzy = key.length in 4..18 && key !in rank && key !in local && key !in learned && automatic == null
         fill(common.orEmpty())
         if (fuzzy && result.size < 3) neighbours(key,next).forEach(::add)
+        // Include inflections with the same stem when full-prefix matches run out.
+        if (predict && result.size < 3 && key.length in 4..24 && key in rank) {
+            val stemLength = maxOf(3,key.length-2)
+            for (candidate in common.orEmpty()) {
+                if (result.size == 3) break
+                if (candidate.regionMatches(0,key,0,stemLength)) add(candidate)
+            }
+        }
         return Hints(result, correction = automatic)
     }
 
@@ -478,6 +506,13 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
             "hello world", "hello there", "happy birthday", "happy new year", "have a good day",
             "I think", "I will", "I need", "I love you", "I am", "I have", "I want", "you are"
         ).associateBy { it.replace(" ","").lowercase() }
+
+        val fallback = mapOf(
+            Language.RU to "и в на не что", Language.EN to "the and to is for",
+            Language.UK to "і в на не що", Language.BE to "і ў на не што",
+            Language.KK to "және да мен үшін бұл", Language.DE to "und die der ist das",
+            Language.FR to "et de la le pour", Language.ES to "y de la el que"
+        ).mapValues { it.value.split(' ') }
 
         val localized = mapOf(
             Language.UK to "добрий:день ранок вечір|як:справи ти|будь:ласка|дуже:дякую добре|до:зустрічі завтра|гарного:дня вечора|я:хочу буду тебе",
