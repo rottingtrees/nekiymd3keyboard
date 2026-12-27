@@ -91,9 +91,10 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         automaticCorrection(word,level,before,null)
 
     private fun automaticCorrection(word: String, level: Int, before: String, next: Continuations?): String? {
-        if (word.length !in 3..24 || word.drop(1).any(Char::isUpperCase)) return null
+        if (word.length !in 2..24 || word.drop(1).any(Char::isUpperCase)) return null
         val key = word.lowercase()
         if (key in personalIndex || key in learned || pairedIndex?.rank?.containsKey(key) == true) return null
+        if (key.length == 2) return shortCorrection(key,word,level,before,next)
         if (key in rank && key !in safeTypos) return null
         // A missing inflected form in the frequency list is not evidence
         // for changing a reflexive verb's gender or number.
@@ -136,7 +137,40 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
             }
             return singleEdit(key,level)?.let { matchCase(it,word) }
         }
+        if (key.length == 3 && key !in fixes) return shortCorrection(key,word,level,before,next)
         return correction(word,level == 2)
+    }
+
+    // No deletion/insertion guesses for tiny tokens. Even one missing letter
+    // can turn an ordinary particle into a different, equally frequent word.
+    private fun shortMatches(key: String): List<String> {
+        val layout = index.layout ?: return emptyList()
+        val candidates = shortWords[layout.language]?.get(key.length) ?: return emptyList()
+        if (!layout.language.accepts(key) || key.all { it == key.first() }) return emptyList()
+        return candidates.filter { it in rank && it != key && contextMatch(key,it) }
+    }
+
+    private fun shortCorrection(key: String, word: String, level: Int, before: String,
+                                next: Continuations?): String? {
+        if (level == 0 || !before.endsWith(word) || !canCorrect(before,word)) return null
+        // The frequency list also contains lowercase forms of acronyms.
+        val conversational = language == Language.RU && key == "нк"
+        if ((key in rank && !conversational) || key in chatTokens) return null
+        val matches = shortMatches(key)
+        if (matches.isEmpty()) return null
+        val previous = before.dropLast(word.length).trimEnd(' ').takeLastWhile(Char::isLetter).lowercase()
+        val options = next?.words ?: if (previous.isEmpty()) emptyList()
+            else continuations(previous,before.dropLast(word.length)).words
+        val contextual = matches.singleOrNull { it in options }
+        val choice = contextual ?: when {
+            conversational && "ну" in matches -> "ну"
+            // A clipped four-letter word can look like a mistyped particle.
+            key.length == 3 && (index.starting(key).any { it.length == 4 && it.startsWith(key) } ||
+                index.ending(key).any { it.length == 4 && it.endsWith(key) }) -> null
+            matches.size == 1 -> matches.first()
+            else -> null
+        }
+        return choice?.let { matchCase(it,word) }
     }
 
     // One edit preserves either the first or the last pair (except a
@@ -376,6 +410,11 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         // For unknown words consider one insertion, deletion or keyboard
         // neighbour. Ambiguous matches are suggestions only.
         val fuzzy = key.length in 4..18 && key !in rank && key !in local && key !in learned && automatic == null
+        if (result.size < 3 && key.length in 2..3 && key !in local && key !in learned &&
+            (key !in rank || key == "нк" || key.length == 2 && key !in index.frequent) &&
+            prefix.drop(1).none(Char::isUpperCase)) {
+            shortMatches(key).forEach(::add)
+        }
         fill(common.orEmpty())
         if (fuzzy && result.size < 3) neighbours(key,next).forEach(::add)
         // Include inflections with the same stem when full-prefix matches run out.
@@ -506,6 +545,18 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
             "hello world", "hello there", "happy birthday", "happy new year", "have a good day",
             "I think", "I will", "I need", "I love you", "I am", "I have", "I want", "you are"
         ).associateBy { it.replace(" ","").lowercase() }
+
+        val chatTokens = setOf("кек","лол","ага","угу","пж","пжл","спс","хз","мб","ок","чел","чё","щас",
+            "lol","omg","idk","brb","thx","pls","ok","btw")
+        val shortWords = mapOf(
+            Language.RU to ("ну не ни да же ли бы уж то вот ещё еще аж как что где чем так нет тут там " +
+                "на по из за от до во со об ко для без при под над про или но иль раз " +
+                "он мы ты вы их её ее им ей те та ту это она оно они его ему мне нас вас кто все всё уже " +
+                "вон ка де мол чай ан ой ах ох эх эй ого увы ибо " +
+                "эту эти тот тем том той тех чья чей сам вам нам них ею был"),
+            Language.EN to ("to of in on at by or as if so no up is it he we me my be do am us an go " +
+                "the and but for not you she his her was are did has had can out how why who now too yes all our its any nor off may yet per via ago one two try get let")
+        ).mapValues { (_,words) -> words.split(' ').distinct().groupBy { it.length } }
 
         val fallback = mapOf(
             Language.RU to "и в на не что", Language.EN to "the and to is for",

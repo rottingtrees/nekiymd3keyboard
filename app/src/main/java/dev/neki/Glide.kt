@@ -170,12 +170,19 @@ object Glide {
             best.add(if (slot < 0) best.size else slot,word to cost)
             if (best.size > 3) best.removeAt(3)
         }
+        // The initial key is anchored by the touch handler. The release point
+        // can drift during lift-off, so let the complete path outweigh it.
+        val releaseWeight = when (layout?.language) {
+            Language.RU, Language.EN -> .10f
+            else -> .28f
+        }
+        fun endpointCost(start: Float, end: Float) = .28f*start*start + releaseWeight*end*end
         fun endpoints(first: Char,last: Char): Float? {
             val start = center(first)?.distance(origin) ?: return null
             if (start > 1.28f) return null
             val end = center(last)?.distance(destination) ?: return null
             if (end > 1.5f) return null
-            return .28f*(start*start + end*end)
+            return endpointCost(start,end)
         }
         fun local(word: String,prior: Float) {
             if (word.length !in 2..24 || !accepts(word.first())) return
@@ -193,7 +200,7 @@ object Glide {
             for ((end,bucket) in groups) {
                 val finish = (center(end) ?: continue).distance(destination)
                 if (finish > 1.5f) continue
-                buckets.add(.28f*(start*start + finish*finish) to bucket)
+                buckets.add(endpointCost(start,finish) to bucket)
             }
         }
         buckets.sortBy { it.first }

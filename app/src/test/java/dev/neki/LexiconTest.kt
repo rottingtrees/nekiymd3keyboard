@@ -6,6 +6,40 @@ import org.junit.Test
 import java.io.File
 
 class LexiconTest {
+    @Test fun shortFunctionWordsRespectCasePersonalEntriesAndContext() {
+        val assets = listOf(File("src/main/assets"),File("app/src/main/assets")).first { it.isDirectory }
+        val raw = JSONObject(assets.resolve("words.json").readText())
+        for ((lang,cases) in mapOf(
+            Language.RU to mapOf("нк" to "ну","Нк" to "Ну","нц" to "ну","жн" to "же",
+                "бй" to "бы","лп" to "ли","нч" to "на","чро" to "что","нкт" to "нет"),
+            Language.EN to mapOf("thd" to "the","ajd" to "and","fkr" to "for")
+        )) {
+            val d = LocalDictionary(WordIndex(commonWords(lang,raw.getString(lang.code)),LetterLayout(lang)))
+            for ((typo,fix) in cases) {
+                assertEquals(typo,fix,d.automaticCorrection(typo))
+                assertEquals(typo,fix,d.suggest(typo,autoCorrect = true).correction)
+                assertEquals(fix,d.suggest(typo,autoCorrect = true).words.first())
+                assertNull(d.automaticCorrection(typo.uppercase()))
+                assertNull(d.automaticCorrection(typo,0))
+                assertNull(d.automaticCorrection(typo,1,"@$typo"))
+            }
+            if (lang == Language.RU) {
+                assertNull(d.automaticCorrection("НК"))
+                assertNull(d.automaticCorrection("бы"))
+                assertNull(d.automaticCorrection("кек"))
+                assertNull(d.automaticCorrection("пж"))
+                assertNull(d.automaticCorrection("жк"))
+                assertTrue("же" in d.suggest("жк").words)
+                assertNull(d.automaticCorrection("нк",1,"коднк"))
+                assertEquals("не",d.automaticCorrection("нк",1,"я нк"))
+                assertEquals("не",d.suggest("я нк",autoCorrect = true).correction)
+                assertTrue("ну" in d.suggest("нк",autoCorrect = false).words)
+            }
+            d.personal = cases.keys
+            for (typo in cases.keys) assertNull(d.automaticCorrection(typo))
+        }
+    }
+
     @Test fun suggestionsFillThreeSlotsWithoutChangingCorrections() {
         val assets = listOf(File("src/main/assets"),File("app/src/main/assets")).first { it.isDirectory }
         val raw = JSONObject(assets.resolve("words.json").readText())
@@ -184,7 +218,7 @@ class LexiconTest {
             val index = WordIndex(words,layout)
             val dictionary = LocalDictionary(index)
             // These common typos already occur in the frequency list.
-            val exceptions = mapOf("teh" to "the","becuase" to "because","helo" to "hello",
+            val exceptions = mapOf("нк" to "ну","teh" to "the","becuase" to "because","helo" to "hello",
                 "вобще" to "вообще","recieve" to "receive","definately" to "definitely",
                 "seperate" to "separate","occured" to "occurred")
             for (word in words) assertEquals(word,exceptions[word],dictionary.automaticCorrection(word))

@@ -4,6 +4,25 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TouchEdgesTest {
+    @Test fun shortVerticalCrossingsMustLandInsideANeighbour() {
+        for (split in listOf(false,true)) {
+            val rows = TouchEdges(LetterLayout(Language.RU),split).rows
+            val key = rows[1][3]
+            assertTrue(key.near(.5f,.06f))
+            assertEquals('к',key.letter(.5f,.06f,.52f,-.19f))
+            assertEquals('с',key.letter(.5f,.96f,.55f,1.18f))
+            assertNull(key.letter(.5f,.5f,.52f,-.2f))
+            assertNull(key.letter(.5f,.05f,.52f,-.04f))
+            assertNull(key.letter(.5f,.05f,.52f,-.45f))
+            assertNull(key.letter(.5f,.05f,.9f,-.2f))
+            assertNull(rows[1].first().letter(.5f,.96f,.5f,1.18f))
+            assertFalse(rows.first().first().near(.5f,.02f))
+        }
+        val en = TouchEdges(LetterLayout(Language.EN),false)
+        assertEquals('w',en.rows[1][1].letter(.5f,.05f,.48f,-.2f))
+        assertNull(en.rows[1][4].letter(.5f,.05f,.5f,-.2f))
+    }
+
     @Test fun centersAreImmediateAndOnlyClearCrossingsChangeLetters() {
         val keys = TouchEdges(LetterLayout(Language.RU),false)
         val key = keys.rows[1][1]
