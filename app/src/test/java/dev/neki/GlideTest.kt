@@ -7,6 +7,30 @@ class GlideTest {
     private val index = WordIndex(listOf("привет","пример","привезти","пока","hello","help","held","world","word"))
     private fun path(word: String) = word.map { requireNotNull(Glide.center(it)) }
 
+    @Test fun unmatchedGesturesKeepTurnsAndRespectCustomRows() {
+        val layout = LetterLayout(Language.EN,english.map { it.reversed() })
+        fun point(c: Char) = layout.center(c)!!
+        val dense = buildList {
+            add(point('q'))
+            for ((a,b) in "qpq".zipWithNext()) for (i in 1..50) {
+                add(Knot(point(a).x + (point(b).x-point(a).x)*i/50,0f))
+            }
+        }
+        assertEquals("qpq",Glide.traceLetters(dense,layout))
+        assertEquals("qzp",Glide.traceLetters("qzp".map(::point),layout))
+        assertNull(Glide.traceLetters(listOf(point('q'),point('q')),layout))
+        assertNull(Glide.traceLetters(listOf(point('q'),Knot(Float.NaN,0f)),layout))
+        val empty = LocalDictionary(WordIndex(emptyList(),layout))
+        assertEquals(listOf("qpq"),empty.glide(dense,false,""))
+    }
+
+    @Test fun looseShapeMatchKeepsTheLiteralChoice() {
+        val layout = LetterLayout(Language.EN)
+        val dictionary = LocalDictionary(WordIndex(listOf("hello"),layout))
+        assertEquals(listOf("hello","hxlo"),dictionary.glide(path("hxlo"),false,""))
+        assertEquals(listOf("hzo"),dictionary.glide(path("hzo"),false,""))
+    }
+
     @Test fun longTraceKeepsLateTurns() {
         val trace = mutableListOf<Knot>()
         repeat(1200) { Glide.append(trace,Knot(it.toFloat(),0f)) }

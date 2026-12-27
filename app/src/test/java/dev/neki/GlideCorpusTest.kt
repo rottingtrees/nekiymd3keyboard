@@ -72,6 +72,35 @@ class GlideCorpusTest {
         }
     }
 
+    @Test fun distinguishRussianReflexiveEndings() {
+        val assets = listOf(File("src/main/assets"),File("app/src/main/assets")).first { it.isDirectory }
+        val lang = Language.RU
+        val layout = LetterLayout(lang)
+        val words = commonWords(lang,JSONObject(assets.resolve("words.json").readText()).getString("ru"))
+        val dictionary = LocalDictionary(WordIndex(words,layout))
+        val random = Random(9)
+        for (word in listOf("появилось","появились")) {
+            val keys = word.map { layout.center(it)!! }
+            assertEquals(word,dictionary.glide(keys,true,"").first())
+            var correct = 0
+            repeat(500) {
+                val trace = keys.mapIndexed { i,k ->
+                    if (i == 0) k else Knot(k.x+random.nextFloat()-.5f,k.y+random.nextFloat()*.8f-.4f)
+                }
+                val dense = buildList {
+                    add(trace.first())
+                    for ((a,b) in trace.zipWithNext()) {
+                        val steps = 1+(a.distance(b)*5).toInt()
+                        for (i in 1..steps) add(Knot(a.x+(b.x-a.x)*i/steps,a.y+(b.y-a.y)*i/steps))
+                    }
+                }
+                if (dictionary.glide(dense,true,"").firstOrNull() == word) correct++
+            }
+            println("$word: $correct / 500")
+            assertTrue(word,correct >= 450)
+        }
+    }
+
     private fun jitter(keys: List<Knot>,random: Random): List<Knot> = buildList {
         fun noise() = random.nextFloat() - .5f
         val offset = keys.mapIndexed { i,p ->

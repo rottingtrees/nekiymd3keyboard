@@ -94,6 +94,13 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         val key = word.lowercase()
         if (key in personalIndex || key in learned || pairedIndex?.rank?.containsKey(key) == true) return null
         if (key in rank && key !in safeTypos) return null
+        // A missing inflected form in the frequency list is not evidence
+        // for changing a reflexive verb's gender or number.
+        if ((language == Language.RU || language == null) && key.length >= 5 &&
+            (key.endsWith("лось") || key.endsWith("лись") || key.endsWith("лась") || key.endsWith("лся"))) {
+            val stem = key.dropLast(if (key.endsWith("лся")) 2 else 3)
+            if (listOf("ось","ись","ась","ся").any { stem + it in rank }) return null
+        }
         if (key !in rank) conversion?.convert(word)?.let { return it }
         if (level == 0) return if (key in fixes) correction(word,false) else null
         if ((language == Language.RU || language == Language.EN) && language.accepts(key)) {
@@ -416,6 +423,11 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
             "really right there would could should people about think great sorry always " +
             "before after because where going world").split(' ').toSet()
         val fixes = mapOf(
+            "спсибо" to "спасибо", "спаибо" to "спасибо", "пажалуйста" to "пожалуйста",
+            "сичас" to "сейчас", "вобще" to "вообще", "почиму" to "почему",
+            "врятли" to "вряд ли", "врядли" to "вряд ли", "всетаки" to "всё-таки",
+            "definatly" to "definitely", "thansk" to "thanks", "becasue" to "because",
+            "probaly" to "probably", "diffrent" to "different", "occured" to "occurred",
             "привт" to "привет", "привкт" to "привет", "привеь" to "привет",
             "здраствуйте" to "здравствуйте", "канешно" to "конечно",
             "почемуто" to "почему-то", "потомучто" to "потому что", "незнаю" to "не знаю",
@@ -445,6 +457,7 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         // Only explicit word boundaries. Splitting arbitrary dictionary pairs
         // would break names and compounds. Known and personal words win above.
         val joinedPhrases = listOf(
+            "то есть", "как будто", "не смогу", "не хватает", "ты же", "я же",
             "как дела", "как ты", "как у тебя", "как у вас", "привет всем", "всем привет",
             "доброе утро", "добрый день", "добрый вечер", "спокойной ночи", "хорошего дня",
             "спасибо большое", "большое спасибо", "спасибо за", "до завтра", "до встречи",
@@ -467,7 +480,8 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
             Language.FR to "comment:ça allez|comment ça:va|ça:va marche|merci:beaucoup pour|je:suis vais veux|bonne:journée nuit|à:demain bientôt",
             Language.ES to "buenos:días|buenas:tardes noches|cómo:estás está|muchas:gracias|hasta:mañana luego|yo:soy quiero tengo|que:tal es"
         ).mapValues { (_,line) -> line.split('|').associate { it.substringBefore(':') to it.substringAfter(':').split(' ') } }
-        val safeTypos = setOf("helo","teh","adn","tahnk","thnaks","helllo","woudl","becuase",
+        val safeTypos = setOf("вобще","recieve","definately","seperate","occured",
+            "helo","teh","adn","tahnk","thnaks","helllo","woudl","becuase",
             "превет","привте","првиет","спасбо","сегодян","сейчса","потмоу")
         val adjacent = buildMap<Char,String> {
             for (layout in listOf(listOf("йцукенгшщзх","фывапролджэ","ячсмитьбю"),

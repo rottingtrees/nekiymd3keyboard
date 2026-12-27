@@ -113,12 +113,15 @@ object Glide {
         val path = filtered(trace)
         var length = 0f
         for (i in 1 until path.size) length += path[i].distance(path[i-1])
-        if (!length.isFinite() || length < .65f) return emptyList()
+        if (!length.isFinite()) return emptyList()
+        if (length < .65f) return listOfNotNull(layout?.let { traceLetters(trace,it) })
         sample(path.size,length,{ path[it] }) { i,x,y ->
             raw[i] = x
             raw[i+1] = y
         }
         val best = ArrayList<Pair<String,Float>>(4)
+        // A looser shape match is only used when the normal shortlist is empty.
+        val limit = if (layout == null) 2.25f else 3.25f
         val origin = trace.first()
         val destination = path.last()
         val contextWords = context.take(6).toSet()
@@ -127,7 +130,7 @@ object Glide {
             if (model <= 0f || model > length*2+2 || model < length*.4f) return
             val boost = if (word in contextWords) .16f else 0f
             val base = endpointCost + prior - boost + .19f*abs(model-length)/(length+1f)
-            val budget = ((if (best.size == 3) best.last().second else 2.25f) - base)*24f
+            val budget = ((if (best.size == 3) best.last().second else limit) - base)*24f
             if (budget <= 0f) return
             var error = 0f
             sample(word.length,model,{ center(word[it]) ?: return }) { i,x,y ->
@@ -147,7 +150,7 @@ object Glide {
                 if (error > budget) return
             }
             val cost = error/24f + base
-            if (cost > 2.25f || (best.size == 3 && best.last().second <= cost)) return
+            if (cost > limit || (best.size == 3 && best.last().second <= cost)) return
             if (best.any { it.first == word }) return
             val slot = best.indexOfFirst { it.second > cost }
             best.add(if (slot < 0) best.size else slot,word to cost)
@@ -190,6 +193,116 @@ object Glide {
                     score(word,bucket.priority[i],bucket.length[i],cost)
             }
         }
-        return best.map { it.first }
+        if (layout == null) return best.map { it.first }
+        if (best.isEmpty() || best.first().second > 2.25f) {
+            val letters = traceLetters(trace,layout)
+            return (best.take(2).map { it.first } + listOfNotNull(letters)).distinct()
+        }
+        while (best.last().second > 2.25f) best.removeAt(best.lastIndex)
+        return resolveEndings(best,path,layout)
+    }
+
+    // Global path similarity can hide a short turn at the end of a long verb.
+    // Compare the two actual vowel keys in the final part of the gesture.
+    private fun resolveEndings(matches: List<Pair<String,Float>>, path: List<Knot>, layout: LetterLayout): List<String> {
+        val result = matches.mapTo(ArrayList(3)) { it.first }
+        val top = result.first()
+        if (layout.language != Language.RU || result.size < 2 || top.length < 6 ||
+            !(top.endsWith("лось") || top.endsWith("лись") || top.endsWith("лась"))) return result
+        val pos = top.length-3
+        fun alternative(word: String) = word.length == top.length && word.regionMatches(0,top,0,pos) &&
+            word.endsWith("сь") && word[pos] in "оаи"
+        if ((1..result.lastIndex).none { alternative(result[it]) }) return result
+        val start = layout.center('л') ?: return result
+        val finish = layout.center('с') ?: return result
+        val last = layout.center('ь') ?: return result
+        val turns = turningPoints(path,.08f)
+        fun distance(word: String): Float {
+            val vowel = layout.center(word[pos]) ?: return Float.MAX_VALUE
+            val offset = last.distance(finish)+finish.distance(vowel)
+            val span = start.distance(vowel)+1f
+            var travelled = 0f
+            var minimum = Float.MAX_VALUE
+            for (i in path.lastIndex downTo 0) {
+                if (i < path.lastIndex) travelled += path[i].distance(path[i+1])
+                if (travelled > offset+span) break
+                val passing = !turns[i] && path[i].distance(path[i-1]) < .8f
+                val score = path[i].distance(vowel)+.12f*abs(travelled-offset) + if (passing) .39f else 0f
+                minimum = minOf(minimum,score)
+            }
+            return minimum
+        }
+        var winner = 0
+        var score = distance(top)
+        for (i in 1..result.lastIndex) {
+            val other = result[i]
+            if (!alternative(other)) continue
+            val cost = distance(other) + (matches[i].second-matches[0].second)
+            if (cost+.15f < score) {
+                score = cost
+                winner = i
+            }
+        }
+        if (winner > 0) result.add(0,result.removeAt(winner))
+        return result
+    }
+
+    // Preserve turns, not every key crossed on a straight segment. Sparse
+    // samples already represent individual positions. Work in layout units.
+    internal fun traceLetters(trace: List<Knot>, layout: LetterLayout): String? {
+        if (trace.size < 2 || trace.any { !it.x.isFinite() || !it.y.isFinite() }) return null
+        val keep = turningPoints(trace,.40f)
+        val text = StringBuilder()
+        for (i in trace.indices) {
+            if (!keep[i] && (trace[i].distance(trace[i-1]) < .8f || trace[i].distance(trace[i+1]) < .8f)) continue
+            val point = trace[i]
+            val row = layout.rows[(point.y+.5f).toInt().coerceIn(0,layout.rows.lastIndex)]
+            val letter = row.minBy { abs(layout.center(it)!!.x-point.x) }
+            if (text.lastOrNull() != letter) text.append(letter)
+            if (text.length == 64) break
+        }
+        return text.toString().takeIf { it.length >= 2 }
+    }
+
+    private fun turningPoints(trace: List<Knot>, tolerance: Float): BooleanArray {
+        val keep = BooleanArray(trace.size)
+        keep[0] = true
+        keep[trace.lastIndex] = true
+        fun simplify(a: Int,b: Int,depth: Int) {
+            if (b <= a+1 || depth == 0) return
+            val start = trace[a]
+            val dx = trace[b].x-start.x
+            val dy = (trace[b].y-start.y)*1.45f
+            val square = (dx*dx+dy*dy).coerceAtLeast(.0001f)
+            var farthest = tolerance*tolerance
+            var pivot = -1
+            for (i in a+1 until b) {
+                val x = trace[i].x-start.x
+                val y = (trace[i].y-start.y)*1.45f
+                val t = ((x*dx+y*dy)/square).coerceIn(0f,1f)
+                val error = (x-t*dx)*(x-t*dx)+(y-t*dy)*(y-t*dy)
+                if (error > farthest) { farthest = error; pivot = i }
+            }
+            if (pivot < 0) return
+            keep[pivot] = true
+            simplify(a,pivot,depth-1)
+            simplify(pivot,b,depth-1)
+        }
+        // A reversal along a straight row has zero perpendicular error.
+        // Split at a U-turn before simplifying the remaining curves.
+        var begin = 0
+        for (i in 1 until trace.lastIndex) {
+            val a = trace[i-1]
+            val b = trace[i]
+            val c = trace[i+1]
+            val dot = (b.x-a.x)*(c.x-b.x)+(b.y-a.y)*(c.y-b.y)
+            if (dot < -.015f && b.distance(trace[begin]) > tolerance) {
+                keep[i] = true
+                simplify(begin,i,32)
+                begin = i
+            }
+        }
+        simplify(begin,trace.lastIndex,32)
+        return keep
     }
 }

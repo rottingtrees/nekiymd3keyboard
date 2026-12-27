@@ -25,6 +25,18 @@ class LexiconTest {
         }
     }
 
+    @Test fun aMissingVerbFormDoesNotAuthorizeChangingNumberOrGender() {
+        val dictionary = LocalDictionary(WordIndex(listOf("появились","случилось","открылась"),LetterLayout(Language.RU)))
+        for (word in listOf("появилось","Случились","открылось","открылся")) {
+            for (level in 0..2) {
+                assertNull(word,dictionary.automaticCorrection(word,level))
+                assertNull(word,dictionary.suggest("Тут $word",autoCorrect = true,level = level).correction)
+            }
+        }
+        assertEquals("вряд ли",dictionary.automaticCorrection("врятли"))
+        assertEquals("то есть",dictionary.automaticCorrection("тоесть"))
+    }
+
     @Test fun missedSpacesAndTwoSeparateErrors() {
         val assets = listOf(File("src/main/assets"),File("app/src/main/assets")).first { it.isDirectory }
         val raw = JSONObject(assets.resolve("words.json").readText())
@@ -37,7 +49,7 @@ class LexiconTest {
             val layout = LetterLayout(lang)
             val dictionary = LocalDictionary(WordIndex(words,layout))
             val zigzag = if (lang == Language.RU) "йх".repeat(6) else "qp".repeat(6)
-            assertTrue(dictionary.glide(zigzag.map { layout.center(it)!! },!lang.latin,"").isEmpty())
+            assertEquals(zigzag,dictionary.glide(zigzag.map { layout.center(it)!! },!lang.latin,"").first())
             for ((input,expected) in cases) {
                 assertEquals(input,expected,dictionary.automaticCorrection(input))
                 assertEquals(input,expected,dictionary.suggest(input,autoCorrect = true).correction)
@@ -129,8 +141,10 @@ class LexiconTest {
             val layout = LetterLayout(lang)
             val index = WordIndex(words,layout)
             val dictionary = LocalDictionary(index)
-            // These three common typos already occur in the frequency list.
-            val exceptions = mapOf("teh" to "the","becuase" to "because","helo" to "hello")
+            // These common typos already occur in the frequency list.
+            val exceptions = mapOf("teh" to "the","becuase" to "because","helo" to "hello",
+                "вобще" to "вообще","recieve" to "receive","definately" to "definitely",
+                "seperate" to "separate","occured" to "occurred")
             for (word in words) assertEquals(word,exceptions[word],dictionary.automaticCorrection(word))
             for (lengths in listOf(4..6,7..12)) {
                 var total = 0

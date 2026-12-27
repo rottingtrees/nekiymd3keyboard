@@ -63,6 +63,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     private var correctionVersion = -1L
     private var learnedJob: Job? = null
     private var skipCorrection = false
+    private var glideVersion = -1L
     // Main thread only. Never persist a rejection or carry it to another editor.
     private val rejected = LinkedHashMap<String,String>()
     private var learning = false
@@ -642,7 +643,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         val version = buffer.version
         val words = inputWords
         val predict = prefs?.enabled(13) == true
-        val autoCorrect = prefs?.enabled(6) == true
+        val autoCorrect = !skipCorrection && version != glideVersion && prefs?.enabled(6) == true
         val level = prefs?.get(correctionLevel) ?: 1
         lookup = lifecycleScope.launch {
             val math = mathCandidate(text)
@@ -738,8 +739,10 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     }
 
     fun glide(trace: List<Knot>, capital: Boolean, caps: Boolean): Boolean {
-        if (!allowsTypingAssistance || !dictionary.ready) return false
-        val words = if (policy.suggestions) {
+        if (!allowsTypingAssistance) return false
+        val words = if (!dictionary.ready) {
+            listOfNotNull(Glide.traceLetters(trace,layout))
+        } else if (policy.suggestions) {
             inputWords.glide(trace,!layout.language.latin,buffer.before.orEmpty())
         } else listOfNotNull(dictionary.publicGlide(trace,!layout.language.latin))
         val choices = words.map { glideCase(it,capital,caps,prefs?.enabled(8) == true) }
@@ -750,6 +753,9 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         val anchor = buffer.before.orEmpty().takeLast(12)
         val inserted = if (space) " $word" else word
         if (!send(inserted)) return false
+        // A swipe is already a whole word. Space and punctuation must not
+        // run a second, independent spelling correction on that choice.
+        glideVersion = buffer.version
         if (prefs?.get(eraseGlide) != false) lastGlide = GlideEdit(inserted,anchor,buffer.cursor)
         if (prefs?.enabled(12) == true && choices.size > 1) {
             startLookup.cancel()
@@ -853,7 +859,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         rejected.isNotEmpty() && rejected[original.lowercase()]?.equals(replacement,true) == true
 
     private fun correctAtBoundary(before: String, current: String, separator: String): Boolean {
-        if (!policy.suggestions || skipCorrection || prefs?.enabled(6) != true || !canCorrect(before,current)) return false
+        if (!policy.suggestions || skipCorrection || glideVersion == buffer.version || prefs?.enabled(6) != true || !canCorrect(before,current)) return false
         // Reuse the background result, including a negative result. Any edit, change
         // of dictionary, learning state or preferences invalidates it via updateHints.
         val fixed = (if (correctionVersion == buffer.version) hints.correction
