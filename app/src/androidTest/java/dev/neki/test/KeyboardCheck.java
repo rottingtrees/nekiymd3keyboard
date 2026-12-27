@@ -290,7 +290,7 @@ public final class KeyboardCheck extends Instrumentation {
     }
 
     private void checkUpdate(boolean before) {
-        String text = "Neki 2.0.15 · сохранить ★";
+        String text = "Neki 2.0.16 · сохранить ★";
         String replacement = "Neki replacement clip";
         if (before) {
             createMacro("Thanks","ty","Thank you",false);
@@ -1103,8 +1103,31 @@ public final class KeyboardCheck extends Instrumentation {
         openEditor("learned suggestion");
         for (String letter : new String[]{"ф","ы","ж"}) tap(boardControl(letter));
         boardControl("Фыжф");
+        int textType = android.text.InputType.TYPE_CLASS_TEXT;
+        for (int repeat = 0; repeat < 2; repeat++) {
+            openTypedField(textType,0);
+            for (String key : new String[]{"я","Русский","н","а","Русский","ф","ы","ж"}) tap(boardControl(key));
+            tap(boardControl("фыжф"));
+            expectEditor("Я на фыжф ");
+        }
+        openTypedField(textType,0,"Я на ");
+        boardControl("фыжф");
+        for (int repeat = 0; repeat < 2; repeat++) {
+            openTypedField(textType,0);
+            for (String key : new String[]{"н","к","Русский"}) tap(boardControl(key));
+            expectEditor("Ну ");
+            tap(boardControl("Удалить"));
+            expectEditor("Нк");
+        }
+        openTypedField(textType,0);
+        for (String key : new String[]{"н","к","Русский"}) tap(boardControl(key));
+        expectEditor("Нк ");
+        openTypedField(textType,android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        for (String key : new String[]{"н","к","Русский"}) tap(boardControl(key));
+        expectEditor("Ну ");
         openLearningSettings();
         waitFor("one learned word",() -> text("Выучено слов: 1"));
+        waitFor("learned phrase and rejection",() -> text("Фраз: 1 · Исключений: 1"));
         clickText("Очистить выученное");
         AccessibilityNodeInfo confirm = waitFor("clear dialog button",() -> {
             refreshNodes();
@@ -1115,6 +1138,7 @@ public final class KeyboardCheck extends Instrumentation {
         });
         require(confirm.performAction(AccessibilityNodeInfo.ACTION_CLICK),"Clear was not confirmed");
         waitFor("no learned words",() -> text("Выучено слов: 0"));
+        waitFor("cleared personalization",() -> text("Фраз: 0 · Исключений: 0"));
         clickText(toggle);
         Bundle data = new Bundle();
         data.putString("stream","Neki: local learning, suggestion and clearing verified\n");
@@ -1601,7 +1625,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("2.0.16");
+        clickText("2.0.17");
         waitFor("change log",() -> text("Что нового"));
         clickText("Проверить подпись APK");
         waitFor("installed certificate",() -> {

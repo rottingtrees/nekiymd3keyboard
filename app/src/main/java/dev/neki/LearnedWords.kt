@@ -26,6 +26,9 @@ private fun ranked(entries: Set<String>) = entries.asSequence()
     .sortedByDescending { it.first }
     .map { it.second }
 
+internal fun learnedPatternCount(entries: Set<String>) =
+    entries.count { (it.substringBefore(':').toIntOrNull() ?: 0) >= 2 }
+
 internal fun learnWord(entries: Set<String>, raw: String): Set<String> {
     val word = raw.lowercase()
     return if (learnableWord(word)) increment(entries,word) else entries
@@ -46,3 +49,32 @@ internal fun nextWords(entries: Set<String>, language: Language): Map<String,Lis
         .map { it.substring(prefix.length) }
         .groupBy({ it.substringBefore(':') },{ it.substringAfter(':') })
 }
+
+// Context is constructed only from words completed by the user in this session.
+// Never reconstruct it from pasted text or the editor's surrounding text.
+internal data class LearningContext(val last: String, val previous: String? = null) {
+    fun advance(word: String) = LearningContext(word,last)
+}
+
+internal fun learnPhrase(entries: Set<String>, language: Language, context: LearningContext,
+                         word: String): Set<String> {
+    val first = context.previous ?: return entries
+    val second = context.last
+    if (listOf(first,second,word).any { it.length !in 1..32 || !language.accepts(it) }) return entries
+    return increment(entries,"${language.code}:${first.lowercase()} ${second.lowercase()}:${word.lowercase()}")
+}
+
+private fun rejectionKey(language: Language, original: String, replacement: String) =
+    "${language.code}:${original.lowercase()}:${replacement.lowercase()}"
+
+internal fun learnRejection(entries: Set<String>, language: Language, original: String,
+                            replacement: String): Set<String> {
+    if (original.length !in 2..32 || !language.accepts(original) ||
+        replacement.length !in 2..64 || !replacement.all { it.isLetter() || it == ' ' }) return entries
+    val key = rejectionKey(language,original,replacement)
+    return if ("2:$key" in entries) entries else increment(entries,key)
+}
+
+internal fun rejectedTwice(entries: Set<String>, language: Language, original: String,
+                           replacement: String) =
+    entries.isNotEmpty() && "2:${rejectionKey(language,original,replacement)}" in entries

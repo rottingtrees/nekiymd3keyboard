@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import java.io.IOException
@@ -69,7 +70,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     private var learning = false
     private var typedWord = ""
     private var learningState: Preferences = emptyPreferences()
-    private var previousTyped: String? = null
+    private var previousTyped: LearningContext? = null
     private var modelJob: Job? = null
     private var languages = listOf(Language.RU,Language.EN)
     var layout by mutableStateOf(LetterLayout(Language.RU))
@@ -127,7 +128,8 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         learnedJob = lifecycleScope.launch {
             val (words,pairs) = withContext(Dispatchers.Default) {
                 val words = learnedEntries(state[lang.countsKey()].orEmpty()).filterTo(linkedSetOf(),lang::accepts)
-                val pairs = nextWords(state[learnedPairs].orEmpty(),lang)
+                val pairs = nextWords(state[learnedPairs].orEmpty(),lang) +
+                    nextWords(state[learnedPhrases].orEmpty(),lang)
                 if (words.toList() == target.learned.toList() && pairs == target.learnedNext) null else words to pairs
             } ?: return@launch
             if (target !== dictionary || !learning) return@launch
@@ -657,7 +659,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
                 if (dictionaryEnabled && autoCorrect && (answer == null || answer.tail.isNotEmpty())) correctionVersion = version
                 if (answer != null) offers = listOf(answer)
                 val fix = result.correction
-                hints = if (fix != null && rejected.isNotEmpty() &&
+                hints = if (fix != null &&
                     declined(text.takeLastWhile(Char::isLetter),fix)) result.copy(correction = null) else result
             }
             lookup = null
@@ -803,11 +805,14 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
                 prefs?.enabled(6) == true,prefs?.get(correctionLevel) ?: 1).words
         } ?: return
         val replacement = if (swipe == null || prefix.endsWith(' ')) "$word " else word
+        val left = previousTyped
+        val chosen = prefix == typedWord || swipe != null
         resetEdits()
         if (replaceSuffix(prefix,replacement)) {
             autoSpacePending = replacement.endsWith(' ')
             lastGlide = swipe?.alternative(prefix,replacement)
             if (lastGlide != null) glideVersion = buffer.version
+            if (chosen && autoSpacePending) rememberCompletion(left,word)
         }
     }
 
@@ -860,6 +865,10 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
             if (undo.original.all(Char::isLetter)) {
                 rejected[undo.original.lowercase()] = undo.replacement.lowercase()
                 if (rejected.size > 32) rejected.remove(rejected.keys.first())
+                if (undo.manuallyTyped) saveLearning { state,lang ->
+                    state[learnedRejections] = learnRejection(state[learnedRejections].orEmpty(),lang,
+                        undo.original,undo.replacement)
+                }
             }
             skipCorrection = true
             return@writing
@@ -889,7 +898,9 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     }
 
     private fun declined(original: String, replacement: String) =
-        rejected.isNotEmpty() && rejected[original.lowercase()]?.equals(replacement,true) == true
+        (rejected.isNotEmpty() && rejected[original.lowercase()]?.equals(replacement,true) == true) ||
+            (learning && allowHistory && rejectedTwice(learningState[learnedRejections].orEmpty(),
+                layout.language,original,replacement))
 
     private fun correctAtBoundary(before: String, current: String, separator: String): Boolean {
         if (!policy.suggestions || skipCorrection || glideVersion == buffer.version || prefs?.enabled(6) != true || !canCorrect(before,current)) return false
@@ -898,8 +909,9 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         val fixed = (if (correctionVersion == buffer.version) hints.correction
             else inputWords.automaticCorrection(current,prefs?.get(correctionLevel) ?: 1,before)) ?: return false
         if (declined(current,fixed) || !replaceSuffix(current,fixed + separator)) return false
+        val manual = learning && allowHistory && current == typedWord
         resetEdits()
-        pending = Correction(current,fixed,before.dropLast(current.length).takeLast(32),separator)
+        pending = Correction(current,fixed,before.dropLast(current.length).takeLast(32),separator,manual)
         return true
     }
 
@@ -1019,25 +1031,38 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         val current = if ((learning && allowHistory) || (policy.suggestions && prefs?.enabled(6) == true)) before.takeLastWhile(Char::isLetter) else ""
         if (correctAtBoundary(before,current," ")) return
         val learn = learning && allowHistory && current.isNotEmpty() && current == typedWord && canCorrect(before,current)
-        val lang = layout.language
         val left = previousTyped
-        if (send(" ") && learn && lang.accepts(current)) {
-            previousTyped = current
-            lifecycleScope.launch {
-                try {
-                    learningStore.edit { state ->
-                        if (state[learningEnabled] == true) {
-                            val key = lang.countsKey()
-                            state[key] = learnWord(state[key].orEmpty(),current)
-                            if (left != null) state[learnedPairs] = learnPair(state[learnedPairs].orEmpty(),lang,left,current)
-                        }
-                    }
-                } catch (_: IOException) {
-                    // Typing is already committed. Retry learning on the next use.
+        if (send(" ") && learn) rememberCompletion(left,current)
+        lastSpace = now
+    }
+
+    private fun rememberCompletion(left: LearningContext?, word: String) {
+        if (!learning || !allowHistory || word.length !in 1..32 || !layout.language.accepts(word)) return
+        previousTyped = left?.advance(word) ?: LearningContext(word)
+        saveLearning { state,lang ->
+            val key = lang.countsKey()
+            state[key] = learnWord(state[key].orEmpty(),word)
+            if (left != null) {
+                state[learnedPairs] = learnPair(state[learnedPairs].orEmpty(),lang,left.last,word)
+                if (left.previous != null) {
+                    state[learnedPhrases] = learnPhrase(state[learnedPhrases].orEmpty(),lang,left,word)
                 }
             }
         }
-        lastSpace = now
+    }
+
+    private fun saveLearning(update: (MutablePreferences,Language) -> Unit) {
+        if (!learning || !allowHistory) return
+        val lang = layout.language
+        lifecycleScope.launch {
+            try {
+                learningStore.edit { state ->
+                    if (state[learningEnabled] == true) update(state,lang)
+                }
+            } catch (_: IOException) {
+                // Typing is already committed. Retry learning on the next use.
+            }
+        }
     }
 
     fun typeLetter(value: String) {

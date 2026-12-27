@@ -4,6 +4,53 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SmartInputTest {
+    @Test fun personalThreeWordPatternsOverrideDefaultsOnlyForTheirExactContext() {
+        val context = LearningContext("Я").advance("на")
+        var entries = learnPhrase(emptySet(),Language.RU,context,"тренировке")
+        assertTrue(nextWords(entries,Language.RU).isEmpty())
+        entries = learnPhrase(entries,Language.RU,context,"тренировке")
+        assertTrue(nextWords(entries,Language.EN).isEmpty())
+        val d = LocalDictionary(WordIndex(listOf("тебя","тебе","там"),LetterLayout(Language.RU)))
+        d.learnedNext = nextWords(entries,Language.RU) + mapOf("на" to listOf("телефоне"))
+        assertEquals("тренировке",d.suggest("я на ").words.first())
+        assertEquals("тренировке",d.suggest("Я на тр").words.first())
+        assertEquals("телефоне",d.suggest("мы на ").words.first())
+        assertFalse("тренировке" in d.suggest("Я, на ").words)
+        assertFalse("тренировке" in d.suggest("Я\nна ").words)
+        assertFalse("тренировке" in d.builtIn.suggest("я на ").words)
+        assertTrue(d.suggest("я на ",predict = false).words.isEmpty())
+        assertEquals(3,d.suggest("я на ").words.size)
+    }
+
+    @Test fun personalPredictionsDoNotChangeSpellingCorrections() {
+        val d = LocalDictionary(WordIndex(listOf("week","weak"),LetterLayout(Language.EN)))
+        d.learnedNext = mapOf("you next" to listOf("weak"))
+        assertEquals("weak",d.suggest("see you next ").words.first())
+        assertEquals("week",d.suggest("see you next wek",autoCorrect = true).correction)
+        assertEquals("week",d.automaticCorrection("wek",1,"see you next wek"))
+    }
+
+    @Test fun repeatedUndoProtectsOnlyOneLanguageAndReplacement() {
+        val ru = Language.RU
+        val first = learnRejection(emptySet(),ru,"Нк","Ну")
+        assertFalse(rejectedTwice(first,ru,"нк","ну"))
+        val twice = learnRejection(first,ru,"нк","ну")
+        assertTrue(rejectedTwice(twice,ru,"Нк","Ну"))
+        assertFalse(rejectedTwice(twice,ru,"нк","не"))
+        assertFalse(rejectedTwice(twice,Language.UK,"нк","ну"))
+        assertEquals(twice,learnRejection(twice,ru,"Нк","Ну"))
+        assertEquals(twice,learnRejection(twice,ru,"1+2","3"))
+        assertEquals(twice,learnRejection(twice,ru,"имя@домен","имя"))
+    }
+
+    @Test fun phraseMemoryTracksOnlyTheLastTwoCompletedWords() {
+        val context = LearningContext("we").advance("are").advance("going")
+        val entries = learnPhrase(emptySet(),Language.EN,context,"home")
+        assertEquals(setOf("1:en:are going:home"),entries)
+        assertEquals(entries,learnPhrase(entries,Language.EN,context,"домой"))
+        assertEquals(entries,learnPhrase(entries,Language.EN,LearningContext("going"),"home"))
+    }
+
     @Test fun learningRanksRepeatedWordsAndPairsWithoutLeakingIntoPrivateMode() {
         var words = setOf("2:море","2:мост")
         var pairs = setOf("2:ru:вижу:море","2:ru:вижу:мост")

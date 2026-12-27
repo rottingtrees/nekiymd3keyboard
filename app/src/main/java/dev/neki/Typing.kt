@@ -90,7 +90,7 @@ internal data class GlideEdit(val inserted: String, val anchor: String, val end:
 }
 
 data class Correction(val original: String, val replacement: String, val before: String,
-                      val separator: String = " ") {
+                      val separator: String = " ", val manuallyTyped: Boolean = false) {
     val committed get() = replacement + separator
     fun matches(context: String) = context.endsWith(before + committed)
 }

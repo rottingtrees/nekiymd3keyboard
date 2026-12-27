@@ -77,7 +77,7 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
     fun glide(trace: List<Knot>, ru: Boolean, before: String): List<String> {
         val context = before.substringAfterLast('\n').trimEnd()
         val previous = context.takeLastWhile(Char::isLetter).lowercase()
-        val next = if (previous.isEmpty()) emptyList() else continuations(previous,context).words
+        val next = if (previous.isEmpty()) emptyList() else continuations(previous,context).predictions
         return Glide.decode(trace,ru,index,personalIndex.keys,learned,next)
     }
     val ready get() = index.rank.isNotEmpty()
@@ -363,7 +363,7 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         val stem = before.dropLast(prefix.length)
         val previous = if (predict && stem.endsWith(' ')) stem.substringAfterLast('\n').trimEnd().takeLastWhile(Char::isLetter).lowercase() else ""
         val context = if (previous.isEmpty()) noContext else continuations(previous, stem)
-        val next = context.words
+        val next = context.predictions
         // Statistical and generic fallbacks only affect suggestions, never correction.
         val related = index.predictions[previous].orEmpty()
         if (key.isEmpty()) {
@@ -402,8 +402,9 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
             context.takeIf { predict && stem.endsWith(' ') }) else null
         val correction = automatic ?: correct(prefix)
         automatic?.let { add(it) }
+        fill(context.personal)
         fill(local.values)
-        fill(next)
+        fill(context.words)
         fill(related)
         fill(learned)
         correction?.let { add(it) }
@@ -439,7 +440,10 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         return matches.keys.sortedBy { matches[it] }
     }
 
-    private class Continuations(val words: List<String>, val preferred: Int = 0)
+    private class Continuations(val words: List<String>, val preferred: Int = 0,
+                                val personal: List<String> = emptyList()) {
+        val predictions = if (personal.isEmpty()) words else (personal + words).distinct()
+    }
     private val noContext = Continuations(emptyList())
 
     private fun continuations(previous: String, stem: String): Continuations {
@@ -481,7 +485,11 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         result.addAll(learned)
         repeated(false)
         result.addAll(single)
-        return Continuations(result.toList(),specific?.size ?: 0)
+        val options = result.toList()
+        // A habitual completion may outrank a stock phrase in the strip, but
+        // it must not introduce another automatic spelling correction.
+        val personal = if (last >= 1 && context.endsWith(pair)) learnedNext[pair] else null
+        return Continuations(options,specific?.size ?: 0,personal.orEmpty())
     }
 
     private fun sameAlphabet(first: String, second: String): Boolean =
