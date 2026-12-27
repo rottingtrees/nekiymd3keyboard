@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextGeometricTransform
 import androidx.compose.ui.unit.*
@@ -159,7 +160,9 @@ internal fun KeyFace(label: String, alternatives: String, size: Dp, special: Boo
         KeyLabel(label,tint,if (special) 19.sp else letterSize.sp,style.face,style.transform,
             if (special) Modifier else Modifier.offset(style.offsetX,(band * .38f).dp + style.offsetY))
         if (hintBand && alternatives.isNotEmpty()) {
-            Text(alternatives.first().toString(),Modifier.align(Alignment.TopCenter).padding(top = 2.dp).offset(style.tinyX,style.tinyY),
+            // A hint is an alternative action on the key, not a separate tap target.
+            Text(alternatives.first().toString(),Modifier.align(Alignment.TopCenter).padding(top = 2.dp)
+                .offset(style.tinyX,style.tinyY).clearAndSetSemantics { },
                 fontFamily = style.small, fontSize = (smallSize / fontScale).sp,
                 lineHeight = ((smallSize + 1f) / fontScale).sp, color = c.hint, maxLines = 1)
         }

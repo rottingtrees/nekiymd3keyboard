@@ -30,6 +30,8 @@ import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.*
@@ -206,7 +208,16 @@ internal fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
     }
     Box(Modifier.weight(width).height(size)
         .onPlaced { anchor.coordinates = it }
-        .semantics { onClick { host.order.settle(); action(label); true } }
+        .semantics {
+            onClick { host.order.settle(); action(label); true }
+            if (alternatives.isNotEmpty()) customActions = alternatives.map { symbol ->
+                CustomAccessibilityAction("Ввести $symbol") {
+                    host.order.settle()
+                    action(symbol.toString())
+                    true
+                }
+            }
+        }
         .pointerInput(label.lowercase(), alternatives.lowercase(), host, gesture, touch, layout, swipe != null, splitGap, up != null, edge) {
             val immediate = swipe == null && host.order.immediate(host.directEnabled,label,alternatives,special)
             val cursorPitch = host.step.toPx()

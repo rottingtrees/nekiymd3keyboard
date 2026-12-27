@@ -75,10 +75,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
 
     fun nextLanguage() {
         val config = prefs ?: return
-        switchLanguage(config,languages[(languages.indexOf(layout.language)+1)%languages.size])
-    }
-
-    private fun switchLanguage(config: Preferences,target: Language) {
+        val target = languages[(languages.indexOf(layout.language)+1)%languages.size]
         if (target == layout.language) return
         select(config,target)
         if (config[rememberLanguage] == false) return
@@ -99,7 +96,9 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         super.onCurrentInputMethodSubtypeChanged(newSubtype)
         val code = newSubtype?.locale?.substringBefore('_') ?: return
         val target = languages.find { it.code == code } ?: return
-        if (active) switchLanguage(prefs ?: return,target)
+        // Android may send the system locale while binding a new IME. Only
+        // an explicit switch on the keyboard should change the saved layout.
+        if (active) select(prefs ?: return,target)
     }
 
     private fun updatePersonalWords() {

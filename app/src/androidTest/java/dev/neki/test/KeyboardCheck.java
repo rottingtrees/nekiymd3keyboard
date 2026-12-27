@@ -183,7 +183,11 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkCompatibility() {
         openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
-        boardControl("Русский");
+        AccessibilityNodeInfo firstLanguage = waitFor("default space bar",() -> {
+            refreshNodes();
+            return find(keyboard(),n -> "Русский".equals(String.valueOf(n.getText())) || "English".equals(String.valueOf(n.getText())));
+        });
+        require("Русский".equals(String.valueOf(firstLanguage.getText())),"Unexpected initial layout " + firstLanguage.getText());
         tap(boardControl("ф"));
         tap(boardControl("а"));
         expectEditor("Фа");
@@ -1181,7 +1185,9 @@ public final class KeyboardCheck extends Instrumentation {
         openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0,"(готово");
         tap(boardControl("?123"));
         SystemClock.sleep(450);
-        tap(boardControl("!"));
+        PointF exclamation = boardControl("!");
+        require(exclamation.y > boardControl("1").y,"Long-press hint appeared as a standalone key");
+        tap(exclamation);
         expectEditor("(готово! ");
         tap(boardControl(")"));
         expectEditor("(готово!) ");
@@ -1189,6 +1195,18 @@ public final class KeyboardCheck extends Instrumentation {
         SystemClock.sleep(450);
         tap(boardControl("ф"));
         expectEditor("(готово!) Ф");
+        AccessibilityNodeInfo key = waitFor("exclamation as an alternative action",() -> {
+            refreshNodes();
+            return find(keyboard(),n -> n.getActionList().stream()
+                    .anyMatch(a -> "Ввести !".equals(String.valueOf(a.getLabel()))));
+        });
+        for (AccessibilityNodeInfo.AccessibilityAction action : key.getActionList()) {
+            if ("Ввести !".equals(String.valueOf(action.getLabel()))) {
+                require(key.performAction(action.getId()),"Alternative action failed");
+                break;
+            }
+        }
+        expectEditor("(готово!) Ф! ");
         Bundle data = new Bundle();
         data.putString("stream","Neki: disabled auto caps, manual shift and comma spacing verified\n");
         sendStatus(0,data);
