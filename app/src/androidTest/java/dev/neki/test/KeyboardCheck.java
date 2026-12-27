@@ -290,7 +290,7 @@ public final class KeyboardCheck extends Instrumentation {
     }
 
     private void checkUpdate(boolean before) {
-        String text = "Neki 2.0.8 · сохранить ★";
+        String text = "Neki 2.0.9 · сохранить ★";
         String replacement = "Neki replacement clip";
         if (before) {
             createMacro("Thanks","ty","Thank you",false);
@@ -378,18 +378,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void createMacro(String name, String command, String body, boolean auto) {
         launch();
-        if (scenario.equals("before")) {
-            searchSettings("макросы");
-            clickText("Ввод");
-            waitFor("input settings",() -> text("Заглавные в начале предложения"));
-            for (int i = 0; i < 12 && control("Создать макрос") == null; i++) {
-                refreshNodes();
-                AccessibilityNodeInfo list = find(ui.getRootInActiveWindow(),n -> n.isScrollable() &&
-                        (n.getActions() & AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) != 0);
-                if (list != null) list.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
-                SystemClock.sleep(550);
-            }
-        } else findSetting("макросы","Создать макрос");
+        findSetting("макросы","Создать макрос");
         clickText("Создать макрос");
         waitFor("macro dialog",() -> text("Текст шаблона"));
         String[] values = {name,command,body};
@@ -1147,10 +1136,7 @@ public final class KeyboardCheck extends Instrumentation {
     private void setAutoCaps(boolean enabled) {
         launch();
         String title = "Заглавные в начале предложения";
-        if (scenario.equals("before")) {
-            searchSettings("запятой");
-            clickText("Ввод");
-        } else findSetting("регистр",title);
+        findSetting("регистр",title);
         clickText(title);
         waitFor("auto caps " + enabled,() -> {
             AccessibilityNodeInfo toggle = control(title);
@@ -1264,6 +1250,12 @@ public final class KeyboardCheck extends Instrumentation {
         expectEditor("Превет");
         tap(boardControl("Русский"));
         expectEditor("Превет ");
+        openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0,"Доброеутро");
+        boardControl("Доброе утро");
+        tap(boardControl("Русский"));
+        expectEditor("Доброе утро ");
+        tap(boardControl("Удалить"));
+        expectEditor("Доброеутро");
         openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0,"Итого: 2+3");
         boardControl("= 5");
         tap(boardControl("Русский"));
@@ -1317,6 +1309,8 @@ public final class KeyboardCheck extends Instrumentation {
         launch();
         openEditor("glide");
         swipeWord("привет","Привет");
+        swipeWord("йхйхйхйхйхйх","Привет");
+        expectEditor("Привет");
         dragKey("Русский",54);
         boardControl("English");
         SystemClock.sleep(700);
@@ -1575,7 +1569,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("2.0.9");
+        clickText("2.0.10");
         waitFor("change log",() -> text("Что нового"));
         clickText("Проверить подпись APK");
         waitFor("installed certificate",() -> {

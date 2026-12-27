@@ -186,7 +186,7 @@ private fun BoxScope.KeyPreview(host: KeySurface) {
 @Composable
 internal fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
     special: Boolean = false, alternatives: String = "", gesture: String = "",
-    layout: LetterLayout? = null, swipe: ((List<Knot>) -> Boolean)? = null,
+    layout: LetterLayout? = null, swipe: ((List<Knot>) -> Unit)? = null,
     splitGap: Dp = 0.dp, up: ((Int) -> Unit)? = null,
     edge: TouchEdge? = null, adjacentTap: ((String) -> Unit)? = null,
     move: (Int) -> Unit = { error("Unexpected gesture") }, tap: (String) -> Unit) {
@@ -392,7 +392,8 @@ internal fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                                 for (past in change.historical) appendPoint(past.position,false)
                                 appendPoint(change.position,!change.pressed)
                                 if (host.tracing === owner) host.revision++
-                                if (!change.pressed && glide?.invoke(samples) != true) action(currentLabel)
+                                // Once the gesture owns this press, a rejected trace must never become a tap.
+                                if (!change.pressed) glide?.invoke(samples)
                             } else if (choices.isNotEmpty()) {
                                 val start = bubbleLeft(choices.length)
                                 choice = ((center + dx - start) / cell).toInt().coerceIn(choices.indices)

@@ -1,12 +1,12 @@
-# Neki 2.0.9
+# Neki 2.0.10
 
 [Архитектура, готовые функции и план разработки](PROJECT.md)
 
 Стабильная версия для ручной установки на Android 8.0 и новее. Клавиатура работает без доступа к интернету. Восемь раскладок, подсказки на двух языках, свайп-ввод, макросы, редактируемый буфер, конструктор тем и раздельная раскладка для широких экранов.
 
-## Скачать Neki 2.0.9
+## Скачать Neki 2.0.10
 
-[Скачать подписанный APK](https://github.com/rottingtrees/nekiymd3keyboard/releases/download/v2.0.9/Neki-2.0.9.apk) · [Изменения](releases/2.0.9.md) · [Все версии](https://github.com/rottingtrees/nekiymd3keyboard/releases)
+[Скачать подписанный APK](https://github.com/rottingtrees/nekiymd3keyboard/releases/download/v2.0.10/Neki-2.0.10.apk) · [Изменения](releases/2.0.10.md) · [Все версии](https://github.com/rottingtrees/nekiymd3keyboard/releases)
 
 Установите APK напрямую. Обновление поверх 2.0 с постоянной подписью сохраняет данные. У сборок с суффиксом `temporary` сертификат отличается.
 

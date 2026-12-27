@@ -96,7 +96,10 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         if (key in rank && key !in safeTypos) return null
         if (key !in rank) conversion?.convert(word)?.let { return it }
         if (level == 0) return if (key in fixes) correction(word,false) else null
-        if (key !in rank && key.length in 4..18 && word.all(Char::isLetter) && before.length > word.length) {
+        if ((language == Language.RU || language == Language.EN) && language.accepts(key)) {
+            joinedPhrases[key]?.let { return matchCase(it,word) }
+        }
+        if (key !in rank && key.length in 3..18 && word.all(Char::isLetter) && before.length > word.length) {
             val options = next ?: run {
                 val stem = before.dropLast(word.length).trimEnd()
                 val previous = stem.takeLastWhile(Char::isLetter).lowercase()
@@ -104,6 +107,9 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
             }
             var match: String? = null
             for (candidate in options) {
+                // With three letters only recover an internal omission in a familiar phrase.
+                if (key.length == 3 && (candidate.length != 4 || key.first() != candidate.first() ||
+                    key.last() != candidate.last())) continue
                 if (!contextMatch(key,candidate.lowercase())) continue
                 if (match != null) {
                     match = null
@@ -159,20 +165,56 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
     private fun singleEdit(key: String, level: Int): String? {
         var answer: String? = null
         var strongEdit = false
+        var ambiguous = false
         scanEdits(key) { candidate, edit ->
             // A second match makes the first one unsafe, even if it is rare.
             val unique = answer == null
-            answer = if (unique) candidate else null
+            ambiguous = !unique
+            answer = candidate
             strongEdit = edit == Edit.SWAP || edit == Edit.EXTRA
             unique
         }
-        val match = answer ?: return null
+        if (ambiguous) return null
+        val match = answer ?: return doubleEdit(key,level)
         val order = rank.getValue(match)
         if (order >= (if (level == 2) 30000 else 12000)) return null
         if (match.length < 4 || key.length == 4 && order >= 1500) return null
         // Short substitutions and missing letters can be names or fragments.
         if (level == 1 && key.length < 7 && !strongEdit && match !in shortTargets) return null
         return match
+    }
+
+    // Only after ruling out every single edit. Reuse the swipe index to keep
+    // the search local to words with the same first and last letters.
+    private fun doubleEdit(key: String, level: Int): String? {
+        if (key.length < 8) return null
+        val bucket = index.byEndpoints[key.first()]?.get(key.last()) ?: return null
+        var answer: String? = null
+        for (word in bucket.words) {
+            if (word.length !in key.length-1..key.length+1 || word.length < 8) continue
+            if (!twoSlips(key,word,1,1,2)) continue
+            if (answer != null) return null
+            answer = word
+        }
+        return answer?.takeIf { rank.getValue(it) < (if (level == 2) 12000 else 5000) }
+    }
+
+    // Match two separated mistakes. Allow at most one missing or extra key.
+    // Every other change must be an adjacent-key hit or swapped pair.
+    private fun twoSlips(key: String, word: String, from: Int, start: Int, left: Int): Boolean {
+        var i = from
+        var j = start
+        while (i < key.length && j < word.length && key[i] == word[j]) { i++; j++ }
+        if (left == 0) return i == key.length && j == word.length
+        if (i >= key.lastIndex || j >= word.lastIndex || left == 1 && i == from) return false
+        val delta = (key.length-i) - (word.length-j)
+        if (delta == 1 && twoSlips(key,word,i+1,j,left-1)) return true
+        if (delta == -1 && twoSlips(key,word,i,j+1,left-1)) return true
+        if (left == 1 && delta != 0) return false
+        if (i+1 < key.lastIndex && j+1 < word.lastIndex &&
+            key[i] == word[j+1] && key[i+1] == word[j] &&
+            twoSlips(key,word,i+2,j+2,left-1)) return true
+        return neighbour(key[i],word[j]) && twoSlips(key,word,i+1,j+1,left-1)
     }
 
     // A specific phrase or learned pair can disambiguate one nearby key,
@@ -399,6 +441,23 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
             "recieve" to "receive", "adn" to "and", "woudl" to "would", "tommorow" to "tomorrow",
             "becuase" to "because", "pleasr" to "please", "wiht" to "with", "wrold" to "world"
         )
+
+        // Only explicit word boundaries. Splitting arbitrary dictionary pairs
+        // would break names and compounds. Known and personal words win above.
+        val joinedPhrases = listOf(
+            "как дела", "как ты", "как у тебя", "как у вас", "привет всем", "всем привет",
+            "доброе утро", "добрый день", "добрый вечер", "спокойной ночи", "хорошего дня",
+            "спасибо большое", "большое спасибо", "спасибо за", "до завтра", "до встречи",
+            "до свидания", "не могу", "не хочу", "не буду", "не надо", "не знаю", "не работает",
+            "я думаю", "я хочу", "я уже", "я сейчас", "я не знаю", "у меня", "у тебя", "у нас",
+            "что делать", "что такое", "что ты", "во сколько", "мне кажется", "мне нужно",
+            "с днем рождения", "с днём рождения", "с новым годом", "все хорошо", "всё хорошо",
+            "good morning", "good evening", "good afternoon", "how are you", "how do you",
+            "see you", "see you soon", "see you tomorrow", "on my way", "let me know",
+            "thank you", "thank you for", "thanks for", "can you", "could you", "please send",
+            "hello world", "hello there", "happy birthday", "happy new year", "have a good day",
+            "I think", "I will", "I need", "I love you", "I am", "I have", "I want", "you are"
+        ).associateBy { it.replace(" ","").lowercase() }
 
         val localized = mapOf(
             Language.UK to "добрий:день ранок вечір|як:справи ти|будь:ласка|дуже:дякую добре|до:зустрічі завтра|гарного:дня вечора|я:хочу буду тебе",

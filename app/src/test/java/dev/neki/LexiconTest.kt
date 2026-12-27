@@ -25,6 +25,58 @@ class LexiconTest {
         }
     }
 
+    @Test fun missedSpacesAndTwoSeparateErrors() {
+        val assets = listOf(File("src/main/assets"),File("app/src/main/assets")).first { it.isDirectory }
+        val raw = JSONObject(assets.resolve("words.json").readText())
+        for ((lang,cases) in mapOf(
+            Language.RU to mapOf("Какдела" to "Как дела","Доброеутро" to "Доброе утро",
+                "клаваитруа" to "клавиатура","пожлауйтса" to "пожалуйста","клавитруа" to "клавиатура"),
+            Language.EN to mapOf("Howareyou" to "How are you","goodmorning" to "good morning",
+                "onmyway" to "on my way","kyeborad" to "keyboard"))) {
+            val words = commonWords(lang,raw.getString(lang.code))
+            val layout = LetterLayout(lang)
+            val dictionary = LocalDictionary(WordIndex(words,layout))
+            val zigzag = if (lang == Language.RU) "йх".repeat(6) else "qp".repeat(6)
+            assertTrue(dictionary.glide(zigzag.map { layout.center(it)!! },!lang.latin,"").isEmpty())
+            for ((input,expected) in cases) {
+                assertEquals(input,expected,dictionary.automaticCorrection(input))
+                assertEquals(input,expected,dictionary.suggest(input,autoCorrect = true).correction)
+                assertNull(input,dictionary.automaticCorrection(input,0))
+                assertNull(input,dictionary.automaticCorrection(input.uppercase()))
+            }
+            if (lang == Language.RU) {
+                assertEquals("дела",dictionary.automaticCorrection("дла",1,"Как дла"))
+                assertNull(dictionary.automaticCorrection("дла"))
+            }
+            dictionary.personal = cases.keys
+            for (input in cases.keys) assertNull(input,dictionary.automaticCorrection(input))
+        }
+    }
+
+    @Test fun separatedTranspositionsInLongCommonWords() {
+        val assets = listOf(File("src/main/assets"),File("app/src/main/assets")).first { it.isDirectory }
+        val raw = JSONObject(assets.resolve("words.json").readText())
+        for (lang in listOf(Language.RU,Language.EN)) {
+            val words = commonWords(lang,raw.getString(lang.code))
+            val dictionary = LocalDictionary(WordIndex(words,LetterLayout(lang)))
+            var correct = 0
+            var wrong = 0
+            var total = 0
+            for (word in words.take(5000)) {
+                val n = word.length
+                if (n !in 8..16 || word[1] == word[2] || word[n-3] == word[n-2]) continue
+                val input = word.replaceRange(1,3,word.substring(1,3).reversed())
+                    .replaceRange(n-3,n-1,word.substring(n-3,n-1).reversed())
+                total++
+                val fixed = dictionary.automaticCorrection(input) ?: continue
+                if (fixed == word) correct++ else wrong++
+            }
+            val score = "$lang double swaps: $correct recovered, $wrong wrong out of $total"
+            println(score)
+            assertTrue(score,total > 1200 && correct >= total*.95 && wrong < total*.003)
+        }
+    }
+
     // Deterministic middle-of-word errors, independent of device timing and personal data.
     @Test fun measureRecoveryAndWrongReplacementsSeparately() {
         val assets = listOf(File("src/main/assets"),File("app/src/main/assets")).first { it.isDirectory }

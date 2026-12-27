@@ -333,13 +333,11 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                                             layout = layout,edge = edges?.rows?.get(i)?.get(j),
                                             swipe = if (page == 0 && !search && style == null && p[glideEnabled] == true && ime.allowsTypingAssistance) {
                                                 { path ->
-                                                    val accepted = ime.glide(path,upper(),shift == 2)
-                                                    if (accepted) {
+                                                    if (ime.glide(path,upper(),shift == 2)) {
                                                         if (shift == 1) shift = 0
                                                         suppressAuto = false
                                                         last = 0L
                                                     }
-                                                    accepted
                                                 }
                                             } else null, tap = type)
                                     }
