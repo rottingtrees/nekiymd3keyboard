@@ -113,11 +113,14 @@ if [[ -f app-debug-androidTest.apk ]]; then
     fi
     summary=$(grep 'Neki: ' result.txt | sed 's/^.*Neki: //' | cut -c1-490 | tr -d '\r' | paste -sd '|' -)
     if [[ ${BENCH_ONLY:-0} == 1 ]]; then
-        echo "::notice::previous $summary"
+        echo "::notice::${BASELINE_LABEL:-previous} $summary"
     else
         notice "${BUILD_LABEL:-current} $summary"
     fi
     if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+        label=${BUILD_LABEL:-current}
+        if [[ ${BENCH_ONLY:-0} == 1 ]]; then label=${BASELINE_LABEL:-previous}; fi
+        printf '### Neki %s\n\n' "$label" >> "$GITHUB_STEP_SUMMARY"
         grep 'Neki: ' result.txt | sed 's/^.*Neki: /- /' >> "$GITHUB_STEP_SUMMARY"
     fi
 fi

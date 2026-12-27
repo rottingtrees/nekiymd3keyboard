@@ -98,6 +98,16 @@ jobs:
           unzip -tq app-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app-debug.apk
           echo "::notice::$(stat -c%s app-debug.apk) bytes $(sha256sum app-debug.apk)"
+      - name: Compare against the signed 2.0.1 release
+        if: matrix.api == 34 && inputs.compatibility && contains(github.event.head_commit.message, '[compare-2.0.1]')
+        run: |
+          set -euo pipefail
+          [[ "$TEST_CERT" == 5f4f6408b854ebfce441ea1007d2a523bcc74a1af0852a5f169d97cbc2f44737 ]]
+          mkdir -p compare-previous
+          cp app-debug-androidTest.apk compare-previous/
+          curl -fsSL --retry 3 "https://github.com/rottingtrees/nekiymd3keyboard/releases/download/v2.0.1/Neki-2.0.1.apk" -o compare-previous/app-release.apk
+          echo "60abd56b8bba613878543aa350cee60f66a1235d4214c118fec0ecf8a5cadab8  compare-previous/app-release.apk" | sha256sum -c -
+          echo "BASELINE_LABEL=2.0.1" >> "$GITHUB_ENV"
       - name: Allow the runner to use hardware acceleration
         run: sudo chown "$USER" /dev/kvm
       - name: Install and test on Android API ${{ matrix.api }}

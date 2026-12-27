@@ -40,4 +40,4 @@ for phase in before after; do
         exit 1
     fi
 done
-echo "::notice::Neki: in-place update from $previous to $current preserved the selected IME, lower-case preference and Room clipboard"
+echo "::notice::Neki: in-place update from $previous to $current preserved the selected IME, lower-case preference, English layout, bare macro with undo and Room clipboard"

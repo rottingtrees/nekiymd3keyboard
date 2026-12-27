@@ -19,7 +19,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import java.io.IOException
 import android.os.SystemClock
 import kotlinx.coroutines.*
-import org.json.JSONObject
+import android.util.JsonReader
 
 class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, SavedStateRegistryOwner {
     override val lifecycle = LifecycleRegistry(this)
@@ -166,6 +166,8 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
                 }
             }
             dictionary = loaded
+            // Retry a failed asset read on the next field, without blocking typing.
+            if (!loaded.ready) modelJob = null
             updatePersonalWords()
             updateLearnedWords()
             if (learning) updateHints()
@@ -490,6 +492,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
             }
         cadence.reset()
         active = true
+        if (modelJob == null) prefs?.let { select(it,layout.language) }
         requestRefreshRate()
         val collapsed = info.initialSelStart == info.initialSelEnd
         val initial = when {
@@ -525,6 +528,25 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         hints = Hints()
         capitalize = false
         super.onFinishInputView(finishingInput)
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            indexes.trimToSize(1)
+        } else if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            indexes.evictAll()
+            // Never interrupt an active composition or gesture. When the
+            // keyboard is hidden, reload the current model on the next field.
+            if (!active) {
+                modelJob?.cancel()
+                modelJob = null
+                learnedJob?.cancel()
+                dictionary = LocalDictionary(emptyList())
+                correctionVersion = -1L
+            }
+        }
     }
 
     override fun onDestroy() {
@@ -994,13 +1016,29 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         fun wordIndex(ctx: Context,layout: LetterLayout): WordIndex {
             indexes.get(layout)?.let { return it }
             val lang = layout.language
-            val words = if (lang == Language.RU || lang == Language.EN) {
-                val data = JSONObject(ctx.assets.open("words.json").bufferedReader().use { it.readText() })
-                val priority = if (lang == Language.RU) listOf("привет","приветствую","спасибо","пожалуйста",
-                    "хорошо","клавиатура","сегодня","завтра") else listOf("hello","thanks","please","keyboard")
-                (priority + data.getString(lang.code).split(' ')).distinct()
-            } else ctx.assets.open("lexicons/${lang.code}.txt").bufferedReader().use { it.readLines() }
+            val words = try {
+                if (lang == Language.RU || lang == Language.EN) {
+                    commonWords(lang,readCommon(ctx,lang))
+                } else ctx.assets.open("lexicons/${lang.code}.txt").bufferedReader().use { it.readLines() }
+            } catch (failure: IOException) {
+                // Failed reads must not take down the IME or poison the shared cache.
+                android.util.Log.w("Neki","Cannot open bundled ${lang.code} dictionary",failure)
+                return WordIndex(emptyList(),layout)
+            }
             return WordIndex(words,layout).also { indexes.put(layout,it) }
+        }
+
+        // A single file contains two independent lists and their attribution.
+        // Stop at the requested one instead of retaining the whole JSON tree.
+        private fun readCommon(ctx: Context,lang: Language): String {
+            JsonReader(ctx.assets.open("words.json").bufferedReader()).use { reader ->
+                reader.beginObject()
+                while (reader.hasNext()) {
+                    if (reader.nextName() == lang.code) return reader.nextString()
+                    reader.skipValue()
+                }
+            }
+            throw IOException("Missing built-in language ${lang.code}")
         }
     }
 }

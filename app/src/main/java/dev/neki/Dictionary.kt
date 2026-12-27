@@ -7,9 +7,8 @@ interface Dictionary {
 
 // Only the public word list is shared. Personal entries belong to the IME instance.
 class WordIndex(words: List<String>,val layout: LetterLayout? = null) {
-    val rank = run {
-        var i = 0
-        words.associateWith { i++ }
+    val rank: Map<String,Int> = HashMap<String,Int>(words.size*4/3+1).apply {
+        words.forEachIndexed { i, word -> put(word,i) }
     }
     val byInitial = words.groupBy { it.first() }
     // Compute geometry on the dictionary loader thread. Store primitive
@@ -30,12 +29,25 @@ class WordIndex(words: List<String>,val layout: LetterLayout? = null) {
             group.groupBy { it.last() }.mapValues { (_,bucket) -> Bucket(bucket,ranks,layout) }
         }
     }
-    val byPair = words.groupBy { it.take(2) }
-    val byEnding = words.groupBy { it.takeLast(2) }
+    // Pack the first letter in the high bits and a two-letter hash in the
+    // low bits. Cancel HashMap's high-bit fold to keep nearby letters spread
+    // out. The first letter plus the low 16 bits of 31*a+b identify both.
+    private fun pair(word: String, i: Int): Int {
+        if (word.length < 2) return -1
+        val first = word[i].code
+        val hash = (31 * first + word[i+1].code) and 0xffff
+        return (first shl 16) or (hash xor first)
+    }
+
+    private val byPair = words.groupBy { pair(it,0) }
+    private val byEnding = words.groupBy { pair(it,it.length-2) }
+    internal fun starting(key: String) = byPair[pair(key,0)].orEmpty()
+    internal fun ending(key: String) = byEnding[pair(key,key.length-2)].orEmpty()
     val frequent = buildSet {
         var latin = 0
         var cyrillic = 0
         for (word in words) {
+            if (layout != null && latin == 1500) break
             val order = if (layout != null || word.first() in 'a'..'z') latin++ else cyrillic++
             if (order < 1500) add(word)
         }
@@ -156,7 +168,6 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
             if (answer != null && !allowNeighbour && answer !in index.frequent) return null
         }
         if (answer == null && allowNeighbour && key.length >= 6) {
-            val first = key.take(2)
             fun consider(candidate: String): Boolean {
                 if (candidate.length != key.length) return true
                 var i = 0
@@ -167,9 +178,9 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
                 answer = candidate
                 return true
             }
-            for (candidate in index.byPair[first].orEmpty()) if (!consider(candidate)) return null
-            for (candidate in index.byEnding[key.takeLast(2)].orEmpty()) {
-                if (!candidate.startsWith(first) && !consider(candidate)) return null
+            for (candidate in index.starting(key)) if (!consider(candidate)) return null
+            for (candidate in index.ending(key)) {
+                if (!candidate.regionMatches(0,key,0,2) && !consider(candidate)) return null
             }
             val match = answer ?: return null
             if (match !in index.frequent) return null
@@ -209,7 +220,7 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         val next = if (previous.isEmpty()) emptyList() else continuations(previous, stem)
         if (key.isEmpty()) return Hints(next.take(3), nextWord = next.isNotEmpty())
         val local = personalIndex
-        val common = if (key.length == 1) index.byInitial[key.first()] else index.byPair[key.take(2)]
+        val common = if (key.length == 1) index.byInitial[key.first()] else index.starting(key)
         val result = mutableListOf<String>()
         fun add(word: String) {
             if (result.size < 3 && !word.equals(prefix,true) && result.none { it.equals(word,true) }) {
@@ -242,8 +253,6 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
     // For one edit in a word of length >= 4 either its first or last pair
     // survives. Compare those small buckets without building every spelling.
     private fun neighbours(key: String, next: List<String>): List<String> {
-        val left = key.take(2)
-        val right = key.takeLast(2)
         val matches = mutableMapOf<String,Int>()
         fun consider(candidate: String) {
             val delta = candidate.length - key.length
@@ -262,8 +271,8 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
             val boost = if (candidate in next) rank.size else 0
             matches[candidate] = rank.getValue(candidate) + editCost - boost
         }
-        for (candidate in index.byPair[left].orEmpty()) consider(candidate)
-        for (candidate in index.byEnding[right].orEmpty()) if (!candidate.startsWith(left)) consider(candidate)
+        for (candidate in index.starting(key)) consider(candidate)
+        for (candidate in index.ending(key)) if (!candidate.regionMatches(0,key,0,2)) consider(candidate)
         return matches.keys.sortedBy { matches[it] }
     }
 

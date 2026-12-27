@@ -105,6 +105,7 @@ public final class KeyboardCheck extends Instrumentation {
             checkLearning();
             checkPunctuation();
             checkGlide();
+            checkMemoryPressure();
             checkPrivateChat();
             checkProtectedClipboard();
             openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
@@ -287,9 +288,10 @@ public final class KeyboardCheck extends Instrumentation {
     }
 
     private void checkUpdate(boolean before) {
-        String text = "Neki 2.0.3 · сохранить ★";
+        String text = "Neki 2.0.4 · сохранить ★";
         String replacement = "Neki replacement clip";
         if (before) {
+            createMacro("Thanks","ty","Thank you",false);
             setAutoCaps(false);
         } else {
             // Check the persisted control before changing anything in the new version.
@@ -314,10 +316,22 @@ public final class KeyboardCheck extends Instrumentation {
             // Ensure the original entry can't be recreated from the system clipboard.
             setClipboard(replacement);
             waitFor("replacement Room row",() -> hasRoomClip(replacement) ? Boolean.TRUE : null);
+            tap(boardControl("Сменить язык"));
+            boardControl("English");
+            SystemClock.sleep(800);
         } else {
+            boardControl("English");
             tap(boardControl("Буфер обмена"));
             tap(boardControl(text));
             expectEditor(text);
+            openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
+            tap(boardControl("t"));
+            tap(boardControl("y"));
+            expectEditor("ty");
+            tap(boardControl("ty · Thanks"));
+            expectEditor("Thank you");
+            tap(boardControl("Удалить"));
+            expectEditor("ty");
         }
     }
 
@@ -712,20 +726,55 @@ public final class KeyboardCheck extends Instrumentation {
         SystemClock.sleep(25);
     }
 
-    private Window imeWindow(View view) {
+    private InputMethodService imeService(View view) {
         Context ctx = view.getContext();
         for (int depth = 0; depth < 16 && ctx instanceof ContextWrapper; depth++) {
-            if (ctx instanceof InputMethodService) return ((InputMethodService)ctx).getWindow().getWindow();
+            if (ctx instanceof InputMethodService) return (InputMethodService)ctx;
             ctx = ((ContextWrapper)ctx).getBaseContext();
         }
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup)view;
             for (int i = 0; i < group.getChildCount(); i++) {
-                Window found = imeWindow(group.getChildAt(i));
+                InputMethodService found = imeService(group.getChildAt(i));
                 if (found != null) return found;
             }
         }
         return null;
+    }
+
+    private Window imeWindow(View root) {
+        InputMethodService service = imeService(root);
+        return service == null ? null : service.getWindow().getWindow();
+    }
+
+    @SuppressWarnings("deprecation")
+    private void checkMemoryPressure() {
+        InputMethodService[] ime = new InputMethodService[1];
+        runOnMainSync(() -> {
+            for (View root : WindowInspector.getGlobalWindowViews()) {
+                ime[0] = imeService(root);
+                if (ime[0] != null) break;
+            }
+        });
+        require(ime[0] != null,"Missing IME before memory test");
+        runOnMainSync(() -> ime[0].onTrimMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW));
+        swipeWord("hello","Привет hello");
+        ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK);
+        waitFor("hidden IME before trim",() -> {
+            refreshNodes();
+            return keyboard() == null ? Boolean.TRUE : null;
+        });
+        runOnMainSync(() -> ime[0].onTrimMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND));
+        openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
+        boardControl("English");
+        for (String key : new String[]{"h","e","l"}) tap(boardControl(key));
+        expectEditor("Hel");
+        tap(boardControl("Hello"));
+        expectEditor("Hello ");
+        swipeWord("hello","Hello hello");
+        Bundle data = new Bundle();
+        data.putString("stream","Neki: active and hidden IME recovered from memory pressure\n");
+        sendStatus(0,data);
     }
 
     private void openEditor(String mode) {
@@ -1485,7 +1534,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("2.0.4");
+        clickText("2.0.5");
         waitFor("change log",() -> text("Что нового"));
         clickText("Проверить подпись APK");
         waitFor("installed certificate",() -> {
