@@ -1,6 +1,12 @@
 package dev.neki
 
 import androidx.compose.foundation.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.*
@@ -68,7 +74,7 @@ fun Editor.ToolbarEditor() {
     }
     Note("Перетащите карточку в меню ⋯ на клавиатуре или измените порядок стрелками здесь. Первые $count инструментов видны сразу.")
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Кнопок",Modifier.weight(1f))
+        Text("Кнопок",Modifier.weight(1f).searchAnchor("Порядок кнопок"))
         Options(listOf("3","4","5","6"),count-3) { save(quickCount,it+3) }
     }
     TextButton({ change { remove(toolbarOrder); remove(quickCount) } }) { Text("Исходный порядок") }
@@ -76,7 +82,7 @@ fun Editor.ToolbarEditor() {
         sequence.forEachIndexed { i,tool ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 KeyLabel(tool.glyph,MaterialTheme.colorScheme.primary)
-                Text(tool.title,Modifier.weight(1f).padding(start = 10.dp))
+                Text(tool.title,Modifier.searchAnchor("На панели · "+tool.title).weight(1f).padding(start = 10.dp))
                 IconButton({
                     val dest = if (i < count) count else count-1
                     save(toolbarOrder,sequence.moving(i,dest).encoded())
@@ -98,42 +104,80 @@ fun Editor.ToolbarEditor() {
     ModeSettings()
 }
 
-private val searchIndex = mapOf(
-    Page.KEYS to "скругление границы ширина тень ряд цифр высота отступ пробел буквы смещение размер положение подсказок",
-    Page.COLORS to "конструктор тем микс контраст цвет обои прозрачность размытие фото градиент стиль AMOLED Glass Minimal Classic Expressive палитра",
-    Page.PRESS to "перелистывание переходы скорость частицы конфетти звёзды звук вибрация отклик проваливание глубина пружина упругость анимация подсветка превью",
-    Page.FONTS to "курсив Google Fonts TTF OTF размер насыщенность кириллица",
-    Page.SPEED to "производительность экономичный максимальный сбалансированный частота экрана",
-    Page.LANGUAGES to "запоминать последняя раскладка два двуязычные подсказки язык порядок раскладка русский английский украинский белорусский казахский немецкий французский испанский qwerty azerty qwertz",
-    Page.INPUT to "касания чувствительность порог края точность нажатия shift свайп вверх выделение отменить повторить корни логарифмы математика макросы макрос без слеша сокращения команды шаблоны калькулятор вычисления заглавные регистр запятая запятой автопробел точка точки двоеточие многоточие пунктуация знаки свайп след буфер обмена deepl перевод API скриншоты снимки экрана подсказки жесты язык удаление пробел курсор удержание автоисправление caps lock",
-    Page.THEMES to "сохранить импорт экспорт JSON",
-    Page.WORDS to "личные слова добавить обучение выученное",
-    Page.TOOLS to "раздельная планшет половины шаблоны темы закрепить инструменты цифровая цифры телефон перевод переводчик порядок кнопок эмодзи символы плавающая размер одна рука правка текста горизонтально альбомная ориентация",
-    Page.DIAGNOSTICS to "ошибки сбои журнал отчёты экспорт sentry",
-    Page.BACKUP to "экспорт импорт резервная копия восстановление перенос архив"
-)
+@OptIn(ExperimentalFoundationApi::class)
+internal class SearchDestination(val hit: SettingHit) {
+    val requests = mutableMapOf<String,BringIntoViewRequester>()
+    var highlight by mutableStateOf<String?>(null)
+}
+
+internal val LocalSearch = staticCompositionLocalOf<SearchDestination?> { null }
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun Modifier.searchAnchor(name: String): Modifier {
+    val destination = LocalSearch.current ?: return this
+    if (name != destination.hit.anchor && name !in destination.hit.parents) return this
+    val requester = remember { BringIntoViewRequester() }
+    DisposableEffect(destination,name) {
+        destination.requests[name] = requester
+        onDispose { destination.requests.remove(name) }
+    }
+    val target = bringIntoViewRequester(requester)
+    return if (destination.highlight == name)
+        target.background(MaterialTheme.colorScheme.primary.copy(alpha = .18f),RoundedCornerShape(12.dp))
+    else target
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun SearchArrival() {
+    val destination = LocalSearch.current ?: return
+    val density = LocalDensity.current
+    val ctx = LocalContext.current
+    LaunchedEffect(destination) {
+        // Conditional controls register only when their parent setting is enabled.
+        withFrameNanos { }
+        val hit = destination.hit
+        val name = (listOf(hit.anchor) + hit.parents).firstOrNull { it in destination.requests }
+            ?: return@LaunchedEffect
+        val requester = destination.requests.getValue(name)
+        destination.highlight = name
+        requester.bringIntoView(with(density) { Rect(0f,-18.dp.toPx(),1f,224.dp.toPx()) })
+        if (name != hit.anchor) {
+            android.widget.Toast.makeText(ctx,"«${hit.title}» зависит от настройки «$name»",android.widget.Toast.LENGTH_LONG).show()
+        }
+        kotlinx.coroutines.delay(3000)
+        destination.highlight = null
+    }
+}
 
 @Composable
-fun SearchSettings(open: (Page) -> Unit) {
+internal fun SearchSettings(open: (SettingHit) -> Unit) {
     var visible by remember { mutableStateOf(false) }
     IconButton({ visible = true }) { Glyph(R.drawable.ic_search,"Поиск настроек") }
     if (!visible) return
     var query by remember { mutableStateOf("") }
     AlertDialog(onDismissRequest = { visible = false },title = { Text("Поиск настроек") },text = {
-        Column {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(query,{ query = it },Modifier.fillMaxWidth(),singleLine = true,
                 placeholder = { Text("Например, вибрация") },shape = RoundedCornerShape(18.dp))
-            val results = Page.entries.filter { page ->
-                val words = listOf(page.title,page.subtitle,searchIndex[page]).joinToString(" ")
-                query.trim().split(' ').all { words.contains(it,true) }
+            val results = remember(query) {
+                if (query.isBlank()) Page.entries.map { SettingHit(it,it.title,anchor = "") }
+                else searchSettings(query)
             }
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                if (results.isEmpty()) Text("Нет такого раздела",Modifier.padding(12.dp))
-                results.forEach { page ->
-                    Row(Modifier.fillMaxWidth().clickable { visible = false; open(page) }.padding(vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Glyph(page.icon,color = MaterialTheme.colorScheme.primary)
-                        Text(page.title,Modifier.padding(start = 12.dp))
+            if (results.isEmpty()) Text("Ничего не найдено. Попробуйте другое название.")
+            key(query) {
+                LazyColumn(Modifier.heightIn(max = 380.dp)) {
+                    items(results) { hit ->
+                        Row(Modifier.fillMaxWidth().clickable { visible = false; open(hit) }.padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Glyph(hit.page.icon,color = MaterialTheme.colorScheme.primary)
+                            Column(Modifier.padding(start = 12.dp)) {
+                                Text(hit.title,style = MaterialTheme.typography.titleSmall)
+                                if (hit.anchor.isNotEmpty()) Text(hit.page.title,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
                     }
                 }
             }

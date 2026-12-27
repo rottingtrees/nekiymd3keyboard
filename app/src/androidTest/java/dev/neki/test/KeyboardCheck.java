@@ -148,8 +148,7 @@ public final class KeyboardCheck extends Instrumentation {
             tap(center(waitFor("test letter",() -> find(keyboard(), n -> "ф".equalsIgnoreCase(String.valueOf(n.getText())) || "q".equalsIgnoreCase(String.valueOf(n.getText()))))));
             waitFor("latency reading",() -> text("Букв 1 ·"));
             launch();
-            searchSettings("украинский");
-            clickText("Языки");
+            findSetting("украинский","Українська");
             tap(center(waitFor("enable Ukrainian",() -> described("Язык Українська"))));
             waitFor("Ukrainian enabled",() -> {
                 AccessibilityNodeInfo box = described("Язык Українська");
@@ -291,7 +290,7 @@ public final class KeyboardCheck extends Instrumentation {
     }
 
     private void checkUpdate(boolean before) {
-        String text = "Neki 2.0.7 · сохранить ★";
+        String text = "Neki 2.0.8 · сохранить ★";
         String replacement = "Neki replacement clip";
         if (before) {
             createMacro("Thanks","ty","Thank you",false);
@@ -299,8 +298,7 @@ public final class KeyboardCheck extends Instrumentation {
         } else {
             // Check the persisted control before changing anything in the new version.
             launch();
-            searchSettings("запятой");
-            clickText("Ввод");
+            findSetting("регистр","Заглавные в начале предложения");
             waitFor("restored lowercase preference",() -> {
                 AccessibilityNodeInfo toggle = control("Заглавные в начале предложения");
                 return toggle != null && toggle.isCheckable() && !toggle.isChecked() ? toggle : null;
@@ -380,16 +378,18 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void createMacro(String name, String command, String body, boolean auto) {
         launch();
-        searchSettings("макросы");
-        clickText("Ввод");
-        waitFor("input settings",() -> text("Заглавные в начале предложения"));
-        for (int i = 0; i < 12 && control("Создать макрос") == null; i++) {
-            refreshNodes();
-            AccessibilityNodeInfo list = find(ui.getRootInActiveWindow(),n -> n.isScrollable() &&
-                    (n.getActions() & AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) != 0);
-            if (list != null) list.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
-            SystemClock.sleep(550);
-        }
+        if (scenario.equals("before")) {
+            searchSettings("макросы");
+            clickText("Ввод");
+            waitFor("input settings",() -> text("Заглавные в начале предложения"));
+            for (int i = 0; i < 12 && control("Создать макрос") == null; i++) {
+                refreshNodes();
+                AccessibilityNodeInfo list = find(ui.getRootInActiveWindow(),n -> n.isScrollable() &&
+                        (n.getActions() & AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) != 0);
+                if (list != null) list.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
+                SystemClock.sleep(550);
+            }
+        } else findSetting("макросы","Создать макрос");
         clickText("Создать макрос");
         waitFor("macro dialog",() -> text("Текст шаблона"));
         String[] values = {name,command,body};
@@ -491,16 +491,7 @@ public final class KeyboardCheck extends Instrumentation {
         ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK);
         SystemClock.sleep(450);
         launch();
-        searchSettings("свайп вверх");
-        clickText("Ввод");
-        waitFor("input settings",() -> text("Заглавные в начале предложения"));
-        for (int i = 0; i < 14 && control("Глобус") == null; i++) {
-            refreshNodes();
-            AccessibilityNodeInfo list = find(ui.getRootInActiveWindow(),n -> n.isScrollable() &&
-                    (n.getActions() & AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) != 0);
-            if (list != null) list.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
-            SystemClock.sleep(550);
-        }
+        findSetting("свайп вверх глобус","Свайп вверх · Глобус");
         clickText("Глобус");
         clickText("Правка текста");
         SystemClock.sleep(550);
@@ -573,17 +564,8 @@ public final class KeyboardCheck extends Instrumentation {
     private void checkScreenshot() throws Exception {
         ui.grantRuntimePermission(getTargetContext().getPackageName(),android.Manifest.permission.READ_MEDIA_IMAGES);
         launch();
-        searchSettings("скриншоты");
-        clickText("Ввод");
         String label = "Снимки экрана в клавиатуре";
-        waitFor("input settings",() -> text("Заглавные в начале предложения"));
-        for (int i = 0; i < 12 && control(label) == null; i++) {
-            refreshNodes();
-            AccessibilityNodeInfo list = find(ui.getRootInActiveWindow(),n -> n.isScrollable() &&
-                    (n.getActions() & AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) != 0);
-            if (list != null) list.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
-            SystemClock.sleep(550);
-        }
+        findSetting("скриншоты",label);
         clickText(label);
         waitFor("screenshot option",() -> {
             AccessibilityNodeInfo toggle = control(label);
@@ -1060,9 +1042,7 @@ public final class KeyboardCheck extends Instrumentation {
         ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK);
         SystemClock.sleep(600);
         launch();
-        searchSettings("порядок");
-        waitFor("filtered list",() -> text("Шрифты") == null ? text("Панель") : null);
-        clickText("Панель");
+        findSetting("порядок кнопок","Порядок кнопок");
         waitFor("toolbar editor",() -> text("Исходный порядок"));
         SystemClock.sleep(350);
         PointF first = center(waitFor("keyboard button",() -> described("Клавиатура вправо")));
@@ -1079,6 +1059,13 @@ public final class KeyboardCheck extends Instrumentation {
         Bundle data = new Bundle();
         data.putString("stream","Neki: settings search and toolbar reorder verified\n");
         sendStatus(0,data);
+    }
+
+    private void findSetting(String query, String title) {
+        searchSettings(query);
+        clickText(title);
+        waitFor("search dismissed",() -> text("Поиск настроек") == null ? Boolean.TRUE : null);
+        SystemClock.sleep(750);
     }
 
     private void searchSettings(String query) {
@@ -1100,8 +1087,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void openLearningSettings() {
         launch();
-        searchSettings("обучение");
-        clickText("Словарь");
+        findSetting("обучение","Запоминать набранные слова");
         waitFor("local learning",() -> text("Локальное обучение"));
     }
 
@@ -1160,9 +1146,11 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void setAutoCaps(boolean enabled) {
         launch();
-        searchSettings("запятой");
-        clickText("Ввод");
         String title = "Заглавные в начале предложения";
+        if (scenario.equals("before")) {
+            searchSettings("запятой");
+            clickText("Ввод");
+        } else findSetting("регистр",title);
         clickText(title);
         waitFor("auto caps " + enabled,() -> {
             AccessibilityNodeInfo toggle = control(title);
@@ -1587,7 +1575,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("2.0.8");
+        clickText("2.0.9");
         waitFor("change log",() -> text("Что нового"));
         clickText("Проверить подпись APK");
         waitFor("installed certificate",() -> {

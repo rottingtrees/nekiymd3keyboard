@@ -31,7 +31,8 @@ fun Editor.FontsPage() {
     val names = remember(installed) {
         builtInFonts + installed.asMap().entries.associate { it.key.name to it.value.toString() }
     }
-    var hints by rememberSaveable { mutableStateOf(false) }
+    val searchTab = LocalSearch.current?.hit?.tab
+    var hints by rememberSaveable { mutableStateOf(searchTab == 1) }
     val target = if (hints) smallFace else mainFace
     val chosen = p[target] ?: if (hints) null else "system"
     var catalog by rememberSaveable { mutableStateOf(false) }
@@ -80,12 +81,12 @@ fun Editor.FontsPage() {
         FilledTonalButton({ picker.launch(arrayOf("*/*")) },Modifier.weight(1f),enabled = loading == null) {
             Glyph(R.drawable.ic_folder)
             Spacer(Modifier.width(6.dp))
-            Text("TTF / OTF")
+            Text("TTF / OTF",Modifier.searchAnchor("TTF / OTF"))
         }
         Button({ failed = null; catalog = true },Modifier.weight(1.2f),enabled = loading == null) {
             Glyph(R.drawable.ic_download)
             Spacer(Modifier.width(6.dp))
-            Text("Google Fonts")
+            Text("Google Fonts",Modifier.searchAnchor("Google Fonts"))
         }
     }
     if (loading != null) LinearProgressIndicator(Modifier.fillMaxWidth())

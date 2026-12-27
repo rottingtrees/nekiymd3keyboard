@@ -236,7 +236,7 @@ fun Editor.PerformancePage() {
         val active = option == p.profile()
         Surface(onClick = { save(powerMode,option.ordinal) },shape = RoundedCornerShape(24.dp),
             color = if (active) c.primaryContainer else c.surfaceVariant.copy(alpha = .55f)) {
-            Row(Modifier.padding(16.dp),verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.searchAnchor(option.title).padding(16.dp),verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(option.title,style = MaterialTheme.typography.titleMedium,fontWeight = FontWeight.Bold)
                     Text(when (option) {
@@ -267,7 +267,7 @@ fun Editor.InputPage() {
                 val tint = p[traceColor]?.let { Color(it) } ?: MaterialTheme.colorScheme.primary
                 TextButton({ editing = true }) {
                     Box(Modifier.size(22.dp).background(tint,RoundedCornerShape(50)))
-                    Text("  Цвет следа")
+                    Text("  Цвет следа",Modifier.searchAnchor("Цвет следа"))
                 }
                 if (editing) ColorDialog("Цвет следа",tint,{ editing = false }) { color ->
                     change { if (color == null) remove(traceColor) else this[traceColor] = color }
@@ -394,11 +394,11 @@ private fun Editor.LearningSettings() {
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(enabled,role = Role.Switch) { value ->
             scope.launch { ctx.learningStore.edit { it[learningEnabled] = value } }
         },verticalAlignment = Alignment.CenterVertically) {
-            Text("Запоминать набранные слова",Modifier.weight(1f))
+            Text("Запоминать набранные слова",Modifier.weight(1f).searchAnchor("Запоминать набранные слова"))
             Switch(enabled,onCheckedChange = null)
         }
         Text("Выучено слов: $count",style = MaterialTheme.typography.labelLarge)
-        TextButton({ confirm = true },enabled = storedWords.isNotEmpty() || !stored[learnedPairs].isNullOrEmpty()) { Text("Очистить выученное") }
+        TextButton({ confirm = true },enabled = storedWords.isNotEmpty() || !stored[learnedPairs].isNullOrEmpty()) { Text("Очистить выученное",Modifier.searchAnchor("Очистить выученное")) }
     }
     Note("После двух ручных вводов запоминаются слова и пары соседних слов. Чтобы завершить слово, нажмите пробел. Слова и счётчики хранятся на устройстве и не входят в резервную копию.")
     if (confirm) {

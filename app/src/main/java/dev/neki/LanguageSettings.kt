@@ -40,7 +40,7 @@ internal fun Editor.LanguagePage() {
     (order + Language.entries.filterNot { it in order }).forEach { lang ->
         val i = order.indexOf(lang)
         Surface(shape = MaterialTheme.shapes.large,color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp),verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().searchAnchor(lang.title).padding(horizontal = 8.dp),verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(i >= 0,{ on -> storeOrder(if (on) order + lang else order - lang) },
                     modifier = Modifier.semantics { contentDescription = "Язык ${lang.title}" },enabled = i < 0 || order.size > 1)
                 TextButton({ editing = lang },Modifier.weight(1f)) { Text(lang.title) }

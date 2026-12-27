@@ -1,0 +1,32 @@
+package dev.neki
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class SettingIndexTest {
+    @Test fun aliasesLeadToIndividualControls() {
+        for ((query,title) in mapOf(
+            "автозамена" to "Автоисправление",
+            "скриншоты" to "Снимки экрана в клавиатуре",
+            "запятой" to "Пробел после запятой",
+            "КАЛЬКУЛЯТОР  пробел" to "Вычислять по пробелу",
+            "вверх глобус" to "Свайп вверх · Глобус",
+            "размер частиц" to "Размер частиц",
+            "украинский" to "Українська",
+            "макросы" to "Создать макрос"
+        )) assertEquals(query,title,searchSettings(query).first().title)
+        assertTrue(searchSettings("незнакомаяфункция").isEmpty())
+        assertTrue(searchSettings("   ").isEmpty())
+    }
+
+    @Test fun subpagesAndHiddenControlsHaveDestinations() {
+        assertEquals(2,searchSettings("непрозрачность фона").first().tab)
+        assertEquals(1,searchSettings("размер подсказок").first().tab)
+        assertEquals(1,searchSettings("нижний отступ").first().tab)
+        assertEquals(listOf("Вибрация"),searchSettings("сила вибрации").first().parents)
+        for (hit in settingsCatalog) {
+            assertTrue(hit.title,hit in searchSettings(hit.title))
+            assertTrue(hit.title,hit.anchor.isNotBlank())
+        }
+    }
+}

@@ -30,7 +30,7 @@ internal fun Editor.ShortcutSettings() {
     var editing by remember { mutableStateOf<Shortcut?>(null) }
     Group {
         Shortcut.entries.forEach { key ->
-            TextButton({ editing = key },Modifier.fillMaxWidth()) {
+            TextButton({ editing = key },Modifier.fillMaxWidth().searchAnchor("Свайп вверх · "+key.title)) {
                 Text(key.title,Modifier.weight(1f))
                 Text(key.action(p).title)
             }

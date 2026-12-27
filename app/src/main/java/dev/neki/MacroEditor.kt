@@ -31,7 +31,7 @@ internal fun Editor.MacroSettings() {
             FilledTonalButton({ edit = Macro("","","") },enabled = items.size < 100) {
                 Glyph(R.drawable.ic_plus)
                 Spacer(Modifier.width(6.dp))
-                Text("Создать макрос")
+                Text("Создать макрос",Modifier.searchAnchor("Создать макрос"))
             }
             if (items.isNotEmpty()) TextButton({ expanded = !expanded }) {
                 Text(if (expanded) "Скрыть" else "Все · ${items.size}")

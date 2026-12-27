@@ -83,7 +83,7 @@ fun Editor.DiagnosticsPage() {
     }
     Group {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Записывать сбои", Modifier.weight(1f))
+            Text("Записывать сбои", Modifier.weight(1f).searchAnchor("Записывать сбои"))
             Switch(checked = active == true, enabled = active != null, onCheckedChange = { value ->
                 scope.launch {
                     if (withContext(Dispatchers.IO) { runCatching { journal.enable(value) }.isSuccess }) {

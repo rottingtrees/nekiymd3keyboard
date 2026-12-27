@@ -98,7 +98,7 @@ internal fun Editor.ClipboardSettings() {
     }
     Group {
         Row(Modifier.fillMaxWidth(),verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Text(flags[7],Modifier.weight(1f))
+            Text(flags[7],Modifier.weight(1f).searchAnchor(flags[7]))
             Switch(p.enabled(7),{ enabled ->
                 change {
                     this[booleanPreferencesKey(flags[7])] = enabled
@@ -111,7 +111,7 @@ internal fun Editor.ClipboardSettings() {
             if (p.enabled(10)) Slide("Мини-превью",clipPreviewSeconds,1,1..15,"с")
             Toggle("Сохранять скопированные фото",clipImages,false)
             val enabled = allowed && p[screenshotsSince] != null
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(enabled,role = Role.Switch) {
+            Row(Modifier.fillMaxWidth().searchAnchor("Снимки экрана в клавиатуре").heightIn(min = 48.dp).toggleable(enabled,role = Role.Switch) {
                 if (it && !ctx.canReadScreenshots()) request.launch(photoPermissions)
                 else enableShots(it)
             },verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -124,7 +124,7 @@ internal fun Editor.ClipboardSettings() {
                     android.net.Uri.parse("package:${ctx.packageName}")))
             }) { Text("Разрешения Android") }
         }
-        Text("Автоочистка истории")
+        Text("Автоочистка истории",Modifier.searchAnchor("Автоочистка истории"))
         Options(listOf("Выкл.","Час","День","Неделя","30 дней"),p[clipExpiry] ?: 0) { save(clipExpiry,it) }
         Note("Избранное и закреплённое остаются. Системная метка конфиденциальности запрещает сохранение копии.")
     }

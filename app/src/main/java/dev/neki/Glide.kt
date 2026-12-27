@@ -63,7 +63,17 @@ object Glide {
         if (path.size < 8) return path
         return List(path.size) { i ->
             val p = path[i]
-            if (i == 0 || i == path.lastIndex) return@List p
+            if (i == 0) return@List p
+            if (i == path.lastIndex) {
+                val prev = path[i-1]
+                val earlier = path[i-2]
+                // Lift-off can add a short sideways flick. Retain deliberate straight endings.
+                val dx = p.x-prev.x
+                val dy = p.y-prev.y
+                if (earlier.distance(prev) < .65f && prev.distance(p) < 1.3f && dx*(prev.x-earlier.x)+dy*(prev.y-earlier.y) <= 0f)
+                    return@List Knot(prev.x+.35f*dx,prev.y+.35f*dy)
+                return@List p
+            }
             val a = path[i-1]
             val b = path[i+1]
             if (a.distance(p) > .62f || p.distance(b) > .62f) p
@@ -110,7 +120,7 @@ object Glide {
         }
         val best = ArrayList<Pair<String,Float>>(4)
         val origin = trace.first()
-        val destination = trace.last()
+        val destination = path.last()
         val contextWords = context.take(6).toSet()
         fun score(word: String,prior: Float, model: Float, endpointCost: Float) {
             if (word.length !in 2..24) return
@@ -123,7 +133,17 @@ object Glide {
             sample(word.length,model,{ center(word[it]) ?: return }) { i,x,y ->
                 val dx = raw[i] - x
                 val dy = raw[i+1] - y
-                error += dx*dx + dy*dy
+                val direct = dx*dx + dy*dy
+                var local = direct
+                // Rounded corners shift the time at which a bend is reached.
+                if (i in 2..44 && direct > .06f) {
+                    val ax = raw[i-2]-x
+                    val ay = raw[i-1]-y
+                    val bx = raw[i+2]-x
+                    val by = raw[i+3]-y
+                    local = minOf(direct,ax*ax+ay*ay+.06f,bx*bx+by*by+.06f)
+                }
+                error += .32f*direct + .68f*local
                 if (error > budget) return
             }
             val cost = error/24f + base
@@ -137,8 +157,8 @@ object Glide {
             val start = center(first)?.distance(origin) ?: return null
             if (start > 1.28f) return null
             val end = center(last)?.distance(destination) ?: return null
-            if (end > 1.34f) return null
-            return .52f*(start*start + end*end)
+            if (end > 1.5f) return null
+            return .28f*(start*start + end*end)
         }
         fun local(word: String,prior: Float) {
             if (word.length !in 2..24 || !accepts(word.first())) return
@@ -155,8 +175,8 @@ object Glide {
             if (start > 1.28f) continue
             for ((end,bucket) in groups) {
                 val finish = (center(end) ?: continue).distance(destination)
-                if (finish > 1.34f) continue
-                buckets.add(.52f*(start*start + finish*finish) to bucket)
+                if (finish > 1.5f) continue
+                buckets.add(.28f*(start*start + finish*finish) to bucket)
             }
         }
         buckets.sortBy { it.first }

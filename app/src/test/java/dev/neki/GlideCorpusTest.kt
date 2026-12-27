@@ -37,6 +37,41 @@ class GlideCorpusTest {
         }
     }
 
+    @Test fun roundedTurnsAndImpreciseRelease() {
+        val assets = listOf(File("src/main/assets"),File("app/src/main/assets")).first { it.isDirectory }
+        val common = JSONObject(assets.resolve("words.json").readText())
+        for (lang in listOf(Language.RU,Language.EN)) {
+            val layout = LetterLayout(lang)
+            val source = commonWords(lang,common.getString(lang.code))
+            val dictionary = LocalDictionary(WordIndex(source,layout))
+            val sample = source.take(10000).filter { it.length in 4..12 && lang.accepts(it) }
+                .shuffled(Random(812)).take(1200)
+            val random = Random(327)
+            var first = 0
+            var three = 0
+            for (word in sample) {
+                val keys = word.map { requireNotNull(layout.center(it)) }
+                val path = jitter(keys,random).toMutableList()
+                path[0] = keys.first()
+                val last = path.last()
+                path.add(Knot(last.x+random.nextFloat()*1.4f-.7f,last.y+random.nextFloat()-.5f))
+                val rounded = path.mapIndexed { i,k ->
+                    if (i == 0 || i == path.lastIndex) k else {
+                        val range = maxOf(0,i-3)..minOf(path.lastIndex,i+3)
+                        Knot(range.sumOf { path[it].x.toDouble() }.toFloat()/range.count(),
+                            range.sumOf { path[it].y.toDouble() }.toFloat()/range.count())
+                    }
+                }
+                val result = dictionary.glide(rounded,!lang.latin,"")
+                if (word == result.firstOrNull()) first++
+                if (word in result) three++
+            }
+            val score = "$lang rounded: $first first, $three in top three of ${sample.size}"
+            println(score)
+            assertTrue(score,first >= 1020 && three >= 1140)
+        }
+    }
+
     private fun jitter(keys: List<Knot>,random: Random): List<Knot> = buildList {
         fun noise() = random.nextFloat() - .5f
         val offset = keys.mapIndexed { i,p ->

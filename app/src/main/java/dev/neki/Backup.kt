@@ -312,10 +312,10 @@ fun Editor.BackupPage() {
         }
         Note("Фоны и шрифты выбранных тем добавляются автоматически. История буфера и недавние символы не копируются.")
         Button({ saveFile.launch("Neki.neki") },Modifier.fillMaxWidth(),enabled = !busy && parts.isNotEmpty()) {
-            Text("Сохранить .neki")
+            Text("Сохранить .neki",Modifier.searchAnchor("Сохранить .neki"))
         }
         OutlinedButton({ openFile.launch(arrayOf("*/*")) },
-            Modifier.fillMaxWidth(),enabled = !busy) { Text("Открыть .neki или ZIP 1.7") }
+            Modifier.fillMaxWidth(),enabled = !busy) { Text("Открыть .neki или ZIP 1.7",Modifier.searchAnchor("Открыть .neki или ZIP 1.7")) }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     }
     Note("Архив не зашифрован. Храните его в безопасном месте вне папки приложения. Общий размер фото и шрифтов до 256 МБ.")

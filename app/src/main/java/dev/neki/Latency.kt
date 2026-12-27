@@ -62,7 +62,7 @@ internal class LatencyProbe {
 internal fun LatencyPanel() {
     var running by remember { mutableStateOf(false) }
     if (!running) {
-        OutlinedButton({ running = true }) { Text("Измерить задержку") }
+        OutlinedButton({ running = true }) { Text("Измерить задержку",Modifier.searchAnchor("Измерить задержку")) }
         return
     }
     val probe = remember { LatencyProbe() }

@@ -151,7 +151,8 @@ fun Editor.ColorEditor(backgroundOnly: Boolean = false) {
             } finally { busy = false }
         }
     }
-    var group by rememberSaveable { mutableIntStateOf(if (backgroundOnly) 2 else 0) }
+    val searchTab = LocalSearch.current?.hit?.tab
+    var group by rememberSaveable { mutableIntStateOf(if (backgroundOnly) 2 else searchTab ?: 0) }
     if (!backgroundOnly) Options(listOf("Палитра","Элементы","Фон"),group) { group = it }
     if (group == 0) {
         SectionTitle("Готовые сочетания")
@@ -167,7 +168,7 @@ fun Editor.ColorEditor(backgroundOnly: Boolean = false) {
         Group {
             if (Build.VERSION.SDK_INT >= 31) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(flags[0],Modifier.weight(1f))
+                    Text(flags[0],Modifier.weight(1f).searchAnchor(flags[0]))
                     Switch(p.enabled(0),{ value ->
                         change {
                             this[booleanPreferencesKey(flags[0])] = value
@@ -178,7 +179,7 @@ fun Editor.ColorEditor(backgroundOnly: Boolean = false) {
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(30.dp).background(Color(p[seed] ?: 0xff6556ba.toInt()),CircleShape))
-                TextButton({ seedDialog = true }) { Text("Свой базовый цвет") }
+                TextButton({ seedDialog = true }) { Text("Свой базовый цвет",Modifier.searchAnchor("Свой базовый цвет")) }
             }
         }
         Note("Смена основной палитры заменит индивидуальные цвета.")
@@ -358,6 +359,7 @@ fun Editor.SavedCards(manage: Boolean) {
         collection.asMap().map { it.key.name to it.value.toString() }.sortedBy { it.first }
     }
     if (items.isEmpty()) {
+        if (manage) SectionTitle("Сохранённые темы")
         if (manage) Note("Здесь появятся ваши темы. Нажмите «Сохранить» вверху и введите название.")
         return
     }

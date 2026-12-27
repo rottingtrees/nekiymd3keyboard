@@ -125,6 +125,7 @@ private fun Studio(p: Preferences, selected: Boolean, enabled: Boolean) {
         reveal.play()
     }
     val editor = remember(p,ctx,reveal) { Editor(ctx,p,scope,reveal) }
+    var search by remember { mutableStateOf<SettingHit?>(null) }
     val section = page
     var navigated by remember { mutableStateOf(false) }
     val arrival = remember(section) { Animatable(if (navigated && p[animations] != false) 0f else 1f) }
@@ -146,7 +147,10 @@ private fun Studio(p: Preferences, selected: Boolean, enabled: Boolean) {
     Surface(Modifier.fillMaxSize(),color = MaterialTheme.colorScheme.background) {
         Column(Modifier.safeDrawingPadding()) {
             if (section == null) {
-                Home(editor,selected,enabled,entrance) { page = it }
+                Home(editor,selected,enabled,entrance,{ hit ->
+                    search = hit.takeIf { it.anchor.isNotEmpty() }
+                    page = hit.page
+                }) { search = null; page = it }
                 return@Column
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp,vertical = 6.dp),
@@ -174,7 +178,7 @@ private fun Studio(p: Preferences, selected: Boolean, enabled: Boolean) {
                 val active = tabs.indexOf(section)
                 ScrollableTabRow(selectedTabIndex = active,edgePadding = 4.dp) {
                     tabs.forEach { tab ->
-                        Tab(section == tab,{ page = tab },text = { Text(tab.title,maxLines = 1) })
+                        Tab(section == tab,{ search = null; page = tab },text = { Text(tab.title,maxLines = 1) })
                     }
                 }
             }
@@ -187,27 +191,31 @@ private fun Studio(p: Preferences, selected: Boolean, enabled: Boolean) {
                 Column(Modifier.fillMaxWidth().weight(1f).then(entrance).verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp,vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    with(editor) {
-                        if (section == Page.COLORS || section == Page.THEMES) {
-                            FilledTonalButton({ building = true },Modifier.fillMaxWidth()) {
-                                Glyph(R.drawable.ic_palette)
-                                Spacer(Modifier.width(8.dp))
-                                Text("Конструктор тем")
+                    val target = remember(search) { search?.let(::SearchDestination) }
+                    CompositionLocalProvider(LocalSearch provides target) {
+                        SearchArrival()
+                        with(editor) {
+                            if (section == Page.COLORS || section == Page.THEMES) {
+                                FilledTonalButton({ building = true },Modifier.fillMaxWidth()) {
+                                    Glyph(R.drawable.ic_palette)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Конструктор тем",Modifier.searchAnchor("Конструктор тем"))
+                                }
                             }
-                        }
-                        when (section) {
-                            Page.COLORS -> ColorEditor()
-                            Page.KEYS -> KeyEditor()
-                            Page.PRESS -> MotionEditor()
-                            Page.THEMES -> ThemeShelf()
-                            Page.FONTS -> FontsPage()
-                            Page.SPEED -> PerformancePage()
-                            Page.INPUT -> InputPage()
-                            Page.LANGUAGES -> LanguagePage()
-                            Page.WORDS -> WordPage()
-                            Page.TOOLS -> ToolbarEditor()
-                            Page.BACKUP -> BackupPage()
-                            Page.DIAGNOSTICS -> DiagnosticsPage()
+                            when (section) {
+                                Page.COLORS -> ColorEditor()
+                                Page.KEYS -> KeyEditor()
+                                Page.PRESS -> MotionEditor()
+                                Page.THEMES -> ThemeShelf()
+                                Page.FONTS -> FontsPage()
+                                Page.SPEED -> PerformancePage()
+                                Page.INPUT -> InputPage()
+                                Page.LANGUAGES -> LanguagePage()
+                                Page.WORDS -> WordPage()
+                                Page.TOOLS -> ToolbarEditor()
+                                Page.BACKUP -> BackupPage()
+                                Page.DIAGNOSTICS -> DiagnosticsPage()
+                            }
                         }
                     }
                     Spacer(Modifier.height(20.dp))
@@ -223,7 +231,7 @@ fun Glyph(id: Int, label: String? = null, color: Color = LocalContentColor.curre
 }
 
 @Composable
-private fun Home(editor: Editor, selected: Boolean, enabled: Boolean, modifier: Modifier, open: (Page) -> Unit) {
+private fun Home(editor: Editor, selected: Boolean, enabled: Boolean, modifier: Modifier, found: (SettingHit) -> Unit, open: (Page) -> Unit) {
     val c = MaterialTheme.colorScheme
     val ctx = editor.ctx
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -232,7 +240,7 @@ private fun Home(editor: Editor, selected: Boolean, enabled: Boolean, modifier: 
             Image(painterResource(R.drawable.neki),null,Modifier.size(46.dp))
             Text("Neki", Modifier.weight(1f).padding(start = 10.dp),
                 style = MaterialTheme.typography.headlineLarge,fontWeight = FontWeight.Bold)
-            SearchSettings(open)
+            SearchSettings(found)
             VersionBadge()
         }
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp))
@@ -326,7 +334,7 @@ private fun TestEditor() {
 
 @Composable
 fun SectionTitle(title: String) {
-    Text(title,Modifier.padding(top = 6.dp,start = 2.dp),color = MaterialTheme.colorScheme.primary,
+    Text(title,Modifier.searchAnchor(title).padding(top = 6.dp,start = 2.dp),color = MaterialTheme.colorScheme.primary,
         style = MaterialTheme.typography.titleMedium,fontWeight = FontWeight.Bold)
 }
 
@@ -351,7 +359,7 @@ fun Editor.Toggle(index: Int) = Toggle(flags[index],booleanPreferencesKey(flags[
 @Composable
 fun Editor.Toggle(label: String,k: Preferences.Key<Boolean>,default: Boolean) {
     val value = p[k] ?: default
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+    Row(Modifier.fillMaxWidth().searchAnchor(label).heightIn(min = 48.dp)
         .toggleable(value, role = Role.Switch, onValueChange = { save(k,it) }),
         verticalAlignment = Alignment.CenterVertically) {
         Text(label,Modifier.weight(1f).padding(end = 10.dp))
@@ -366,7 +374,12 @@ fun Editor.Slide(title: String,k: Preferences.Key<Int>,default: Int,range: IntRa
                  step: Int = 1, after: (MutablePreferences.() -> Unit)? = null) {
     val value = p[k] ?: default
     var current by remember(k,value) { mutableIntStateOf(value) }
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    val anchor = when (k) {
+        actionRadius -> "Скругление служебных клавиш"
+        backgroundStrength -> "Интенсивность живого фона"
+        else -> title
+    }
+    Row(Modifier.searchAnchor(anchor),verticalAlignment = Alignment.CenterVertically) {
         Text(title,Modifier.weight(1f))
         Text("$current $unit",color = MaterialTheme.colorScheme.primary,style = MaterialTheme.typography.labelLarge)
     }

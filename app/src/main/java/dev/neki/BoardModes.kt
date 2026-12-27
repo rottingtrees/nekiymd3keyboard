@@ -57,7 +57,8 @@ internal val modeRanges = portraitMode.ranges + landscapeMode.ranges + mapOf(
 internal fun Editor.ModeSettings() {
     SectionTitle("Размер и положение")
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    var wide by remember(landscape) { mutableStateOf(landscape) }
+    val searchTab = LocalSearch.current?.hit?.tab
+    var wide by remember(landscape) { mutableStateOf(landscape || searchTab == 1) }
     Options(listOf("Вертикально","Горизонтально"),if (wide) 1 else 0) { wide = it == 1 }
     val keys = if (wide) landscapeMode else portraitMode
     Group {
