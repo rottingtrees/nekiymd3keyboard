@@ -292,6 +292,8 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                             }
                         } else PageSlide(layer,pageMs) { page ->
                             val displayShift = if (page != 0) 0 else if (shift == 2) 2 else if (upper()) 1 else 0
+                            val edges = if (page == 0 && ime.allowsTypingAssistance && !search && p[smartEdges] != false)
+                                remember(layout,gap > 0.dp) { TouchEdges(layout,gap > 0.dp) } else null
                             val rows = if (page == 0) layout.rows else symbolRows(page,lang)
                             if (page == 0 && showDigits) Row {
                                 "1234567890".forEachIndexed { j,ch ->
@@ -306,6 +308,8 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                                     if (i == 2) Key(if (page > 0) {
                                         if (page == 1) "=\\<" else "?123"
                                     } else listOf("⇧","⬆","⇪")[displayShift],size,sideWeight*(split?.leftScale ?: 1f),true,
+                                        gesture = if (page == 0) "shift" else "",
+                                        edge = edges?.shift,adjacentTap = type,
                                         up = if (page == 0) upAction(Shortcut.SHIFT) else null) {
                                         if (page > 0) layer = 3 - page
                                         else {
@@ -326,8 +330,8 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                                         Key(if (displayShift > 0) ch.toString().keyUpper() else ch.toString(),size,
                                             width = split?.scale(j) ?: 1f,splitGap = gap,
                                             alternatives = if (displayShift > 0) options.keyUpper() else options,
-                                            layout = layout,
-                                            swipe = if (page == 0 && !search && style == null && p[glideEnabled] == true && ime.canGlide) {
+                                            layout = layout,edge = edges?.rows?.get(i)?.get(j),
+                                            swipe = if (page == 0 && !search && style == null && p[glideEnabled] == true && ime.allowsTypingAssistance) {
                                                 { path ->
                                                     val accepted = ime.glide(path,upper(),shift == 2)
                                                     if (accepted) {
@@ -340,7 +344,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                                             } else null, tap = type)
                                     }
                                     if (i == 2) Key("⌫",size,sideWeight*(split?.rightScale ?: 1f),true,
-                                        gesture = "delete",up = upAction(Shortcut.DELETE),move = { delta ->
+                                        gesture = "delete",edge = edges?.delete,adjacentTap = type,up = upAction(Shortcut.DELETE),move = { delta ->
                                         if (search) repeat(-delta) { query = query.trimEnd().dropLastWhile { !it.isWhitespace() } }
                                         else ime.eraseWord(-delta)
                                     }) {
@@ -350,24 +354,26 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                                 }
                             }
                             Row {
-                                Key(if (page == 0) "?123" else "ABC",size,1.5f,true) {
+                                Key(if (page == 0) "?123" else "ABC",size,MODE_WEIGHT,true) {
                                     layer = if (page == 0) 1 else 0
                                     shift = 0
                                 }
-                                Key("🌐",size,1.1f,true,up = upAction(Shortcut.GLOBE)) { language() }
+                                Key("🌐",size,GLOBE_WEIGHT,true,up = upAction(Shortcut.GLOBE)) { language() }
                                 Key(",",size,alternatives = ";:«»",tap = type)
                                 val spaceGesture: (Int) -> Unit = { n ->
                                     if (n == 0) language() else if (!search) ime.moveCursor(n)
                                 }
-                                Key(lang.title,size,if (gap > 0.dp) 1.75f else 4.5f,true,
+                                Key(lang.title,size,if (gap > 0.dp) SPACE_LEFT else SPACE_WEIGHT,true,
+                                    edge = edges?.space,adjacentTap = type,
                                     gesture = "space",up = upAction(Shortcut.SPACE),move = spaceGesture) { type(" ") }
                                 if (gap > 0.dp) {
                                     Spacer(Modifier.width(gap))
-                                    Key(lang.title,size,2.75f,true,gesture = "space",up = upAction(Shortcut.SPACE),
+                                    Key(lang.title,size,SPACE_RIGHT,true,gesture = "space",up = upAction(Shortcut.SPACE),
+                                        edge = edges?.rightSpace,adjacentTap = type,
                                         move = spaceGesture) { type(" ") }
                                 }
                                 Key(".",size,alternatives = "!?…–",tap = type)
-                                Key(if (search) "✓" else ime.actionLabel,size,1.6f,true,gesture = "enter",up = upAction(Shortcut.ENTER)) { enter() }
+                                Key(if (search) "✓" else ime.actionLabel,size,ENTER_WEIGHT,true,gesture = "enter",up = upAction(Shortcut.ENTER)) { enter() }
                             }
                         }
                     }

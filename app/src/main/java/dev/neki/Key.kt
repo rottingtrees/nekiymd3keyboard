@@ -45,6 +45,9 @@ private class KeySurface(val feedback: KeyFeedback, p: Preferences, val burst: B
     val switchLanguage = p[spaceSwitch] != false
     val moveCursor = p[spaceCursor] != false
     val eraseWords = p[wordErase] != false
+    val switchDistance = (p[languageDistance] ?: 38).dp
+    val upDistance = (p[upwardDistance] ?: 26).dp
+    val eraseDistance = (p[eraseStep] ?: 36).dp
     val step = (p[cursorStep] ?: 13).dp
     val threshold = (p[glideThreshold] ?: 70) / 100f
     val trail = Path()
@@ -179,10 +182,11 @@ private fun BoxScope.KeyPreview(host: KeySurface) {
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
+internal fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
     special: Boolean = false, alternatives: String = "", gesture: String = "",
     layout: LetterLayout? = null, swipe: ((List<Knot>) -> Boolean)? = null,
     splitGap: Dp = 0.dp, up: ((Int) -> Unit)? = null,
+    edge: TouchEdge? = null, adjacentTap: ((String) -> Unit)? = null,
     move: (Int) -> Unit = { error("Unexpected gesture") }, tap: (String) -> Unit) {
     val host = LocalKeys.current
     val anchor = remember { Anchor() }
@@ -190,6 +194,7 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
     val currentOptions by rememberUpdatedState(alternatives)
     val glide by rememberUpdatedState(swipe)
     val action by rememberUpdatedState(tap)
+    val adjacent = if (special && edge != null) rememberUpdatedState(requireNotNull(adjacentTap)) else null
     val drag by rememberUpdatedState(move)
     val upward by rememberUpdatedState(up)
     val scope = rememberCoroutineScope()
@@ -202,12 +207,12 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
     Box(Modifier.weight(width).height(size)
         .onPlaced { anchor.coordinates = it }
         .semantics { onClick { host.order.settle(); action(label); true } }
-        .pointerInput(label.lowercase(), alternatives.lowercase(), host, gesture, touch, layout, swipe != null, splitGap, up != null) {
-            val direct = swipe == null && host.order.immediate(host.directEnabled,label,alternatives,special)
+        .pointerInput(label.lowercase(), alternatives.lowercase(), host, gesture, touch, layout, swipe != null, splitGap, up != null, edge) {
+            val immediate = swipe == null && host.order.immediate(host.directEnabled,label,alternatives,special)
             val cursorPitch = host.step.toPx()
-            val switchDistance = 38.dp.toPx()
-            val upDistance = 26.dp.toPx()
-            val eraseDistance = 36.dp.toPx()
+            val switchDistance = host.switchDistance.toPx()
+            val upDistance = host.upDistance.toPx()
+            val eraseDistance = host.eraseDistance.toPx()
             val cell = 38.dp.roundToPx()
             val rise = 44.dp.toPx()
             // A second thumb may tap again before the first one lifts. Waiting
@@ -217,16 +222,20 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                     var first = awaitPointerEvent().changes.firstOrNull { it.changedToDown() } ?: continue
                     var received = if (LatencyProbe.active != null) SystemClock.uptimeMillis() else 0L
                     first.consume()
-                    val printable = !special || gesture == "space" || gesture == "delete"
+                    val ordered = !special || gesture == "space" || gesture == "delete" || gesture == "shift"
+                    val w = this.size.width.toFloat()
+                    val h = this.size.height.toFloat()
+                    fun onDown() = immediate && edge?.near(first.position.x/w,first.position.y/h) != true
+                    var direct = onDown()
                     val owner = touch
                     // Settle older taps and dispatch before coordinate transforms or haptics.
                     host.order.settle(first.uptimeMillis)
-                    fun dispatch(value: String) {
+                    fun dispatch(value: String, neighbor: Boolean = false) {
                         LatencyProbe.active?.let { probe ->
-                            if (!special && value.singleOrNull()?.isLetter() == true)
+                            if ((!special || neighbor) && value.singleOrNull()?.isLetter() == true)
                                 probe.sent(first.uptimeMillis,SystemClock.uptimeMillis(),received)
                         }
-                        action(value)
+                        if (neighbor && adjacent != null) adjacent.value(value) else action(value)
                     }
                     if (direct) dispatch(currentLabel)
                     val position = if (host.burst != null || !special && (host.preview || alternatives.isNotEmpty() || swipe != null)) {
@@ -247,7 +256,7 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                         if (!special && gesture != "pin" && host.preview) host.bubble = Bubble(owner,bubbleLeft(1),top,key,-1)
                         host.feedback.play()
                         host.burst?.emit(position + first.position)
-                        return if (printable && !direct) host.order.begin {
+                        return if (ordered && !direct) host.order.begin {
                             touch.set(false)
                             host.hide(owner)
                             if (repeats == 0) dispatch(key)
@@ -255,9 +264,7 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                     }
                     var ticket = press()
                     val origin = if (swipe != null) layout?.center(currentLabel.first()) else null
-                    val w = this.size.width.toFloat()
                     val pitch = if (origin == null) 1f else requireNotNull(layout).pitch(currentLabel.first())
-                    val h = this.size.height.toFloat()
                     var splitTrace: SplitTrace? = null
                     var vertical = false
                     var startX = 0f
@@ -306,13 +313,14 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                             }
                             // A second thumb can hit the same letter before the first lifts.
                             val second = event.changes.firstOrNull { it.id != first.id && it.changedToDown() }
-                            if (second != null && printable && !moved && choices.isEmpty()) {
+                            if (second != null && ordered && !moved && choices.isEmpty()) {
                                 val nextReceived = if (LatencyProbe.active != null) SystemClock.uptimeMillis() else 0L
                                 second.consume()
                                 host.order.settle(second.uptimeMillis)
                                 repeats = 0
                                 first = second
                                 received = nextReceived
+                                direct = onDown()
                                 previous = second.position
                                 steps = 0
                                 if (direct) dispatch(currentLabel)
@@ -405,9 +413,13 @@ fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                             change.consume()
                             if (!change.pressed) {
                                 if (!direct && !moved && repeats == 0) {
-                                    val selected = if (choice >= 0) choices[choice].toString() else currentLabel
+                                    val neighbor = if (choice < 0 && change.uptimeMillis-first.uptimeMillis < minOf(hold,240L))
+                                        edge?.letter(first.position.x/w,first.position.y/h,change.position.x/w,change.position.y/h)
+                                    else null
+                                    val selected = neighbor?.toString() ?: if (choice >= 0) choices[choice].toString() else currentLabel
                                     val pending = ticket
-                                    if (pending == null) dispatch(selected) else pending.finish { dispatch(selected) }
+                                    if (pending == null) dispatch(selected,neighbor != null)
+                                    else pending.finish { dispatch(selected,neighbor != null) }
                                 }
                                 break
                             }

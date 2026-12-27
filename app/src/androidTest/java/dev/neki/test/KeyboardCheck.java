@@ -283,7 +283,7 @@ public final class KeyboardCheck extends Instrumentation {
     }
 
     private void checkUpdate(boolean before) {
-        String text = "Neki 2.0.1 · сохранить ★";
+        String text = "Neki 2.0.2 · сохранить ★";
         String replacement = "Neki replacement clip";
         if (before) {
             setAutoCaps(false);
@@ -1038,6 +1038,38 @@ public final class KeyboardCheck extends Instrumentation {
         });
     }
 
+    private void slideTap(PointF start, PointF end) {
+        long down = SystemClock.uptimeMillis();
+        injectAt(down,down,MotionEvent.ACTION_DOWN,start);
+        SystemClock.sleep(32);
+        injectAt(down,down+32,MotionEvent.ACTION_MOVE,end);
+        injectAt(down,down+58,MotionEvent.ACTION_UP,end);
+    }
+
+    private void checkEdges() {
+        openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
+        PointF a = boardControl("ф"), b = boardControl("ы");
+        float step = b.x-a.x;
+        slideTap(new PointF(a.x+.44f*step,a.y),new PointF(a.x+.71f*step,a.y));
+        expectEditor("ы");
+        PointF left = boardControl("я"), right = boardControl("ю");
+        step = boardControl("ч").x-left.x;
+        slideTap(new PointF(left.x-.56f*step,left.y),new PointF(left.x-.31f*step,left.y));
+        expectEditor("ыя");
+        slideTap(new PointF(right.x+.56f*step,right.y),new PointF(right.x+.31f*step,right.y));
+        expectEditor("ыяю");
+        PointF space = boardControl("Русский"), delete = boardControl("Удалить");
+        float x = boardControl("и").x, height = space.y-delete.y;
+        slideTap(new PointF(x,space.y-.42f*height),new PointF(x,space.y-.68f*height));
+        expectEditor("ыяюи");
+        tap(delete);
+        tap(space);
+        expectEditor("ыяю ");
+        Bundle data = new Bundle();
+        data.putString("stream","Neki: overlapping Shift and letter, Shift, delete, space edges verified\n");
+        sendStatus(0,data);
+    }
+
     private void checkPunctuation() {
         setAutoCaps(false);
         openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
@@ -1052,6 +1084,11 @@ public final class KeyboardCheck extends Instrumentation {
         expectEditor("дж");
         pair(boardControl("Удалить"),boardControl("ф"));
         expectEditor("дф");
+        pair(boardControl("Заглавные"),boardControl("ф"));
+        expectEditor("дфФ");
+        tap(boardControl("ф"));
+        expectEditor("дфФф");
+        checkEdges();
         openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
         PointF held = boardControl("д");
         long hold = SystemClock.uptimeMillis();
@@ -1373,7 +1410,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("2.0.2");
+        clickText("2.0.3");
         waitFor("change log",() -> text("Что нового"));
         clickText("Проверить подпись APK");
         waitFor("installed certificate",() -> {

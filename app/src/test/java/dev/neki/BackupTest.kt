@@ -43,6 +43,17 @@ class BackupTest {
         assertThrows(IllegalArgumentException::class.java) { Backup.decode(Backup.encode(p)) }
     }
 
+    @Test fun touchAndGesturePreferencesSurviveBackup() {
+        val p = mutablePreferencesOf(smartEdges to false,languageDistance to 62,eraseStep to 42,
+            upwardDistance to 20,cursorStep to 10,glideThreshold to 65)
+        val restored = Backup.decode(Backup.encode(p))
+        p.asMap().forEach { (key,value) -> assertEquals(value,restored.asMap()[key]) }
+        for (key in listOf(languageDistance,eraseStep,upwardDistance)) {
+            val invalid = p.toMutablePreferences().apply { this[key] = 0 }
+            assertThrows(IllegalArgumentException::class.java) { Backup.decode(Backup.encode(invalid)) }
+        }
+    }
+
     @Test fun languagesAndCustomLayoutSurviveBackup() {
         val key = rowKeys.getValue(Language.EN)
         val p = mutablePreferencesOf(languageOrder to "fr,en",key to "qwertzuiop/asdfghjkl/yxcvbnm",

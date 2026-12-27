@@ -29,11 +29,12 @@ internal object Backup {
     private val integers = mapOf(
         pageTime to 80..320, clipPreviewSeconds to 1..15, clipExpiry to expiryHours.indices, correctionLevel to 0..2,
         holdTime to 200..800, deleteSpeed to 50..175, strength to 1..100, touchOffset to -2..2,
+        languageDistance to 28..80, eraseStep to 24..72, upwardDistance to 18..52,
         powerMode to 0..2, cursorStep to 7..28, glideThreshold to 50..110, traceWidth to 2..12,
         toneKey to 0..6, traceColor to Int.MIN_VALUE..Int.MAX_VALUE
     ) + modeRanges + Shortcut.entries.associate { it.key to UpAction.entries.indices }
     private val switches = listOf(dualHints,calculate,wideCustom,wideDigits,fixLayout,supportedOnly,animations,panelMotion,pageMotion,eraseGlide,themeMotion) + flags.map { booleanPreferencesKey(it) } +
-        listOf(glideEnabled,traceVisible,spaceSwitch,spaceCursor,wordErase)
+        listOf(glideEnabled,traceVisible,smartEdges,spaceSwitch,spaceCursor,wordErase)
 
     fun encode(p: Preferences): JSONObject {
         val config = JSONObject()

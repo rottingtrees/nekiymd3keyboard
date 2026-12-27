@@ -241,8 +241,8 @@ fun Editor.PerformancePage() {
                     Text(option.title,style = MaterialTheme.typography.titleMedium,fontWeight = FontWeight.Bold)
                     Text(when (option) {
                         Profile.SAVER -> "Реже обновляет подсказки и сверяет текст с редактором."
-                        Profile.NORMAL -> "При выключенном свайпе буквы без альтернатив вводятся при касании. Быстрые подсказки. Частоту экрана выбирает система."
-                        Profile.FAST -> "При выключенном свайп-вводе буквы без альтернатив вводятся сразу при касании. Запрашивает максимальную частоту экрана."
+                        Profile.NORMAL -> "Без свайп-ввода касание центра буквы без альтернатив сразу вводит её. Быстрые подсказки. Частоту экрана выбирает система."
+                        Profile.FAST -> "Без свайп-ввода касание центра буквы без альтернатив сразу вводит её. Запрашивает максимальную частоту экрана."
                     },style = MaterialTheme.typography.bodyMedium)
                 }
                 RadioButton(active,null,Modifier.padding(start = 12.dp))
@@ -258,7 +258,7 @@ fun Editor.InputPage() {
     Group {
         Toggle("Вводить слова свайпом",glideEnabled,false)
         if (p[glideEnabled] == true) {
-            Slide("Порог движения",glideThreshold,70,50..110,"% ширины",5)
+            Slide("Порог движения",glideThreshold,70,50..110,"% клавиши",5)
             Toggle("Удалять свайп-слово одним нажатием",eraseGlide,true)
             Toggle("Показывать след",traceVisible,true)
             if (p[traceVisible] != false) {
@@ -306,8 +306,10 @@ fun Editor.InputPage() {
     Group {
         Slide("Удержание",holdTime,370,200..800,"мс",10)
         Slide("Скорость удаления",deleteSpeed,100,50..175,"%")
+        Toggle("Уточнять нажатия у края",smartEdges,true)
         Slide("Центр касания",touchOffset,1,-2..2)
     }
+    if (p[smartEdges] != false) Note("Если коснуться края буквы, Shift, удаления или пробела и отпустить палец чуть дальше на соседней букве, введётся эта буква.")
     Note("Палец ложится ниже буквы — сдвиньте вправо. Если выше — влево.")
     MacroSettings()
     SectionTitle("Буфер обмена")
@@ -316,12 +318,15 @@ fun Editor.InputPage() {
     SectionTitle("Жесты")
     Group {
         Toggle("Смена языка по пробелу",spaceSwitch,true)
+        if (p[spaceSwitch] != false) Slide("Порог смены языка",languageDistance,38,28..80)
         Toggle("Курсор по пробелу",spaceCursor,true)
         if (p[spaceCursor] != false) Slide("Шаг курсора",cursorStep,13,7..28)
         Toggle("Удалять слова свайпом",wordErase,true)
+        if (p[wordErase] != false) Slide("Шаг удаления",eraseStep,36,24..72)
+        Slide("Порог свайпа вверх",upwardDistance,26,18..52)
     }
     ShortcutSettings()
-    Note("Быстрый длинный свайп по пробелу меняет язык. Для движения курсора проведите коротко или удерживайте пробел и ведите в сторону. Смахните влево от удаления, чтобы стереть несколько слов.")
+    Note("Чем меньше расстояние, тем чувствительнее жест. Быстрый длинный свайп по пробелу меняет язык. Для движения курсора проведите коротко или удерживайте пробел и ведите в сторону. Смахните влево от удаления, чтобы стереть несколько слов.")
 }
 
 @Composable
