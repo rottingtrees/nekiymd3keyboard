@@ -32,7 +32,7 @@ val flags = listOf("Цвета обоев", "Границы клавиш", "Ря
     "Превью при нажатии", "Подсказки слов", "Следующее слово", "Пробел после запятой",
     "Пробел после точки", "Пробел после !", "Пробел после ?", "Пробел после двоеточия",
     "Пробел после точки с запятой", "Пробел после многоточия")
-private val defaultFlags = setOf(0,3,5,7,8,9,10,11,12,13,14,16,17,18,19,20)
+private val defaultFlags = setOf(0,3,5,6,7,8,9,10,11,12,13,14,16,17,18,19,20)
 private val flagKeys = flags.map { booleanPreferencesKey(it) }
 fun Preferences.enabled(i: Int) = this[flagKeys[i]] ?: (i in defaultFlags)
 

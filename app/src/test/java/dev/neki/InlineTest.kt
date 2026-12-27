@@ -6,6 +6,10 @@ import org.junit.Test
 import java.time.LocalDateTime
 
 class InlineTest {
+    @Test fun defaultCorrectionHonorsExplicitOptOut() {
+        assertTrue(emptyPreferences().enabled(6))
+        assertFalse(preferencesOf(booleanPreferencesKey("Автоисправление") to false).enabled(6))
+    }
     @Test fun arithmetic() {
         for ((input,expected) in mapOf("1250+380" to "1630","4500−15%" to "3825",
             "100+5%" to "105","1200/3" to "400","2*(15+5)" to "40",

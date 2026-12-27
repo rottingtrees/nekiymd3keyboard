@@ -196,6 +196,20 @@ class TypingTest {
         assertFalse(edit.matches("То привет "))
     }
 
+    @Test fun delayedTapRevalidatesTyposOnlyWithinTheSameWord() {
+        val b = EditorBuffer()
+        b.reset(5,"Преве")
+        val shown = b.version
+        b.edit(0,"т")
+        fun tap(word: String) = b.prefixForHint(word,shown,false) {
+            word in dictionary.suggest(it,autoCorrect = true).words
+        }
+        assertEquals("Превет",tap("Привет"))
+        assertNull(tap("Приз"))
+        b.reset(6,"Превет")
+        assertNull(tap("Привет"))
+    }
+
     @Test fun personalPriorityAndCase() {
         dictionary.personal = setOf("Призма", "helo")
         assertEquals(listOf("Призма","Привет","Приветствую"), dictionary.complete("При"))

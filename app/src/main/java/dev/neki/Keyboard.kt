@@ -645,11 +645,11 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
             val dictionaryEnabled = prefs?.enabled(12) == true
             val (answer,result) = withContext(Dispatchers.Default) {
                 val answer = if (math) calculation(text) else null
-                answer to if (answer == null && dictionaryEnabled) words.suggest(text,predict,autoCorrect,level) else Hints()
+                answer to if (dictionaryEnabled && (answer == null || answer.tail.isNotEmpty())) words.suggest(text,predict,autoCorrect,level) else Hints()
             }
             if (version == buffer.version && active && policy.suggestions) {
                 hintVersion = version
-                if (answer == null && dictionaryEnabled && autoCorrect) correctionVersion = version
+                if (dictionaryEnabled && autoCorrect && (answer == null || answer.tail.isNotEmpty())) correctionVersion = version
                 if (answer != null) offers = listOf(answer)
                 hints = result
             }
@@ -695,15 +695,20 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     // change the selection or apply an input filter after the last IME update.
     private fun InputConnection.slice(left: Int, right: Int): EditorSlice? {
         if (Build.VERSION.SDK_INT >= 31) {
-            val around = getSurroundingText(left,right,0) ?: return null
-            val start = around.selectionStart
-            if (start != around.selectionEnd || start !in 0..around.text.length) return null
-            val position = if (around.offset >= 0) around.offset + start else buffer.cursor
-            return EditorSlice(around.text.take(start).toString(),around.text.drop(start).toString(),position)
+            getSurroundingText(left,right,0)?.let { around ->
+                val start = around.selectionStart
+                if (start != around.selectionEnd || start !in 0..around.text.length) return null
+                val position = if (around.offset >= 0) around.offset + start else buffer.cursor
+                val text = around.text
+                return EditorSlice(text.subSequence(maxOf(0,start-left),start).toString(),
+                    text.subSequence(start,minOf(text.length,start+right)).toString(),position)
+            }
+            // Some custom editors implement only the older cursor APIs on Android 12+.
+            if (buffer.cursor < 0) return null
         }
         if (!getSelectedText(0).isNullOrEmpty()) return null
-        val prefix = if (left == 0) "" else getTextBeforeCursor(left,0)?.toString() ?: return null
-        val suffix = if (right == 0) "" else getTextAfterCursor(right,0)?.toString() ?: return null
+        val prefix = if (left == 0) "" else getTextBeforeCursor(left,0)?.takeLast(left)?.toString() ?: return null
+        val suffix = if (right == 0) "" else getTextAfterCursor(right,0)?.take(right)?.toString() ?: return null
         return EditorSlice(prefix,suffix,buffer.cursor)
     }
 
@@ -751,7 +756,11 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     fun replace(word: String) {
         if (!active || !policy.suggestions || word !in hints.words) return
         val before = buffer.before ?: return
-        val prefix = buffer.prefixForHint(word,hintVersion,hints.nextWord) ?: return
+        val prefix = buffer.prefixForHint(word,hintVersion,hints.nextWord) { text ->
+            // A typo can still have the same correction after another letter arrives.
+            word in inputWords.suggest(text,prefs?.enabled(13) == true,
+                prefs?.enabled(6) == true,prefs?.get(correctionLevel) ?: 1).words
+        } ?: return
         val swipe = lastGlide?.takeIf { it.matches(before,buffer.cursor) }
         resetEdits()
         autoSpacePending = replaceSuffix(prefix, word + " ")
@@ -882,7 +891,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     internal fun accept(offer: InlineOffer): Boolean {
         if (!active || !policy.suggestions || offer !in offers) return false
         offer.macro?.let { return expandMacro(it,offer.suffix) }
-        if (!replaceSuffix(offer.suffix,offer.label)) return false
+        if (!replaceSuffix(offer.suffix,offer.label + offer.tail)) return false
         resetEdits()
         return true
     }

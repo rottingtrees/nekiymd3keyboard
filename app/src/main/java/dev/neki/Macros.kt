@@ -6,7 +6,7 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import kotlin.random.Random
 
-internal data class InlineOffer(val suffix: String, val label: String, val macro: Macro? = null)
+internal data class InlineOffer(val suffix: String, val label: String, val macro: Macro? = null, val tail: String = "")
 internal data class Expansion(val text: String, val cursor: Int?)
 
 internal data class Macro(

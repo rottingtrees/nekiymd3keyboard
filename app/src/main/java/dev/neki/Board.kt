@@ -412,7 +412,7 @@ private fun Toolbar(ime: Keyboard, barHeight: Dp, panel: String, query: String, 
     val offers = if (panel.isEmpty()) ime.offers else emptyList()
     val clip = if (panel.isEmpty() && offers.isEmpty()) ime.pastePreview else ""
     val offerPaste = clip.isNotBlank()
-    val hints = if (panel.isEmpty() && offers.isEmpty() && !offerPaste) ime.hints else emptyHints
+    val hints = if (panel.isEmpty() && (offers.isEmpty() || offers.first().tail.isNotEmpty()) && !offerPaste) ime.hints else emptyHints
     val hasContent = panel.isEmpty() && (offerPaste || offers.isNotEmpty() || hints.words.isNotEmpty())
     Row(Modifier.fillMaxWidth().height(barHeight).padding(horizontal = 5.dp,vertical = if (barHeight < 46.dp) 1.dp else 3.dp)
         .background(lerp(c.board,ink,.065f).copy(alpha = .86f),RoundedCornerShape(50)),
@@ -438,7 +438,8 @@ private fun Toolbar(ime: Keyboard, barHeight: Dp, panel: String, query: String, 
                                 color = c.symbol,maxLines = 1,overflow = TextOverflow.Ellipsis)
                         }
                     }
-                } else if (offerPaste) {
+                }
+                if (offerPaste) {
                     Surface(onClick = ime::paste, modifier = Modifier.weight(1f).padding(start = 6.dp),
                         shape = RoundedCornerShape(50), color = c.action, contentColor = c.symbol) {
                         Row(Modifier.padding(horizontal = 12.dp,vertical = 7.dp),
@@ -450,7 +451,7 @@ private fun Toolbar(ime: Keyboard, barHeight: Dp, panel: String, query: String, 
                     }
                     IconButton(ime::dismissPaste) { KeyLabel("✕",ink) }
                 } else {
-                    hints.words.forEach { word ->
+                    hints.words.take(if (offers.isEmpty()) 3 else 2).forEach { word ->
                         val highlight = hints.correction == word
                         Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(50))
                             .background(if (highlight) c.action else Color.Transparent).clickable { ime.replace(word) }

@@ -118,6 +118,9 @@ public final class KeyboardCheck extends Instrumentation {
             openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0,"Итого √144+log(2;8)");
             tap(boardControl("= 15"));
             expectEditor("Итого 15");
+            openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0,"Итого, 2+3 рублей.");
+            tap(boardControl("= 5"));
+            expectEditor("Итого, 5 рублей.");
             checkMacro();
             checkStudio();
             checkSymbols();
@@ -288,7 +291,7 @@ public final class KeyboardCheck extends Instrumentation {
     }
 
     private void checkUpdate(boolean before) {
-        String text = "Neki 2.0.4 · сохранить ★";
+        String text = "Neki 2.0.5 · сохранить ★";
         String replacement = "Neki replacement clip";
         if (before) {
             createMacro("Thanks","ty","Thank you",false);
@@ -899,9 +902,31 @@ public final class KeyboardCheck extends Instrumentation {
     }
 
     private void openTypedField(int type, int options, String initial) {
+        openTypedField(type,options,initial,false);
+    }
+
+    @android.annotation.TargetApi(31)
+    private android.widget.EditText legacyCursorField() {
+        return new android.widget.EditText(host) {
+            @Override public android.view.inputmethod.InputConnection onCreateInputConnection(
+                    android.view.inputmethod.EditorInfo info) {
+                android.view.inputmethod.InputConnection base = super.onCreateInputConnection(info);
+                if (base == null) return null;
+                return new android.view.inputmethod.InputConnectionWrapper(base,false) {
+                    @Override public android.view.inputmethod.SurroundingText getSurroundingText(
+                            int before, int after, int flags) {
+                        return null;
+                    }
+                };
+            }
+        };
+    }
+
+    private void openTypedField(int type, int options, String initial, boolean legacy) {
         launch();
         runOnMainSync(() -> {
-            android.widget.EditText input = new android.widget.EditText(host);
+            android.widget.EditText input = legacy && android.os.Build.VERSION.SDK_INT >= 31
+                    ? legacyCursorField() : new android.widget.EditText(host);
             typedInput = input;
             input.setInputType(type);
             input.setText(initial);
@@ -1226,11 +1251,21 @@ public final class KeyboardCheck extends Instrumentation {
         tap(boardControl("Сменить язык"));
         boardControl("Русский");
         setAutoCaps(true);
-        clickText("Автоисправление");
-        waitFor("correction enabled",() -> {
+        waitFor("correction enabled by default",() -> {
             AccessibilityNodeInfo toggle = control("Автоисправление");
             return toggle != null && toggle.isChecked() ? toggle : null;
         });
+        openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0,"Превет",true);
+        boardControl("Привет");
+        tap(boardControl("Русский"));
+        expectEditor("Привет ");
+        tap(boardControl("Удалить"));
+        expectEditor("Превет");
+        tap(boardControl("Русский"));
+        expectEditor("Превет ");
+        openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0,"Превет",true);
+        tap(boardControl("Привет"));
+        expectEditor("Привет ");
         launch();
         openEditor("undo punctuation correction");
         for (String key : new String[]{"п","р","е","в","е","т",","}) tap(boardControl(key));
@@ -1542,7 +1577,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("2.0.5");
+        clickText("2.0.6");
         waitFor("change log",() -> text("Что нового"));
         clickText("Проверить подпись APK");
         waitFor("installed certificate",() -> {

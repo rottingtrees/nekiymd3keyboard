@@ -9,18 +9,39 @@ private val functions = setOf("sqrt","cbrt","root","log","lg","ln","log2","log10
 private const val symbols = "0123456789., +-−*/×÷()%!^²³√∛π°;"
 private val approximate = MathContext(14)
 
-internal fun mathEnding(text: String): Boolean {
-    val last = text.lastOrNull() ?: return false
-    return last in "0123456789)%!²³π°" || text.endsWith("! ") ||
-        (last in "eE" && text.length > 1 && text[text.lastIndex-1] in "+-−*/×÷^(") ||
-        text.endsWith("pi",ignoreCase = true)
+private const val endings = "0123456789)%!²³π°"
+private const val separators = ".,;:!?…«»"
+
+internal fun mathEnding(text: String): Boolean =
+    text.any { it in endings || it in "+-−*/×÷^√∛" }
+
+// Keep the prose after a completed expression as part of the verified edit.
+// Never split a number, identifier or unfinished expression at an operator.
+private fun expressionEnd(text: String): Int {
+    var end = text.length
+    while (end > 0) {
+        val c = text[end-1]
+        if (c in endings && (c != '!' || text.getOrNull(end-2)?.let { it in endings } == true)) return end
+        if (c in "eE" && end > 1 && text[end-2] in "+-−*/×÷^(") return end
+        if (text.regionMatches(end-2,"pi",0,2,true)) return end
+        if (c.isLetter()) {
+            while (end > 0 && text[end-1].isLetter()) end--
+            if (end > 0 && !text[end-1].isWhitespace() && text[end-1] !in separators) return 0
+        } else if (c.isWhitespace() || c in separators) end--
+        else return 0
+    }
+    return 0
 }
 
-// Walk backwards over known math tokens only, leaving surrounding prose untouched.
 internal fun calculation(text: String): InlineOffer? {
-    var start = text.length
+    val end = expressionEnd(text)
+    var depth = 0
+    var start = end
     while (start > 0) {
         val ch = text[start-1]
+        if (ch == ')') depth++
+        if (ch == '(') depth--
+        if (start < end && depth == 0 && ch in ".,;!" && text.getOrNull(start)?.isWhitespace() == true) break
         if (ch in symbols) start--
         else if (ch in 'a'..'z' || ch in 'A'..'Z') {
             var pos = start - 1
@@ -30,17 +51,19 @@ internal fun calculation(text: String): InlineOffer? {
                 !(name == "log" && text.getOrNull(start)?.isDigit() == true))) break
             start = pos
         } else break
-        if (text.length - start > 96) return null
+        if (end - start > 96) return null
     }
-    while (start < text.length && text[start] == ' ') start++
-    if (start == text.length || start > 0 && !text[start-1].isWhitespace()) return null
-    val suffix = text.substring(start)
+    while (start < end && text[start] == ' ') start++
+    if (start == end || start > 0 && !text[start-1].isWhitespace() && text[start-1] !in separators) return null
+    val suffix = text.substring(start,end)
     if (suffix.all { it.isDigit() || it in "., " }) return null
     return try {
         val input = suffix.lowercase().replace('−','-').replace('×','*').replace('÷','/').replace(',','.')
         val value = Arithmetic(input).result().stripTrailingZeros()
         val label = value.toPlainString().replace('.',',')
-        if (label.length <= 48) InlineOffer(suffix,label) else null
+        val tail = text.substring(end)
+        if (label.length > 48) null
+        else InlineOffer(text.substring(start),label,tail = tail)
     } catch (_: IllegalArgumentException) { null }
       catch (_: ArithmeticException) { null }
 }

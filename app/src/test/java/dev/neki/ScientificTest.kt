@@ -12,6 +12,21 @@ class ScientificTest {
         }
     }
 
+    @Test fun arithmeticInsideMessages() {
+        for ((text,expected) in listOf(
+            "Итого:2+3" to "Итого:5", "Считай, 2 + 3 рублей." to "Считай, 5 рублей.",
+            "Было 10, 2+3 осталось" to "Было 10, 5 осталось",
+            "Цена 3,5×2, включая доставку" to "Цена 7, включая доставку",
+            "Проверим 5! " to "Проверим 120 ", "Ответ √144+log(2; 8) верный" to "Ответ 15 верный",
+            "Сначала 2+3, потом 3*4" to "Сначала 2+3, потом 12")) {
+            assertTrue(text,mathEnding(text))
+            val offer = requireNotNull(calculation(text)) { text }
+            assertEquals(text,expected,text.removeSuffix(offer.suffix) + offer.label + offer.tail)
+        }
+        for (text in listOf("Пиши x2+3 тут","Цена 1..2+3 руб","Итого 2+3/0 руб","1 2+3","2+".repeat(50)+"2"))
+            assertNull(text,calculation(text))
+    }
+
     @Test fun roots() = checkAnswers(
         "√144" to "12", "∛27" to "3", "∛-8" to "-2", "√(25+11)" to "6",
         "sqrt(2,25)" to "1,5", "cbrt(-125)" to "-5", "root(4;81)" to "3",
@@ -27,7 +42,7 @@ class ScientificTest {
     @Test fun precedence() = checkAnswers(
         "2^10" to "1024", "-2^2" to "-4", "(-2)^2" to "4", "2^-3" to "0,125",
         "2^3^2" to "512", "3²+2³" to "17", "2√9" to "6", "2(3+1)" to "8",
-        "5!" to "120", "5! " to "120", "0!" to "1", "abs(-3)" to "3",
+        "5!" to "120", "0!" to "1", "abs(-3)" to "3",
         "4^0.5" to "2", "100-15%" to "85", "2*3!+4" to "16"
     )
 

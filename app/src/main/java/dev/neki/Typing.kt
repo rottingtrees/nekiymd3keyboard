@@ -216,12 +216,14 @@ class EditorBuffer {
 
     // A visible completion can outlive its lookup while the next letter is
     // being processed. Reuse it only for a continuous, matching word prefix.
-    internal fun prefixForHint(word: String, fromVersion: Long, nextWord: Boolean): String? {
+    internal fun prefixForHint(word: String, fromVersion: Long, nextWord: Boolean,
+                               stillSuggested: (String) -> Boolean = { false }): String? {
         val text = before ?: return null
         val prefix = text.takeLastWhile(Char::isLetter)
         if (fromVersion == version) return prefix.takeIf { it.isNotEmpty() || nextWord }
         if (fromVersion < wordSince || fromVersion > version || cursor < 0 || nextWord) return null
-        return prefix.takeIf { it.isNotEmpty() && word.length > it.length && word.startsWith(it) }
+        return prefix.takeIf { it.isNotEmpty() &&
+            ((word.length > it.length && word.startsWith(it)) || stillSuggested(text)) }
     }
 
     // Only collapsed, known text. Leave grapheme clusters and selections to the editor.
