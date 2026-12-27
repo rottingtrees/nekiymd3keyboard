@@ -290,7 +290,7 @@ public final class KeyboardCheck extends Instrumentation {
     }
 
     private void checkUpdate(boolean before) {
-        String text = "Neki 2.0.10 · сохранить ★";
+        String text = "Neki 2.0.11 · сохранить ★";
         String replacement = "Neki replacement clip";
         if (before) {
             createMacro("Thanks","ty","Thank you",false);
@@ -926,7 +926,7 @@ public final class KeyboardCheck extends Instrumentation {
         swipeWord("hello","Hello");
         swipeWord("hello","Hello hello");
         tap(boardControl("Удалить"));
-        expectEditor("Hello");
+        expectEditor("Hello ");
         tap(boardControl(","));
         expectEditor("Hello, ");
         Bundle data = new Bundle();
@@ -1311,7 +1311,7 @@ public final class KeyboardCheck extends Instrumentation {
         swipeWord("привет","Привет");
         swipeWord("йхйхйхйхйхйх","Привет йхйхйхйхйхйх");
         tap(boardControl("Удалить"));
-        expectEditor("Привет");
+        expectEditor("Привет ");
         swipeWord("появилось","Привет появилось");
         tap(boardControl("Русский"));
         expectEditor("Привет появилось ");
@@ -1324,7 +1324,9 @@ public final class KeyboardCheck extends Instrumentation {
         expectEditor("Привет");
         swipeWord("hello","Привет hello");
         tap(boardControl("a"));
-        expectEditor("Привет helloa");
+        expectEditor("Привет hello a");
+        tap(boardControl("Удалить"));
+        expectEditor("Привет hello ");
         tap(boardControl("Удалить"));
         expectEditor("Привет hello");
         dragKey("English",-19);
@@ -1362,7 +1364,8 @@ public final class KeyboardCheck extends Instrumentation {
         inject(down,MotionEvent.ACTION_UP,end);
     }
 
-    private void swipeWord(String word, String expected) {
+    private void swipeWord(String word, String expectedText) {
+        String expected = expectedText + " ";
         List<PointF> points = new ArrayList<>();
         for (int i = 0; i < word.length(); i++) {
             String letter = word.substring(i,i+1);
@@ -1574,7 +1577,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("2.0.11");
+        clickText("2.0.13");
         waitFor("change log",() -> text("Что нового"));
         clickText("Проверить подпись APK");
         waitFor("installed certificate",() -> {

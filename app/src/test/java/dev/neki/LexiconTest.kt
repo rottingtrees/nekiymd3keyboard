@@ -6,6 +6,31 @@ import org.junit.Test
 import java.io.File
 
 class LexiconTest {
+    @Test fun specificPhraseOutranksAnAmbiguousLearnedPair() {
+        val assets = listOf(File("src/main/assets"),File("app/src/main/assets")).first { it.isDirectory }
+        val raw = JSONObject(assets.resolve("words.json").readText())
+        for ((lang,phrase,expected,other) in listOf(
+            listOf("en","see you next wek","week","weak"),
+            listOf("ru","спасибо за быстрый отвт","ответ","отвод")
+        )) {
+            val language = if (lang == "en") Language.EN else Language.RU
+            val words = raw.getString(lang).split(' ')
+            assertEquals(60000,words.toSet().size)
+            val d = LocalDictionary(WordIndex(commonWords(language,raw.getString(lang)),LetterLayout(language)))
+            val typo = phrase.substringAfterLast(' ')
+            val stem = phrase.dropLast(typo.length)
+            d.learnedNext = mapOf(stem.trim().substringAfterLast(' ') to listOf(other))
+            assertEquals(expected,d.automaticCorrection(typo,1,phrase))
+            assertEquals(expected,d.suggest(phrase,autoCorrect = true).correction)
+            assertEquals(expected,d.suggest(stem).words.first())
+            assertNull(d.automaticCorrection(other,1,stem + other))
+            if (lang == "en") {
+                assertNull(d.automaticCorrection(typo,1,"see you next\nwek"))
+                assertEquals("weak",d.automaticCorrection(typo,1,"see you. next wek"))
+            }
+        }
+    }
+
     @Test fun normalModeHandlesInternalTyposInShippedDictionaries() {
         val assets = listOf(File("src/main/assets"),File("app/src/main/assets")).first { it.isDirectory }
         val raw = JSONObject(assets.resolve("words.json").readText())

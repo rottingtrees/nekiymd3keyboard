@@ -75,7 +75,9 @@ class TypingCadence {
 
 // Store only the last swipe and a short anchor. Never infer how much text
 // belongs to a gesture by scanning arbitrary words in the receiving editor.
-internal data class GlideEdit(val inserted: String, val anchor: String, val end: Int) {
+internal data class GlideEdit(val inserted: String, val anchor: String, val end: Int,
+                              val priorAutoSpace: Boolean = false) {
+    val replacementSuffix get() = inserted.removePrefix(" ")
     val suffix get() = anchor + inserted
     fun matches(before: String,position: Int) = inserted.isNotEmpty() &&
         (end < 0 || position < 0 || position == end) && before.endsWith(suffix)

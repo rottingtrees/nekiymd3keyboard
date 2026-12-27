@@ -751,12 +751,15 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         val space = last != null && (last.isLetterOrDigit() || last in "»)" ||
             (last in punctuationMarks && spacingEnabled(last)))
         val anchor = buffer.before.orEmpty().takeLast(12)
-        val inserted = if (space) " $word" else word
+        val trailing = prefs?.get(glideSpace) != false
+        val priorAutoSpace = autoSpacePending && last == ' '
+        val inserted = (if (space) " $word" else word) + if (trailing) " " else ""
         if (!send(inserted)) return false
         // A swipe is already a whole word. Space and punctuation must not
         // run a second, independent spelling correction on that choice.
         glideVersion = buffer.version
-        if (prefs?.get(eraseGlide) != false) lastGlide = GlideEdit(inserted,anchor,buffer.cursor)
+        autoSpacePending = trailing
+        lastGlide = GlideEdit(inserted,anchor,buffer.cursor,priorAutoSpace)
         if (prefs?.enabled(12) == true && choices.size > 1) {
             startLookup.cancel()
             hintVersion = buffer.version
@@ -768,15 +771,22 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     fun replace(word: String) {
         if (!active || !policy.suggestions || word !in hints.words) return
         val before = buffer.before ?: return
-        val prefix = buffer.prefixForHint(word,hintVersion,hints.nextWord) { text ->
+        val swipe = lastGlide?.takeIf {
+            !hints.nextWord && hintVersion == glideVersion && buffer.version == glideVersion &&
+                it.matches(before,buffer.cursor)
+        }
+        val prefix = swipe?.replacementSuffix ?: buffer.prefixForHint(word,hintVersion,hints.nextWord) { text ->
             // A typo can still have the same correction after another letter arrives.
             word in inputWords.suggest(text,prefs?.enabled(13) == true,
                 prefs?.enabled(6) == true,prefs?.get(correctionLevel) ?: 1).words
         } ?: return
-        val swipe = lastGlide?.takeIf { it.matches(before,buffer.cursor) }
+        val replacement = if (swipe == null || prefix.endsWith(' ')) "$word " else word
         resetEdits()
-        autoSpacePending = replaceSuffix(prefix, word + " ")
-        if (autoSpacePending) lastGlide = swipe?.alternative(prefix,word + " ")
+        if (replaceSuffix(prefix,replacement)) {
+            autoSpacePending = replacement.endsWith(' ')
+            lastGlide = swipe?.alternative(prefix,replacement)
+            if (lastGlide != null) glideVersion = buffer.version
+        }
     }
 
     private fun eraseLastGlide(swipe: GlideEdit): Boolean {
@@ -793,6 +803,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
             ic.getTextBeforeCursor(length,0)?.toString() != swipe.suffix) return false
         if (!ic.deleteSurroundingText(swipe.inserted.length,0)) return false
         edited(swipe.inserted.length,"")
+        autoSpacePending = swipe.priorAutoSpace
         return true
     }
 
@@ -958,12 +969,12 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
             if (!accept(automatic)) send(" ")
             return
         }
-        lastGlide = null
         val before = buffer.before
         if (autoSpacePending && before?.endsWith(" ") == true) {
             autoSpacePending = false
             return
         }
+        lastGlide = null
         if (before == null || !policy.typing) {
             send(" ")
             return

@@ -9,7 +9,7 @@ internal fun commonWords(language: Language, source: String): List<String> {
         Language.EN -> linkedSetOf("hello","thanks","please","keyboard")
         else -> error("No common lexicon for ${language.code}")
     }
-    val result = ArrayList<String>(50_000 + preferred.size)
+    val result = ArrayList<String>(60_000 + preferred.size)
     result.addAll(preferred)
     var start = 0
     while (start < source.length) {

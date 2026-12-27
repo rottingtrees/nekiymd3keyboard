@@ -31,12 +31,20 @@ class GlideEditTest {
         assertNull(swipe.alternative("world","help "))
     }
 
+    @Test fun alternativeIncludesTrailingSpaceInUndo() {
+        val swipe = GlideEdit(" hello ","Hi",9)
+        val chosen = requireNotNull(swipe.alternative(swipe.replacementSuffix,"help "))
+        assertTrue(chosen.matches("Hi help ",8))
+        assertEquals("Hi","Hi help ".dropLast(chosen.inserted.length))
+    }
+
     @Test fun pageSwitchLeavesOtherAnimationsOnAndBacksUp() {
-        val p = mutablePreferencesOf(pageMotion to false,eraseGlide to false,pageTime to 210)
+        val p = mutablePreferencesOf(pageMotion to false,glideSpace to false,eraseGlide to false,pageTime to 210)
         val restored = Backup.decode(Backup.encode(p))
         assertEquals(0,restored.pageDuration)
         assertEquals(210,restored.panelDuration)
         assertTrue(restored.animateKeys && restored.animateTheme)
+        assertEquals(false,restored[glideSpace])
         assertEquals(false,restored[eraseGlide])
         restored[pageMotion] = true
         assertEquals(210,restored.pageDuration)
