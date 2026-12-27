@@ -4,6 +4,27 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TypingTest {
+    @Test fun onlyFinalSelectionOfAnEditBatchIsDelivered() {
+        val seen = mutableListOf<Pair<Int,Int>>()
+        val updates = SelectionUpdates { start,end -> seen += start to end }
+        updates.writing {
+            updates.report(0,0)
+            updates.writing { updates.report(9,9) }
+            assertTrue(seen.isEmpty())
+            updates.report(3,5)
+        }
+        assertEquals(listOf(3 to 5),seen)
+        updates.writing {
+            updates.report(2,2)
+            updates.discardPending()
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            updates.writing<Unit> { throw IllegalArgumentException("editor closed") }
+        }
+        updates.report(4,4)
+        assertEquals(listOf(3 to 5,4 to 4),seen)
+    }
+
     @Test fun orderedBackspaceRequiresKnownSimpleText() {
         val b = EditorBuffer()
         for (word in listOf("дж","a","É","і","қ","4"," ")) {

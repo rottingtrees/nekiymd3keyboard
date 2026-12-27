@@ -55,6 +55,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     private val startLookup = DeferredWork(handler) { lookupWords() }
     private var recordedAt = 0L
     private val buffer = EditorBuffer()
+    private val selections = SelectionUpdates(::selectionChanged)
     private val cadence = TypingCadence()
     private var contextRead: Job? = null
     private var lookup: Job? = null
@@ -478,6 +479,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info,restarting)
+        selections.discardPending()
         lifecycle.currentState = Lifecycle.State.RESUMED
         contextRead?.cancel()
         pad = Pad.forInput(info.inputType)
@@ -513,6 +515,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        selections.discardPending()
         lifecycle.currentState = Lifecycle.State.CREATED
         active = false
         offers = emptyList()
@@ -560,6 +563,10 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
 
     override fun onUpdateSelection(a: Int,b: Int,c: Int,d: Int,e: Int,f: Int) {
         super.onUpdateSelection(a,b,c,d,e,f)
+        selections.report(c,d)
+    }
+
+    private fun selectionChanged(c: Int,d: Int) {
         if (!active || !policy.typing || buffer.acknowledge(c,d)) return
         resetEdits()
         cadence.reset()
@@ -709,12 +716,14 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
             if (buffer.cursor >= 0 && position >= 0 && position != buffer.cursor) return false
             if (!matchesCommand(left,right.firstOrNull(),position,expected)) return false
         } else if (left != expected || right.firstOrNull()?.isLetterOrDigit() == true) return false
-        ic.beginBatchEdit()
-        val success = try {
-            (expected.isEmpty() || ic.deleteSurroundingText(expected.length,0)) && commitChunks(ic,value) == value.length
-        } finally { ic.endBatchEdit() }
-        if (success) edited(expected.length, value) else syncContext(0)
-        return success
+        return selections.writing {
+            ic.beginBatchEdit()
+            val success = try {
+                (expected.isEmpty() || ic.deleteSurroundingText(expected.length,0)) && commitChunks(ic,value) == value.length
+            } finally { ic.endBatchEdit() }
+            if (success) edited(expected.length, value) else syncContext(0)
+            success
+        }
     }
 
     fun glide(trace: List<Knot>, capital: Boolean, caps: Boolean): Boolean {
@@ -785,25 +794,25 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         } finally { ic.endBatchEdit() }
     }
 
-    fun backspace() {
+    fun backspace(): Unit = selections.writing {
         val macro = pendingMacro
         val swipe = lastGlide
         val undo = pending
         resetEdits()
         val before = buffer.before
-        if (macro != null && undoMacro(macro)) return
-        if (swipe != null && eraseLastGlide(swipe)) return
+        if (macro != null && undoMacro(macro)) return@writing
+        if (swipe != null && eraseLastGlide(swipe)) return@writing
         if (undo != null && undo.matches(before.orEmpty()) &&
             replaceSuffix(undo.committed,undo.original)) {
             skipCorrection = true
-            return
+            return@writing
         }
         // Key events may be delivered after the following commitText. Keep both edits
         // on the InputConnection edit queue when the previous unit is a plain letter.
         if (policy.typing && buffer.simpleBackspace() &&
             currentInputConnection?.deleteSurroundingText(1,0) == true) {
             edited(1,"")
-            return
+            return@writing
         }
         sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
         if (policy.typing) {
@@ -979,13 +988,15 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     fun send(value: String): Boolean {
         val ic = currentInputConnection ?: return false
         resetEdits()
-        val written = if (value.length <= 32000) commitChunks(ic,value) else {
-            // Keep intermediate selections and hundreds of line wraps out of the editor's UI.
-            ic.beginBatchEdit()
-            try { commitChunks(ic,value) } finally { ic.endBatchEdit() }
+        return selections.writing {
+            val written = if (value.length <= 32000) commitChunks(ic,value) else {
+                // Keep intermediate selections and hundreds of line wraps out of the editor's UI.
+                ic.beginBatchEdit()
+                try { commitChunks(ic,value) } finally { ic.endBatchEdit() }
+            }
+            if (written > 0) edited(0, if (written == value.length) value else value.substring(0,written))
+            written == value.length
         }
-        if (written > 0) edited(0, if (written == value.length) value else value.substring(0,written))
-        return written == value.length
     }
 
     private fun commitChunks(ic: InputConnection,value: String): Int =
@@ -1006,7 +1017,9 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
             count = wordEraseLength(longer.left,words)
             if (count == longer.left.length && longer.left.first().isLowSurrogate()) count--
         }
-        if (count > 0 && ic.deleteSurroundingText(count,0)) edited(count,"")
+        if (count > 0) selections.writing {
+            if (ic.deleteSurroundingText(count,0)) edited(count,"")
+        }
     }
 
     private companion object {

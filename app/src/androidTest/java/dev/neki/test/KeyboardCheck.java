@@ -332,6 +332,14 @@ public final class KeyboardCheck extends Instrumentation {
             expectEditor("Thank you");
             tap(boardControl("Удалить"));
             expectEditor("ty");
+            tap(boardControl("English"));
+            tap(boardControl("t"));
+            tap(boardControl("y"));
+            expectEditor("ty ty");
+            tap(boardControl("ty · Thanks"));
+            expectEditor("ty Thank you");
+            tap(boardControl("Удалить"));
+            expectEditor("ty ty");
         }
     }
 

@@ -134,6 +134,44 @@ class PressOrder {
     }
 }
 
+// A local editor can call onUpdateSelection inside commitText or deleteSurroundingText.
+// Wait until the edit is recorded before matching that callback against the cursor.
+// A remote editor's later callback still passes through immediately.
+internal class SelectionUpdates(private val listener: Listener) {
+    fun interface Listener {
+        fun changed(start: Int, end: Int)
+    }
+
+    private var depth = 0
+    private var pending = false
+    private var start = 0
+    private var end = 0
+
+    fun report(start: Int, end: Int) {
+        if (depth == 0) return listener.changed(start,end)
+        this.start = start
+        this.end = end
+        pending = true
+    }
+
+    fun discardPending() {
+        pending = false
+    }
+
+    inline fun <T> writing(block: () -> T): T {
+        depth++
+        try {
+            return block()
+        } finally {
+            depth--
+            if (depth == 0 && pending) {
+                pending = false
+                listener.changed(start,end)
+            }
+        }
+    }
+}
+
 // A short suffix is enough for casing, suggestions and word boundaries.
 // Some editors coalesce several selections into a single acknowledgement.
 class EditorBuffer {

@@ -8,6 +8,32 @@ class MacroTest {
     private val slash = bare.copy(command = "/спс",pinned = true)
     private val catalog = MacroCatalog(listOf(bare,slash))
 
+    @Test fun localAndRemoteEditorsAccountForEachCursorChangeOnlyOnce() {
+        for (immediate in listOf(true,false)) {
+            val buffer = EditorBuffer()
+            buffer.reset(0,"")
+            val updates = SelectionUpdates { start,end ->
+                if (!buffer.acknowledge(start,end)) buffer.reset(start,null)
+            }
+            fun replace(count: Int, text: String, cursor: Int) {
+                updates.writing {
+                    if (immediate) updates.report(cursor,cursor)
+                    buffer.edit(count,text)
+                }
+                if (!immediate) updates.report(cursor,cursor)
+                assertEquals(cursor,buffer.cursor)
+            }
+            replace(0,"t",1)
+            replace(0,"y",2)
+            assertTrue(matchesCommand(buffer.before.orEmpty(),null,buffer.cursor,"ty"))
+            replace(2,"Thank you",9)
+            val undo = MacroUndo("ty","","Thank you",9,buffer.cursor)
+            assertTrue(undo.matches(buffer.before.orEmpty(),"",buffer.cursor))
+            replace(9,"ty",2)
+            assertEquals("ty",buffer.before)
+        }
+    }
+
     @Test fun exactAbbreviationsAndSlashPrefixesCoexist() {
         assertEquals(bare,catalog.offers("Спс").single().macro)
         assertEquals("СпС",catalog.offers("текст\nСпС").single().suffix)
