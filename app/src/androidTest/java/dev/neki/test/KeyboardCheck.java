@@ -662,6 +662,10 @@ public final class KeyboardCheck extends Instrumentation {
     }
 
     private void injectAt(long down, long eventTime, int action, PointF... points) {
+        injectAt(down,eventTime,action,false,points);
+    }
+
+    private void injectAt(long down, long eventTime, int action, boolean sync, PointF... points) {
         MotionEvent.PointerProperties[] props = new MotionEvent.PointerProperties[points.length];
         MotionEvent.PointerCoords[] coords = new MotionEvent.PointerCoords[points.length];
         for (int i = 0; i < points.length; i++) {
@@ -677,7 +681,7 @@ public final class KeyboardCheck extends Instrumentation {
         MotionEvent event = MotionEvent.obtain(down,eventTime,action,points.length,
                 props,coords,0,0,1,1,0,0,InputDevice.SOURCE_TOUCHSCREEN,0);
         try {
-            require(ui.injectInputEvent(event,false),"Touch rejected");
+            require(ui.injectInputEvent(event,sync),"Touch rejected");
         } finally {
             event.recycle();
         }
@@ -1414,10 +1418,12 @@ public final class KeyboardCheck extends Instrumentation {
             })));
         }
         long down = SystemClock.uptimeMillis();
-        inject(down,MotionEvent.ACTION_DOWN,points.get(0));
+        // Each MOVE is a word vertex. Wait for dispatch before sending the next
+        // one so a busy emulator cannot batch a whole out-and-back into one frame.
+        injectAt(down,SystemClock.uptimeMillis(),MotionEvent.ACTION_DOWN,true,points.get(0));
         for (int i = 1; i < points.size(); i++) {
             SystemClock.sleep(60);
-            inject(down,MotionEvent.ACTION_MOVE,points.get(i));
+            injectAt(down,SystemClock.uptimeMillis(),MotionEvent.ACTION_MOVE,true,points.get(i));
         }
         if (checkPreview) {
             waitFor("word preview before lifting finger",() -> {
@@ -1429,7 +1435,7 @@ public final class KeyboardCheck extends Instrumentation {
                 "Swipe preview changed editor content before release");
         }
         SystemClock.sleep(60);
-        inject(down,MotionEvent.ACTION_UP,points.get(points.size()-1));
+        injectAt(down,SystemClock.uptimeMillis(),MotionEvent.ACTION_UP,true,points.get(points.size()-1));
         String actual = "";
         for (int i = 0; i < 30; i++) {
             SystemClock.sleep(100);
