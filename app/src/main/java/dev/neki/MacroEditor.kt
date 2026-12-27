@@ -21,6 +21,10 @@ internal fun Editor.MacroSettings() {
     var expanded by remember { mutableStateOf(false) }
     Group {
         Toggle("Вычисления в подсказках",calculate,true)
+        if (p[calculate] != false) {
+            Toggle("Вычислять по пробелу",calculateOnSpace,true)
+            Note("После примера нажмите пробел для вставки ответа. Удаление сразу после замены возвращает пример. Повторный пробел оставит его как есть.")
+        }
         if (p[calculate] != false) Note("√144, ∛27, 2^10, 5!, ln(e), log(100), log(2;8), root(3;27), sin(30°). Без ° углы в радианах. Удерживайте цифры для математических знаков.")
         Note("Наберите 4500−15% и нажмите на результат. Команда может быть обычным словом, например «спс», или начинаться с /. Слово нужно набрать целиком. Для списка команд со знаком / введите этот знак.")
         Row(verticalAlignment = Alignment.CenterVertically) {

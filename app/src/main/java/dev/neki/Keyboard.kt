@@ -955,6 +955,15 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
             resetEdits()
             return
         }
+        if (!skipCorrection && policy.suggestions && prefs?.get(calculateOnSpace) != false &&
+            prefs?.get(calculate) != false && offers.none { it.macro != null }) {
+            val result = calculationOnSpace(before,offers.firstOrNull())
+            if (result != null && replaceSuffix(result.original,result.committed)) {
+                resetEdits()
+                pending = result
+                return
+            }
+        }
         val current = if ((learning && allowHistory) || (policy.suggestions && prefs?.enabled(6) == true)) before.takeLastWhile(Char::isLetter) else ""
         if (correctAtBoundary(before,current," ")) return
         val learn = learning && allowHistory && current.isNotEmpty() && current == typedWord && canCorrect(before,current)

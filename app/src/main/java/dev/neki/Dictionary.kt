@@ -113,7 +113,38 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
             if (match != null) return matchCase(match,word)
         }
         correction(word,false)?.let { return it }
+        if (key !in rank && key.length in 5..20 && language != null &&
+            (language == Language.EN || !language.latin) && language.accepts(key)) {
+            internalTypo(key)?.let { return matchCase(it,word) }
+        }
         return if (level == 2) correction(word,true) else null
+    }
+
+    // Scan only the matching first/last letter bucket. A second plausible
+    // spelling, even a rare one, is a reason to leave the choice to the user.
+    private fun internalTypo(key: String): String? {
+        var answer: String? = null
+        for (candidate in index.byEndpoints[key.first()]?.get(key.last())?.words.orEmpty()) {
+            val delta = candidate.length - key.length
+            if (delta !in -1..1) continue
+            val end = minOf(key.length,candidate.length)
+            var i = 1
+            while (i < end && candidate[i] == key[i]) i++
+            if (i >= end) continue
+            val fits = when (delta) {
+                1 -> candidate.regionMatches(i+1,key,i,end-i)
+                -1 -> key.regionMatches(i+1,candidate,i,end-i)
+                else -> (i+1 < end && candidate[i] == key[i+1] && candidate[i+1] == key[i] &&
+                    key.regionMatches(i+2,candidate,i+2,end-i-2)) ||
+                    (key.regionMatches(i+1,candidate,i+1,end-i-1) && neighbour(key[i],candidate[i]))
+            }
+            if (!fits) continue
+            if (answer != null) return null
+            answer = candidate
+        }
+        val match = answer ?: return null
+        if (key.length < 7 && match !in shortTargets) return null
+        return match.takeIf { rank.getValue(it) < 12000 }
     }
 
     // A specific phrase or learned pair can disambiguate one nearby key,
@@ -323,7 +354,19 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         else second.all { it in 'а'..'я' || it == 'ё' }
 
     private companion object {
+        val shortTargets = ("привет спасибо сегодня завтра сейчас хорошо пожалуйста почему когда " +
+            "работа работает нормально просто правильно сделать можно нужно будет время всегда " +
+            "потом потому вообще очень давай ничего конечно дякую привіт " +
+            "добрий добре калі ласка дзякуй сәлем рақмет hello thanks please today " +
+            "really right there would could should people about think great sorry always " +
+            "before after because where going world").split(' ').toSet()
         val fixes = mapOf(
+            "привт" to "привет", "привкт" to "привет", "привеь" to "привет",
+            "здраствуйте" to "здравствуйте", "канешно" to "конечно",
+            "почемуто" to "почему-то", "потомучто" to "потому что", "незнаю" to "не знаю",
+            "попробывать" to "попробовать", "будующий" to "будущий",
+            "wierdly" to "weirdly", "becouse" to "because", "freind" to "friend",
+            "realy" to "really", "wich" to "which",
             "пожайлуста" to "пожалуйста", "извеняюсь" to "извиняюсь", "вобщем" to "в общем",
             "помошь" to "помощь", "счасстье" to "счастье", "позжее" to "позже",
             "definitly" to "definitely", "tommorrow" to "tomorrow", "alot" to "a lot",
@@ -352,7 +395,7 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
             Language.FR to "comment:ça allez|comment ça:va|ça:va marche|merci:beaucoup pour|je:suis vais veux|bonne:journée nuit|à:demain bientôt",
             Language.ES to "buenos:días|buenas:tardes noches|cómo:estás está|muchas:gracias|hasta:mañana luego|yo:soy quiero tengo|que:tal es"
         ).mapValues { (_,line) -> line.split('|').associate { it.substringBefore(':') to it.substringAfter(':').split(' ') } }
-        val safeTypos = setOf("teh","adn","tahnk","thnaks","helllo","woudl","becuase",
+        val safeTypos = setOf("helo","teh","adn","tahnk","thnaks","helllo","woudl","becuase",
             "превет","привте","првиет","спасбо","сегодян","сейчса","потмоу")
         val adjacent = buildMap<Char,String> {
             for (layout in listOf(listOf("йцукенгшщзх","фывапролджэ","ячсмитьбю"),

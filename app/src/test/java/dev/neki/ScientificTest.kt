@@ -27,6 +27,22 @@ class ScientificTest {
             assertNull(text,calculation(text))
     }
 
+    @Test fun spaceCalculatesOnlyTheCurrentExpressionAndRetainsTheOriginal() {
+        for ((example,result) in listOf("2+3" to "5","√144" to "12","4500−15%" to "3825",
+                "2 + 3 × 4" to "14","log(2;8)" to "3","0,1+0,2" to "0,3")) {
+            val text = "Итого: $example"
+            val change = requireNotNull(calculationOnSpace(text))
+            assertEquals(change,calculationOnSpace(text,calculation(text)))
+            assertEquals(example,change.original)
+            assertEquals("$result ",change.committed)
+            assertTrue(change.matches("Итого: $result "))
+            assertFalse(change.matches("Итого: $result x"))
+        }
+        for (text in listOf("Вчера 2+3 рубля","2+","1/0","2026-02-14","23/04/2026",
+            "Телефон 555-12-34","Скидка 20%","Привет!","2+3 ","42","https://example.org/2+3"))
+            assertNull(text,calculationOnSpace(text))
+    }
+
     @Test fun roots() = checkAnswers(
         "√144" to "12", "∛27" to "3", "∛-8" to "-2", "√(25+11)" to "6",
         "sqrt(2,25)" to "1,5", "cbrt(-125)" to "-5", "root(4;81)" to "3",

@@ -68,6 +68,23 @@ internal fun calculation(text: String): InlineOffer? {
       catch (_: ArithmeticException) { null }
 }
 
+// Bare quantities, dates and phone numbers may have a mathematical reading.
+// Keep the explicit result button for them without rewriting ordinary prose.
+private val quantity = Regex("""[+−-]?\d+(?:[.,]\d+)?[%°!]""")
+private val dateOrPhone = Regex("""(?:\d{1,4}[-/]\d{1,2}[-/]\d{2,4}|\+?\d[\d ()-]*-\d{2,4}-\d{2,4}|\+?\d[\d ()-]*\(\d{2,4}\)[\d ()-]+)""")
+
+internal fun calculationOnSpace(text: String, shown: InlineOffer? = null): Correction? {
+    val last = text.lastOrNull() ?: return null
+    if (last !in endings && last !in "eEiI") return null
+    if (last.isLetter() && last != 'π' && !text.endsWith("pi",true) &&
+        !(last in "eE" && text.length > 1 && text[text.lastIndex-1] in "+-−*/×÷^(")) return null
+    val offer = shown ?: calculation(text) ?: return null
+    val source = offer.suffix
+    if (offer.macro != null || offer.tail.isNotEmpty() || !text.endsWith(source) ||
+        quantity.matches(source) || dateOrPhone.matches(source) || source == "π" || source.equals("pi",true)) return null
+    return Correction(source,offer.label,text.dropLast(source.length).takeLast(32))
+}
+
 private class Arithmetic(private val input: String) {
     private var i = 0
     private var operations = 0
