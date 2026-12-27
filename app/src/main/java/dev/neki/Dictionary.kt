@@ -93,6 +93,7 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         if (word.length !in 3..24 || word.drop(1).any(Char::isUpperCase)) return null
         val key = word.lowercase()
         if (key in personalIndex || key in learned || pairedIndex?.rank?.containsKey(key) == true) return null
+        if (key in rank && key !in safeTypos) return null
         if (key !in rank) conversion?.convert(word)?.let { return it }
         if (level == 0) return if (key in fixes) correction(word,false) else null
         if (key !in rank && key.length in 4..18 && word.all(Char::isLetter) && before.length > word.length) {
@@ -112,39 +113,66 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
             }
             if (match != null) return matchCase(match,word)
         }
-        correction(word,false)?.let { return it }
-        if (key !in rank && key.length in 5..20 && language != null &&
+        if (key !in rank && key.length in 4..20 && language != null &&
             (language == Language.EN || !language.latin) && language.accepts(key)) {
-            internalTypo(key)?.let { return matchCase(it,word) }
+            if (language == Language.RU || language == Language.EN) {
+                fixes[key]?.let { return matchCase(it,word) }
+            }
+            return singleEdit(key,level)?.let { matchCase(it,word) }
         }
-        return if (level == 2) correction(word,true) else null
+        return correction(word,level == 2)
     }
 
-    // Scan only the matching first/last letter bucket. A second plausible
-    // spelling, even a rare one, is a reason to leave the choice to the user.
-    private fun internalTypo(key: String): String? {
-        var answer: String? = null
-        for (candidate in index.byEndpoints[key.first()]?.get(key.last())?.words.orEmpty()) {
+    // One edit preserves either the first or the last pair (except a
+    // transposition in the middle of four letters, handled separately).
+    private enum class Edit { EXTRA, MISSING, SWAP, NEAR }
+
+    private fun scanEdits(key: String, visit: (String,Edit) -> Boolean) {
+        fun consider(candidate: String): Boolean {
             val delta = candidate.length - key.length
-            if (delta !in -1..1) continue
+            if (delta !in -1..1) return true
             val end = minOf(key.length,candidate.length)
-            var i = 1
+            var i = 0
             while (i < end && candidate[i] == key[i]) i++
-            if (i >= end) continue
-            val fits = when (delta) {
-                1 -> candidate.regionMatches(i+1,key,i,end-i)
-                -1 -> key.regionMatches(i+1,candidate,i,end-i)
-                else -> (i+1 < end && candidate[i] == key[i+1] && candidate[i+1] == key[i] &&
-                    key.regionMatches(i+2,candidate,i+2,end-i-2)) ||
-                    (key.regionMatches(i+1,candidate,i+1,end-i-1) && neighbour(key[i],candidate[i]))
+            val swapped = delta == 0 && i+1 < end && candidate[i] == key[i+1] &&
+                candidate[i+1] == key[i] && key.regionMatches(i+2,candidate,i+2,end-i-2)
+            val edit = when {
+                swapped -> Edit.SWAP
+                delta == 1 && candidate.regionMatches(i+1,key,i,end-i) -> Edit.MISSING
+                delta == -1 && key.regionMatches(i+1,candidate,i,end-i) -> Edit.EXTRA
+                delta == 0 && i < end && key.regionMatches(i+1,candidate,i+1,end-i-1) &&
+                    neighbour(key[i],candidate[i]) -> Edit.NEAR
+                else -> return true
             }
-            if (!fits) continue
-            if (answer != null) return null
-            answer = candidate
+            return visit(candidate,edit)
+        }
+        if (key.length == 4 && key[1] != key[2]) {
+            val swap = "" + key[0] + key[2] + key[1] + key[3]
+            if (swap in rank && !visit(swap,Edit.SWAP)) return
+        }
+        for (candidate in index.starting(key)) if (!consider(candidate)) return
+        for (candidate in index.ending(key)) {
+            if (!candidate.regionMatches(0,key,0,2) && !consider(candidate)) return
+        }
+    }
+
+    private fun singleEdit(key: String, level: Int): String? {
+        var answer: String? = null
+        var strongEdit = false
+        scanEdits(key) { candidate, edit ->
+            // A second match makes the first one unsafe, even if it is rare.
+            val unique = answer == null
+            answer = if (unique) candidate else null
+            strongEdit = edit == Edit.SWAP || edit == Edit.EXTRA
+            unique
         }
         val match = answer ?: return null
-        if (key.length < 7 && match !in shortTargets) return null
-        return match.takeIf { rank.getValue(it) < 12000 }
+        val order = rank.getValue(match)
+        if (order >= (if (level == 2) 30000 else 12000)) return null
+        if (match.length < 4 || key.length == 4 && order >= 1500) return null
+        // Short substitutions and missing letters can be names or fragments.
+        if (level == 1 && key.length < 7 && !strongEdit && match !in shortTargets) return null
+        return match
     }
 
     // A specific phrase or learned pair can disambiguate one nearby key,
@@ -275,35 +303,20 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         fill(next)
         // For unknown words consider one insertion, deletion or keyboard
         // neighbour. Ambiguous matches are suggestions only.
-        val fuzzy = key.length in 4..18 && key !in rank && key !in local && key !in learned && correction == null
+        val fuzzy = key.length in 4..18 && key !in rank && key !in local && key !in learned && automatic == null
         fill(common.orEmpty())
         if (fuzzy && result.size < 3) neighbours(key,next).forEach(::add)
         return Hints(result, correction = automatic)
     }
 
-    // For one edit in a word of length >= 4 either its first or last pair
-    // survives. Compare those small buckets without building every spelling.
     private fun neighbours(key: String, next: List<String>): List<String> {
         val matches = mutableMapOf<String,Int>()
-        fun consider(candidate: String) {
-            val delta = candidate.length - key.length
-            if (delta !in -1..1) return
-            var i = 0
-            val end = minOf(key.length,candidate.length)
-            while (i < end && key[i] == candidate[i]) i++
-            val valid = when (delta) {
-                -1 -> key.regionMatches(i+1,candidate,i,end-i)
-                1 -> candidate.regionMatches(i+1,key,i,end-i)
-                else -> i < end && neighbour(key[i],candidate[i]) &&
-                    key.regionMatches(i+1,candidate,i+1,end-i-1)
-            }
-            if (!valid) return
-            val editCost = if (delta == 0) 0 else 500
+        scanEdits(key) { candidate, edit ->
+            val editCost = if (edit == Edit.SWAP || edit == Edit.NEAR) 0 else 500
             val boost = if (candidate in next) rank.size else 0
             matches[candidate] = rank.getValue(candidate) + editCost - boost
+            true
         }
-        for (candidate in index.starting(key)) consider(candidate)
-        for (candidate in index.ending(key)) if (!candidate.regionMatches(0,key,0,2)) consider(candidate)
         return matches.keys.sortedBy { matches[it] }
     }
 

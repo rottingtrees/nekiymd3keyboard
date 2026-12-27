@@ -63,6 +63,8 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     private var correctionVersion = -1L
     private var learnedJob: Job? = null
     private var skipCorrection = false
+    // Main thread only. Never persist a rejection or carry it to another editor.
+    private val rejected = LinkedHashMap<String,String>()
     private var learning = false
     private var typedWord = ""
     private var learningState: Preferences = emptyPreferences()
@@ -479,6 +481,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info,restarting)
+        rejected.clear()
         selections.discardPending()
         lifecycle.currentState = Lifecycle.State.RESUMED
         contextRead?.cancel()
@@ -530,6 +533,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         buffer.reset(-1,null)
         hints = Hints()
         capitalize = false
+        rejected.clear()
         super.onFinishInputView(finishingInput)
     }
 
@@ -651,7 +655,9 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
                 hintVersion = version
                 if (dictionaryEnabled && autoCorrect && (answer == null || answer.tail.isNotEmpty())) correctionVersion = version
                 if (answer != null) offers = listOf(answer)
-                hints = result
+                val fix = result.correction
+                hints = if (fix != null && rejected.isNotEmpty() &&
+                    declined(text.takeLastWhile(Char::isLetter),fix)) result.copy(correction = null) else result
             }
             lookup = null
         }
@@ -812,6 +818,10 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         if (swipe != null && eraseLastGlide(swipe)) return@writing
         if (undo != null && undo.matches(before.orEmpty()) &&
             replaceSuffix(undo.committed,undo.original)) {
+            if (undo.original.all(Char::isLetter)) {
+                rejected[undo.original.lowercase()] = undo.replacement.lowercase()
+                if (rejected.size > 32) rejected.remove(rejected.keys.first())
+            }
             skipCorrection = true
             return@writing
         }
@@ -839,13 +849,16 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         return index >= 0 && prefs?.enabled(14 + index) == true
     }
 
+    private fun declined(original: String, replacement: String) =
+        rejected.isNotEmpty() && rejected[original.lowercase()]?.equals(replacement,true) == true
+
     private fun correctAtBoundary(before: String, current: String, separator: String): Boolean {
         if (!policy.suggestions || skipCorrection || prefs?.enabled(6) != true || !canCorrect(before,current)) return false
         // Reuse the background result, including a negative result. Any edit, change
         // of dictionary, learning state or preferences invalidates it via updateHints.
         val fixed = (if (correctionVersion == buffer.version) hints.correction
             else inputWords.automaticCorrection(current,prefs?.get(correctionLevel) ?: 1,before)) ?: return false
-        if (!replaceSuffix(current,fixed + separator)) return false
+        if (declined(current,fixed) || !replaceSuffix(current,fixed + separator)) return false
         resetEdits()
         pending = Correction(current,fixed,before.dropLast(current.length).takeLast(32),separator)
         return true

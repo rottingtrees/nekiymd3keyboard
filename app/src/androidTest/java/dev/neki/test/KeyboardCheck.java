@@ -291,7 +291,7 @@ public final class KeyboardCheck extends Instrumentation {
     }
 
     private void checkUpdate(boolean before) {
-        String text = "Neki 2.0.6 · сохранить ★";
+        String text = "Neki 2.0.7 · сохранить ★";
         String replacement = "Neki replacement clip";
         if (before) {
             createMacro("Thanks","ty","Thank you",false);
@@ -1263,6 +1263,8 @@ public final class KeyboardCheck extends Instrumentation {
         expectEditor("Превет");
         tap(boardControl("Русский"));
         expectEditor("Превет ");
+        for (String key : new String[]{"п","р","е","в","е","т","Русский"}) tap(boardControl(key));
+        expectEditor("Превет превет ");
         openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0,"Превет",true);
         tap(boardControl("Привет"));
         expectEditor("Привет ");
@@ -1585,7 +1587,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("2.0.7");
+        clickText("2.0.8");
         waitFor("change log",() -> text("Что нового"));
         clickText("Проверить подпись APK");
         waitFor("installed certificate",() -> {
