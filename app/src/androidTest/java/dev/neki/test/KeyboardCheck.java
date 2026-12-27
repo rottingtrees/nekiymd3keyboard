@@ -283,7 +283,7 @@ public final class KeyboardCheck extends Instrumentation {
     }
 
     private void checkUpdate(boolean before) {
-        String text = "Neki 2.0.2 · сохранить ★";
+        String text = "Neki 2.0.3 · сохранить ★";
         String replacement = "Neki replacement clip";
         if (before) {
             setAutoCaps(false);
@@ -349,7 +349,7 @@ public final class KeyboardCheck extends Instrumentation {
         sendStatus(0,data);
     }
 
-    private void checkMacro() {
+    private void createMacro(String name, String command, String body, boolean auto) {
         launch();
         searchSettings("макросы");
         clickText("Ввод");
@@ -363,7 +363,7 @@ public final class KeyboardCheck extends Instrumentation {
         }
         clickText("Создать макрос");
         waitFor("macro dialog",() -> text("Текст шаблона"));
-        String[] values = {"Test","/x","«{cursor}»"};
+        String[] values = {name,command,body};
         for (int index = 0; index < values.length; index++) {
             int which = index;
             Bundle args = new Bundle();
@@ -377,8 +377,27 @@ public final class KeyboardCheck extends Instrumentation {
             });
             SystemClock.sleep(300);
         }
+        if (auto) {
+            for (int i = 0; i < 5 && control("Раскрывать по пробелу") == null; i++) {
+                refreshNodes();
+                AccessibilityNodeInfo list = find(ui.getRootInActiveWindow(),n -> n.isScrollable() &&
+                        (n.getActions() & AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) != 0);
+                if (list != null) list.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
+                SystemClock.sleep(450);
+            }
+            clickText("Раскрывать по пробелу");
+            waitFor("macro auto enabled",() -> {
+                AccessibilityNodeInfo toggle = control("Раскрывать по пробелу");
+                return toggle != null && toggle.isChecked() ? toggle : null;
+            });
+        }
         clickText("Сохранить");
         SystemClock.sleep(800);
+    }
+
+    private void checkMacro() {
+        createMacro("Test","/x","«{cursor}»",false);
+        createMacro("Reply","brb","Be right back",true);
         openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
         tap(boardControl("?123"));
         SystemClock.sleep(450);
@@ -394,6 +413,33 @@ public final class KeyboardCheck extends Instrumentation {
             AccessibilityNodeInfo node = field();
             return node != null && node.getTextSelectionStart() == 1 && node.getTextSelectionEnd() == 1 ? node : null;
         });
+        tap(boardControl("Удалить"));
+        expectEditor("/x");
+
+        int text = android.text.InputType.TYPE_CLASS_TEXT;
+        openTypedField(text,0);
+        for (String letter : new String[]{"b","r","b"}) tap(boardControl(letter));
+        expectEditor("Brb");
+        boardControl("brb · Reply");
+        tap(boardControl("English"));
+        expectEditor("Be right back");
+        tap(boardControl("Удалить"));
+        expectEditor("Brb");
+        tap(boardControl("English"));
+        expectEditor("Brb ");
+        openTypedField(text,0,"site/brb");
+        tap(boardControl("English"));
+        expectEditor("site/brb ");
+        openTypedField(text,0,"brb");
+        tap(boardControl("brb · Reply"));
+        expectEditor("Be right back");
+        tap(boardControl("x"));
+        tap(boardControl("Удалить"));
+        expectEditor("Be right back");
+        openTypedField(text | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,0,"brb");
+        tap(boardControl("English"));
+        expectEditor("brb ");
+
         openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
         tap(boardControl("Инструменты"));
         SystemClock.sleep(400);
@@ -408,7 +454,7 @@ public final class KeyboardCheck extends Instrumentation {
         boardControl("Зефир");
         tap(boardControl("К буквам"));
         Bundle data = new Bundle();
-        data.putString("stream","Neki: inline calculator, custom macro and cursor verified\n");
+        data.putString("stream","Neki: inline calculator, slash and bare macros, cursor and undo verified\n");
         sendStatus(0,data);
     }
 
@@ -1132,6 +1178,17 @@ public final class KeyboardCheck extends Instrumentation {
         expectEditor("Превет");
         tap(boardControl("Русский"));
         expectEditor("Превет ");
+        openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0,"(готово");
+        tap(boardControl("?123"));
+        SystemClock.sleep(450);
+        tap(boardControl("!"));
+        expectEditor("(готово! ");
+        tap(boardControl(")"));
+        expectEditor("(готово!) ");
+        tap(boardControl("ABC"));
+        SystemClock.sleep(450);
+        tap(boardControl("ф"));
+        expectEditor("(готово!) Ф");
         Bundle data = new Bundle();
         data.putString("stream","Neki: disabled auto caps, manual shift and comma spacing verified\n");
         sendStatus(0,data);
@@ -1410,7 +1467,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("2.0.3");
+        clickText("2.0.4");
         waitFor("change log",() -> text("Что нового"));
         clickText("Проверить подпись APK");
         waitFor("installed certificate",() -> {

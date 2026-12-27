@@ -34,19 +34,19 @@ class InlineTest {
         assertNull(clip.expand { null })
     }
     @Test fun commands() {
-        val items = listOf(m.copy(command = "/тест2"),m)
-        assertEquals(m,macroOffers("слово /ТЕСТ",items).first().macro)
-        assertEquals(2,macroOffers("/",items).size)
-        assertTrue(macroOffers("https://тест",items).isEmpty())
+        val items = MacroCatalog(listOf(m.copy(command = "/тест2"),m))
+        assertEquals(m,items.offers("слово /ТЕСТ").first().macro)
+        assertEquals(2,items.offers("/").size)
+        assertTrue(items.offers("https://тест").isEmpty())
         assertThrows(IllegalArgumentException::class.java) { Macro.decode(Macro.encode(listOf(m,m))) }
     }
     @Test fun selectiveBackup() {
-        val p = mutablePreferencesOf(macroData to Macro.encode(listOf(m)),calculate to false)
+        val p = mutablePreferencesOf(macroData to Macro.encode(listOf(m,m.copy(command = "тест"))),calculate to false)
         val settings = Backup.snapshot(p,setOf("settings"))
         assertFalse(settings.toString().contains(m.command))
         assertEquals(p[macroData],Backup.merged(settings,p)[macroData])
         val restored = Backup.merged(Backup.snapshot(p,setOf("macros")),emptyPreferences())
-        assertEquals(listOf(m),Macro.decode(restored[macroData]))
+        assertEquals(listOf(m,m.copy(command = "тест")),Macro.decode(restored[macroData]))
         assertNull(restored[calculate])
     }
 }

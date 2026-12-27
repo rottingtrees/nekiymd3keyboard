@@ -31,6 +31,14 @@ class LanguagesTest {
         }
     }
 
+    @Test fun restoreOnlyEnabledLanguagesWhenRequested() {
+        val order = Language.enabled("uk,ru,en")
+        assertEquals(Language.EN,initialLanguage(order,"en",true))
+        assertEquals(Language.UK,initialLanguage(order,"de",true))
+        assertEquals(Language.UK,initialLanguage(order,"ru",false))
+        assertEquals(Language.UK,initialLanguage(order,null,true))
+    }
+
     @Test fun customGeometryAndLanguageOrder() {
         assertEquals(listOf(Language.FR,Language.UK),Language.enabled("fr,uk,fr"))
         val rows = listOf("qwertzuiop","asdfghjkl","yxcvbnm")

@@ -1,10 +1,18 @@
 package dev.neki
 
+internal const val closingMarks = "»”’›)]}"
+
 fun sentenceStart(before: String): Boolean {
-    if (before.isEmpty() || before.endsWith('\n')) return true
+    if (before.isEmpty()) return true
     if (!before.last().isWhitespace()) return false
-    val last = before.indexOfLast { !it.isWhitespace() }
-    return last < 0 || before[last] in ".!?…"
+    var end = before.lastIndex
+    while (end >= 0 && before[end].isWhitespace()) {
+        if (before[end] == '\n') return true
+        end--
+    }
+    if (end < 0) return true
+    while (end >= 0 && before[end] in closingMarks) end--
+    return end >= 0 && before[end] in ".!?…"
 }
 
 fun autoCapital(before: String?, enabled: Boolean) =
@@ -23,8 +31,12 @@ fun punctuationText(before: String?, mark: Char, enabled: Boolean): String {
     val last = before?.lastOrNull() ?: return mark.toString()
     if (!enabled || last.isWhitespace() || (last.isDigit() && mark in ",.:") ||
         (last == ',' && mark == ',')) return mark.toString()
-    val token = before.takeLastWhile { !it.isWhitespace() }
-    if ('@' in token || "://" in token || token.startsWith("www.",true)) return mark.toString()
+    var start = before.length
+    while (start > 0 && !before[start-1].isWhitespace()) {
+        start--
+        if (before[start] == '@' || before[start] == ':' && before.startsWith("://",start)) return mark.toString()
+    }
+    if (before.startsWith("www.",start,true)) return mark.toString()
     return "$mark "
 }
 

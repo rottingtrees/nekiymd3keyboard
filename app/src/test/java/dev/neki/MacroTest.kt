@@ -1,0 +1,66 @@
+package dev.neki
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class MacroTest {
+    private val bare = Macro("спс","Ответ","Спасибо!",auto = true)
+    private val slash = bare.copy(command = "/спс",pinned = true)
+    private val catalog = MacroCatalog(listOf(bare,slash))
+
+    @Test fun exactAbbreviationsAndSlashPrefixesCoexist() {
+        assertEquals(bare,catalog.offers("Спс").single().macro)
+        assertEquals("СпС",catalog.offers("текст\nСпС").single().suffix)
+        assertEquals(slash,catalog.offers("/").single().macro)
+        assertEquals(slash,catalog.offers("слово /СП").single().macro)
+        assertTrue(catalog.offers("сп").isEmpty())
+        assertEquals(listOf(bare,slash),Macro.decode(Macro.encode(listOf(bare,slash))))
+        assertNull(bare.copy(command = "addr_42").error())
+        assertNull(bare.copy(command = "Я".repeat(32)).error())
+        assertNull(slash.copy(command = "/" + "ё".repeat(32)).error())
+        for (word in listOf("", "/", "два слова", "a/b", "//hi", "ab!", "ё".repeat(33))) {
+            assertNotNull(word,bare.copy(command = word).error())
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            Macro.decode(Macro.encode(listOf(bare,bare.copy(command = "СПС"))))
+        }
+    }
+
+    @Test fun exactCommandWinsOverPinnedCompletions() {
+        val items = (1..8).map { slash.copy(command = "/спс$it") } + slash.copy(pinned = false)
+        val offered = MacroCatalog(items).offers("/спс")
+        assertEquals(3,offered.size)
+        assertEquals("/спс",offered.first().macro?.command)
+        assertEquals("/спс1",offered[1].macro?.command)
+    }
+
+    @Test fun neverExpandPartialTokensOrReadClipboardAutomatically() {
+        for (s in listOf("", " ", "спс ", "автоспс", "спс_", "/спс/", "@спс", "user@спс", "https://спс",
+            "https://site/спс","слово.спс","v/спс","k=спс","_спс","a".repeat(170)+"спс")) {
+            assertTrue(s,catalog.offers(s).isEmpty())
+        }
+        assertNotNull(bare.copy(body = "{clipboard}").error())
+        assertEquals("Спасибо!",bare.expand { error("unrequested clipboard access") }?.text)
+    }
+
+    @Test fun staleOrEmbeddedCommandIsRejectedInTheActualField() {
+        assertTrue(matchesCommand("Спс",null,3,"Спс"))
+        assertTrue(matchesCommand("\nспс",' ',42,"спс"))
+        assertFalse(matchesCommand("xспс",null,4,"спс"))
+        assertFalse(matchesCommand("спс",null,22,"спс"))
+        assertFalse(matchesCommand("Спс",null,3,"спс"))
+        for (ch in listOf('x','_','@','/','1','.')) assertFalse(matchesCommand("спс",ch,3,"спс"))
+    }
+
+    @Test fun undoChecksCursorSurroundingTextAndBothSidesOfTemplate() {
+        val undo = MacroUndo("Спс","до ","⭐️«🙂»",3,6)
+        assertEquals(6,undo.beforeLength)
+        assertEquals(3,undo.afterLength)
+        assertTrue(undo.matches("до ⭐️«","🙂»",6))
+        assertFalse(undo.matches("да ⭐️«","🙂»",6))
+        assertFalse(undo.matches("до ⭐️«","🙂)",6))
+        assertFalse(undo.matches("до ⭐️«","🙂»",8))
+        val long = "ё".repeat(4096)
+        assertTrue(MacroUndo("txt","",long,long.length,long.length).matches(long,"",long.length))
+    }
+}

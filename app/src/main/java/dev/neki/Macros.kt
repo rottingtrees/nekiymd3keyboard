@@ -1,15 +1,11 @@
 package dev.neki
 
-import androidx.datastore.preferences.core.booleanPreferencesKey
-import androidx.datastore.preferences.core.stringPreferencesKey
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import kotlin.random.Random
 
-internal val macroData = stringPreferencesKey("macros")
-internal val calculate = booleanPreferencesKey("calculator")
 internal data class InlineOffer(val suffix: String, val label: String, val macro: Macro? = null)
 internal data class Expansion(val text: String, val cursor: Int?)
 
@@ -18,7 +14,7 @@ internal data class Macro(
     val pinned: Boolean = false, val auto: Boolean = false
 ) {
     fun error(): String? = when {
-        !commandPattern.matches(command) -> "После / введите от 1 до 32 букв, цифр или знаков _"
+        !commandPattern.matches(command) -> "Допустимы буквы, цифры и _. Длина команды от 1 до 32 символов без учёта / в начале"
         name.isBlank() || name.length > 48 -> "Введите название до 48 символов"
         category.length > 32 -> "Категория до 32 символов"
         body.isEmpty() || body.length > 4096 -> "Введите шаблон до 4096 символов"
@@ -55,7 +51,7 @@ internal data class Macro(
     }
 
     companion object {
-        private val commandPattern = Regex("/[\\p{L}0-9_]{1,32}")
+        private val commandPattern = Regex("/?[\\p{L}0-9_]{1,32}")
         private val token = Regex("""\{(?:date|time|cursor|clipboard|random:(-?\d{1,9})-(-?\d{1,9}))\}""")
         private val date = DateTimeFormatter.ofPattern("dd.MM.yyyy")
         private val time = DateTimeFormatter.ofPattern("HH:mm")
@@ -80,12 +76,50 @@ internal data class Macro(
     }
 }
 
-internal fun macroOffers(text: String, macros: List<Macro>): List<InlineOffer> {
-    if (macros.isEmpty()) return emptyList()
-    val slash = text.lastIndexOf('/')
-    if (slash < 0 || text.length - slash > 33 || (slash > 0 && !text[slash-1].isWhitespace())) return emptyList()
-    val prefix = text.substring(slash)
-    return macros.asSequence().filter { it.command.startsWith(prefix,true) }
-        .sortedByDescending { it.command.equals(prefix,true) }.take(3)
-        .map { InlineOffer(prefix,it.name,it) }.toList()
+// Index once when settings change. Ordinary words never lose suggestions
+// to prefixes of a bare abbreviation. Slash commands retain prefix search.
+internal class MacroCatalog(macros: List<Macro>) {
+    val items = macros.sortedByDescending { it.pinned }
+    private val slash = items.filter { it.command.startsWith('/') }
+    private val bare = items.filterNot { it.command.startsWith('/') }.associateBy { it.command.lowercase() }
+
+    fun offers(text: String): List<InlineOffer> {
+        if (items.isEmpty() || text.isEmpty() || text.last().isWhitespace()) return emptyList()
+        var start = text.length
+        while (start > 0 && !text[start-1].isWhitespace()) {
+            if (text.length-start == 33) return emptyList()
+            start--
+        }
+        if (text[start] != '/') {
+            if (bare.isEmpty()) return emptyList()
+            val word = text.substring(start)
+            val exact = bare[word.lowercase()] ?: return emptyList()
+            return listOf(InlineOffer(word,exact.name,exact))
+        }
+        val prefix = text.substring(start)
+        return slash.asSequence().filter { it.command.startsWith(prefix,true) }
+            .sortedByDescending { it.command.equals(prefix,true) }.take(3)
+            .map { InlineOffer(prefix,it.name,it) }.toList()
+    }
+}
+
+// The input field can change after a suggestion was displayed. Check both
+// boundaries again against the editor immediately before replacing anything.
+internal fun matchesCommand(before: String, after: Char?, cursor: Int, suffix: String): Boolean {
+    if (suffix.isEmpty() || !before.endsWith(suffix) || after?.isWhitespace() == false) return false
+    val start = before.length - suffix.length
+    return if (start == 0) cursor < 0 || cursor == suffix.length else before[start-1].isWhitespace()
+}
+
+// This record lives for one edit, in the current field only. Clipboard
+// expansions never create one. Lengths are UTF-16 units as in InputConnection.
+internal data class MacroUndo(
+    val command: String, val anchor: String, val replacement: String, val caret: Int, val position: Int
+) {
+    val beforeLength get() = anchor.length + caret
+    val afterLength get() = replacement.length - caret
+
+    fun matches(before: String, after: String, cursor: Int): Boolean =
+        (position < 0 || cursor < 0 || cursor == position) &&
+        before == anchor + replacement.take(caret) && after == replacement.drop(caret)
 }

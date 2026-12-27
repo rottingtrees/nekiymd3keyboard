@@ -9,6 +9,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.*
 
+internal val rememberLanguage = booleanPreferencesKey("rememberLanguage")
+internal val lastLanguage = stringPreferencesKey("lastLanguage")
 internal val languageOrder = stringPreferencesKey("languageOrder")
 internal val correctionLevel = intPreferencesKey("correctionLevel")
 internal val dualHints = booleanPreferencesKey("dualHints")
@@ -29,9 +31,12 @@ internal fun Preferences.layoutFor(lang: Language): LetterLayout {
 internal fun Editor.LanguagePage() {
     val order = Language.enabled(p[languageOrder])
     var editing by remember { mutableStateOf<Language?>(null) }
-    fun storeOrder(items: List<Language>) = save(languageOrder,items.joinToString(",") { it.code })
+    fun storeOrder(items: List<Language>) = change {
+        this[languageOrder] = items.joinToString(",") { it.code }
+        remove(lastLanguage)
+    }
     SectionTitle("Порядок переключения")
-    Note("Глобус и свайп по пробелу перебирают включённые языки. Первый язык открывается при запуске.")
+    Note("Глобус и свайп по пробелу перебирают включённые языки. При смене порядка клавиатура начинает с первого.")
     (order + Language.entries.filterNot { it in order }).forEach { lang ->
         val i = order.indexOf(lang)
         Surface(shape = MaterialTheme.shapes.large,color = MaterialTheme.colorScheme.surfaceContainerHigh) {
@@ -49,6 +54,9 @@ internal fun Editor.LanguagePage() {
     }
     Note("Нажмите название языка, чтобы изменить ряды букв. Удержание открывает дополнительные буквы, например ґ, ү, ß и é.")
     if (order.size > 1) {
+        SectionTitle("При запуске")
+        Group { Toggle("Запоминать последнюю раскладку",rememberLanguage,true) }
+        Note("При отключении Neki начинает с первого языка в списке.")
         SectionTitle("Два языка")
         Group {
             Toggle("Подсказки на двух языках",dualHints,false)

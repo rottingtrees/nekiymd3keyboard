@@ -1,11 +1,18 @@
 #!/usr/bin/env bash
-# Run only in CI on a disposable emulator with both APKs signed in the same job.
+# Run only in CI on a disposable emulator with both APKs signed by the same key.
 set -eu -o pipefail
+
+installed_version() {
+    adb shell dumpsys package dev.neki | sed -nE 's/^[[:space:]]*versionName=([[:alnum:].-]+).*$/\1/p' | sed -n '1p'
+}
+
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 adb shell settings put secure show_ime_with_hard_keyboard 1
 adb shell settings put global animator_duration_scale 1.0
 adb install app-previous.apk | grep Success
+previous=$(installed_version)
+test -n "$previous"
 adb install app-debug-androidTest.apk | grep Success
 timeout 60s adb shell am start -W dev.neki/.MainActivity
 for retry in {1..30}; do
@@ -21,6 +28,8 @@ adb shell settings get secure default_input_method | grep -F "$component"
 for phase in before after; do
     if [[ $phase == after ]]; then
         adb install -r app-release.apk | grep Success
+        current=$(installed_version)
+        [[ -n "$current" && "$previous" != "$current" ]]
         timeout 60s adb shell am start -W dev.neki/.MainActivity
         adb shell settings get secure default_input_method | grep -F "$component"
     fi
@@ -31,4 +40,4 @@ for phase in before after; do
         exit 1
     fi
 done
-echo "::notice::Neki: in-place update from 2.0.1 preserved the selected IME, lower-case preference and Room clipboard"
+echo "::notice::Neki: in-place update from $previous to $current preserved the selected IME, lower-case preference and Room clipboard"

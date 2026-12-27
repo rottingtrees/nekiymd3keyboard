@@ -24,6 +24,9 @@ enum class Language(val code: String, val title: String, val rows: List<String>,
     }
 }
 
+internal fun initialLanguage(order: List<Language>, last: String?, remember: Boolean) =
+    if (remember) order.firstOrNull { it.code == last } ?: order.first() else order.first()
+
 // Prefer a language the current keys can actually spell. With disjoint scripts
 // the second dictionary can still complete pasted text or a changed layout.
 internal fun pairedLanguage(active: Language, order: List<Language>): Language? =

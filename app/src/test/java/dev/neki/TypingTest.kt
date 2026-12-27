@@ -107,6 +107,16 @@ class TypingTest {
         listOf("Слово ", "hi", "123.", "текст, ").forEach { assertFalse(sentenceStart(it)) }
     }
 
+    @Test fun quotesBracketsAndIndentedLinesRespectAutoCaps() {
+        for (text in listOf("«Привет!» ","(Done.) ","Она сказала «Да…») ","слово\n   ")) {
+            assertTrue(text,autoCapital(text,true))
+            assertFalse(text,autoCapital(text,false))
+        }
+        for (text in listOf("«Привет» ","(test) ","«Привет!»","слово, ")) assertFalse(text,autoCapital(text,true))
+        assertEquals(".",punctuationText("адрес WWW.example",'.',true))
+        assertEquals(", ",punctuationText("https://example.org готово",',',true))
+    }
+
     @Test fun periodOnlyOnQuickSecondSpace() {
         assertTrue(doubleSpace("да ", 400))
         assertTrue(doubleSpace("one ", 50))

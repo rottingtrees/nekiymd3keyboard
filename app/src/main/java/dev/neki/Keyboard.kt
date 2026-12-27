@@ -75,15 +75,31 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
 
     fun nextLanguage() {
         val config = prefs ?: return
-        select(config,languages[(languages.indexOf(layout.language)+1)%languages.size])
+        switchLanguage(config,languages[(languages.indexOf(layout.language)+1)%languages.size])
+    }
+
+    private fun switchLanguage(config: Preferences,target: Language) {
+        if (target == layout.language) return
+        select(config,target)
+        if (config[rememberLanguage] == false) return
+        lifecycleScope.launch {
+            try {
+                store.edit { state ->
+                    if (state[rememberLanguage] != false && config[languageOrder] == state[languageOrder]) {
+                        state[lastLanguage] = target.code
+                    }
+                }
+            } catch (_: IOException) {
+                // The active layout is already usable if the preference cannot be saved.
+            }
+        }
     }
 
     override fun onCurrentInputMethodSubtypeChanged(newSubtype: InputMethodSubtype?) {
         super.onCurrentInputMethodSubtypeChanged(newSubtype)
         val code = newSubtype?.locale?.substringBefore('_') ?: return
         val target = languages.find { it.code == code } ?: return
-        // The first language is controlled by the saved order at startup.
-        if (active) select(prefs ?: return,target)
+        if (active) switchLanguage(prefs ?: return,target)
     }
 
     private fun updatePersonalWords() {
@@ -158,6 +174,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     }
     private var lastGlide: GlideEdit? = null
     private var pending: Correction? = null
+    private var pendingMacro: MacroUndo? = null
     private var autoSpacePending = false
     private var lastSpace = -1000L
     private var active = false
@@ -168,8 +185,8 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         private set
     var capitalize by mutableStateOf(false)
         private set
-    private var macros by mutableStateOf(emptyList<Macro>())
-    internal val availableMacros get() = if (active && policy.suggestions) macros else emptyList()
+    private var macros by mutableStateOf(MacroCatalog(emptyList()))
+    internal val availableMacros get() = if (active && policy.suggestions) macros.items else emptyList()
     internal val supportsMacros get() = active && policy.suggestions
     internal var offers by mutableStateOf(emptyList<InlineOffer>())
         private set
@@ -198,17 +215,27 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
             }
         }
         lifecycleScope.launch {
-            store.data.collect { config ->
+            store.data.collect { raw ->
+                // Saving the last language must not replace KeyHost while another
+                // finger is already typing on the new layout.
+                val config = if (raw[lastLanguage] == null) raw else raw.toMutablePreferences().apply {
+                    remove(lastLanguage)
+                }.toPreferences()
+                if (prefs == config) return@collect
                 val changed = prefs?.get(clipImages) != config[clipImages] || prefs?.enabled(10) != config.enabled(10) || recording != config.enabled(7)
                 val old = prefs
                 if (old?.get(macroData) != config[macroData]) {
                     macros = withContext(Dispatchers.Default) {
-                        Macro.decode(config[macroData]).sortedByDescending { it.pinned }
+                        MacroCatalog(Macro.decode(config[macroData]))
                     }
                 }
                 prefs = config
                 val order = Language.enabled(config[languageOrder])
-                val target = if (old == null || order != languages) order.first() else layout.language
+                val target = when {
+                    old == null -> initialLanguage(order,raw[lastLanguage],config[rememberLanguage] != false)
+                    order != languages -> order.first()
+                    else -> layout.language
+                }
                 languages = order
                 select(config,target)
                 if (old?.get(personalWords) != config[personalWords]) updatePersonalWords()
@@ -557,7 +584,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         val text = buffer.before.takeIf { active && policy.typing }
         val config = prefs
         capitalize = autoCapital(text,config?.enabled(8) == true)
-        offers = if (policy.suggestions && !text.isNullOrEmpty()) macroOffers(text,macros) else emptyList()
+        offers = if (policy.suggestions && !text.isNullOrEmpty()) macros.offers(text) else emptyList()
         if (offers.isNotEmpty() || !policy.suggestions || text.isNullOrEmpty() ||
             (config?.enabled(12) != true && !mathCandidate(text))) {
             startLookup.cancel()
@@ -618,6 +645,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         previousTyped = null
         lastSpace = -1000L
         pending = null
+        pendingMacro = null
         lastGlide = null
         skipCorrection = false
     }
@@ -633,19 +661,33 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         }
     }
 
-    // Only replacements need an immediate editor check. Never delete from a
-    // stale suggestion, a selection, or in the middle of a word.
-    private fun replaceSuffix(expected: String, value: String): Boolean {
+    private data class EditorSlice(val left: String, val right: String, val position: Int)
+
+    // Read the actual surrounding text before replacements. An application can
+    // change the selection or apply an input filter after the last IME update.
+    private fun InputConnection.slice(left: Int, right: Int): EditorSlice? {
+        if (Build.VERSION.SDK_INT >= 31) {
+            val around = getSurroundingText(left,right,0) ?: return null
+            val start = around.selectionStart
+            if (start != around.selectionEnd || start !in 0..around.text.length) return null
+            val position = if (around.offset >= 0) around.offset + start else buffer.cursor
+            return EditorSlice(around.text.take(start).toString(),around.text.drop(start).toString(),position)
+        }
+        if (!getSelectedText(0).isNullOrEmpty()) return null
+        val prefix = if (left == 0) "" else getTextBeforeCursor(left,0)?.toString() ?: return null
+        val suffix = if (right == 0) "" else getTextAfterCursor(right,0)?.toString() ?: return null
+        return EditorSlice(prefix,suffix,buffer.cursor)
+    }
+
+    private fun replaceSuffix(expected: String, value: String, command: Boolean = false): Boolean {
         if (!policy.typing || !active) return false
         val ic = currentInputConnection ?: return false
-        if (Build.VERSION.SDK_INT >= 31) {
-            val around = ic.getSurroundingText(expected.length,1,0) ?: return false
-            if (around.selectionStart != around.selectionEnd ||
-                around.text.take(around.selectionStart).toString() != expected ||
-                around.text.getOrNull(around.selectionEnd)?.isLetterOrDigit() == true) return false
-        } else if (!ic.getSelectedText(0).isNullOrEmpty() ||
-            ic.getTextBeforeCursor(expected.length,0)?.toString() != expected ||
-            ic.getTextAfterCursor(1,0)?.firstOrNull()?.isLetterOrDigit() == true) return false
+        val read = if (command) expected.length + 1 else expected.length
+        val (left,right,position) = ic.slice(read,1) ?: return false
+        if (command) {
+            if (buffer.cursor >= 0 && position >= 0 && position != buffer.cursor) return false
+            if (!matchesCommand(left,right.firstOrNull(),position,expected)) return false
+        } else if (left != expected || right.firstOrNull()?.isLetterOrDigit() == true) return false
         ic.beginBatchEdit()
         val success = try {
             (expected.isEmpty() || ic.deleteSurroundingText(expected.length,0)) && commitChunks(ic,value) == value.length
@@ -704,11 +746,31 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         return true
     }
 
+    private fun undoMacro(edit: MacroUndo): Boolean {
+        if (!active || !policy.suggestions) return false
+        val ic = currentInputConnection ?: return false
+        val (left,right,position) = ic.slice(edit.beforeLength,edit.afterLength) ?: return false
+        if (!edit.matches(left,right,position)) return false
+        ic.beginBatchEdit()
+        try {
+            if (!ic.deleteSurroundingText(edit.caret,edit.afterLength)) return false
+            // Once the replacement has been removed, never issue a second Backspace,
+            // even if an editor filter refuses to restore the typed command.
+            if (ic.commitText(edit.command,1)) {
+                edited(edit.caret,edit.command)
+                skipCorrection = true
+            } else syncContext(0)
+            return true
+        } finally { ic.endBatchEdit() }
+    }
+
     fun backspace() {
+        val macro = pendingMacro
         val swipe = lastGlide
         val undo = pending
         resetEdits()
         val before = buffer.before
+        if (macro != null && undoMacro(macro)) return
         if (swipe != null && eraseLastGlide(swipe)) return
         if (undo != null && undo.matches(before.orEmpty()) &&
             replaceSuffix(undo.committed,undo.original)) {
@@ -759,8 +821,12 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         }
         // Only remove a space that this IME just inserted, never a manual one.
         val join = autoSpacePending && before.endsWith(' ')
+        if (mark in closingMarks && !join) {
+            send(mark.toString())
+            return
+        }
         val stem = if (join) before.dropLast(1) else before
-        val value = punctuationText(stem,mark,spacingEnabled(mark))
+        val value = if (mark in closingMarks) "$mark " else punctuationText(stem,mark,spacingEnabled(mark))
         if (join && replaceSuffix(" ",value)) {
             resetEdits()
         } else if (join || !correctAtBoundary(before,before.takeLastWhile(Char::isLetter),value)) {
@@ -799,25 +865,42 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
             return false
         }
         val position = buffer.cursor
+        val before = buffer.before.orEmpty()
+        val ic = currentInputConnection ?: return false
         if (expanded.cursor != null && position < suffix.length) return false
-        if (suffix.isEmpty()) {
-            if (!send(expanded.text)) return false
-        } else if (!replaceSuffix(suffix,expanded.text)) return false
-        resetEdits()
-        expanded.cursor?.let { offset ->
-            val target = position - suffix.length + offset
-            if (currentInputConnection?.setSelection(target,target) == true) {
-                buffer.reset(target,null)
-                updateHints()
-                syncContext(0)
+        if (expanded.cursor != null) ic.beginBatchEdit()
+        try {
+            if (suffix.isEmpty()) {
+                if (!send(expanded.text)) return false
+            } else if (!replaceSuffix(suffix,expanded.text,command = true)) return false
+            resetEdits()
+            var caret = expanded.text.length
+            expanded.cursor?.let { offset ->
+                val target = position - suffix.length + offset
+                if (ic.setSelection(target,target)) {
+                    caret = offset
+                    val prefix = before.dropLast(suffix.length) + expanded.text.take(offset)
+                    buffer.reset(target,prefix)
+                    updateHints()
+                    syncContext(0)
+                }
             }
+            if (suffix.isNotEmpty() && "{clipboard}" !in macro.body) {
+                val anchor = before.dropLast(suffix.length).takeLast(16)
+                pendingMacro = MacroUndo(suffix,anchor,expanded.text,caret,buffer.cursor)
+            }
+            return true
+        } finally {
+            if (expanded.cursor != null) ic.endBatchEdit()
         }
-        return true
     }
 
     fun typeSpace() {
         val automatic = offers.firstOrNull { it.macro?.auto == true && it.macro.command.equals(it.suffix,true) }
-        if (automatic != null && accept(automatic)) return
+        if (!skipCorrection && pendingMacro == null && automatic != null) {
+            if (!accept(automatic)) send(" ")
+            return
+        }
         lastGlide = null
         val before = buffer.before
         if (autoSpacePending && before?.endsWith(" ") == true) {
@@ -890,12 +973,18 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     fun eraseWord(words: Int) {
         resetEdits()
         val ic = currentInputConnection ?: return
-        if (!policy.typing || !ic.getSelectedText(0).isNullOrEmpty()) {
-            backspace()
-            return
+        if (words <= 0) return
+        if (!policy.typing) return backspace()
+        // One short surrounding-text read handles a typical swipe on Android 12+.
+        // Request a longer prefix only if the word reaches the start of the window.
+        val (before,_,position) = ic.slice(EditorBuffer.LIMIT,0) ?: return backspace()
+        var count = wordEraseLength(before,words)
+        if (count > 0 && count == before.length && (position > count || position < 0 && count == EditorBuffer.LIMIT)) {
+            val longer = ic.slice(4096,0) ?: return
+            if (longer.position != position || !longer.left.endsWith(before)) return
+            count = wordEraseLength(longer.left,words)
+            if (count == longer.left.length && longer.left.first().isLowSurrogate()) count--
         }
-        val before = ic.getTextBeforeCursor(4096,0)?.toString().orEmpty()
-        val count = wordEraseLength(before,words)
         if (count > 0 && ic.deleteSurroundingText(count,0)) edited(count,"")
     }
 

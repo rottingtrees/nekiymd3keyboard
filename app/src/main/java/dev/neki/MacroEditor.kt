@@ -2,6 +2,8 @@ package dev.neki
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -20,9 +22,9 @@ internal fun Editor.MacroSettings() {
     Group {
         Toggle("Вычисления в подсказках",calculate,true)
         if (p[calculate] != false) Note("√144, ∛27, 2^10, 5!, ln(e), log(100), log(2;8), root(3;27), sin(30°). Без ° углы в радианах. Удерживайте цифры для математических знаков.")
-        Note("Наберите 4500−15% и нажмите на результат. Введите / для выбора шаблона. Первыми появятся закреплённые.")
+        Note("Наберите 4500−15% и нажмите на результат. Команда может быть обычным словом, например «спс», или начинаться с /. Слово нужно набрать целиком. Для списка команд со знаком / введите этот знак.")
         Row(verticalAlignment = Alignment.CenterVertically) {
-            FilledTonalButton({ edit = Macro("/","","") },enabled = items.size < 100) {
+            FilledTonalButton({ edit = Macro("","","") },enabled = items.size < 100) {
                 Glyph(R.drawable.ic_plus)
                 Spacer(Modifier.width(6.dp))
                 Text("Создать макрос")
@@ -38,7 +40,7 @@ internal fun Editor.MacroSettings() {
                     Text((if (item.pinned) "★ " else "") + item.command + " · " + item.name)
                     Row(Modifier.horizontalScroll(rememberScrollState())) {
                         TextButton({ edit = item }) { Text("Изменить") }
-                        TextButton({ edit = item.copy(command = "/",pinned = false) },enabled = items.size < 100) { Text("Дублировать") }
+                        TextButton({ edit = item.copy(command = "",pinned = false) },enabled = items.size < 100) { Text("Дублировать") }
                         TextButton({ remove = item }) { Text("Удалить") }
                     }
                 }
@@ -53,15 +55,15 @@ internal fun Editor.MacroSettings() {
     edit?.let { original ->
         var draft by remember(original) { mutableStateOf(original) }
         var value by remember(original) { mutableStateOf(TextFieldValue(original.body,TextRange(original.body.length))) }
-        val candidate = draft.copy(name = draft.name.trim(),category = draft.category.trim(),body = value.text)
+        val candidate = draft.copy(command = draft.command.trim(),name = draft.name.trim(),category = draft.category.trim(),body = value.text)
         val error = if (items.any { it != original && it.command.equals(candidate.command,true) })
             "Команда уже используется" else candidate.error()
         AlertDialog(onDismissRequest = { edit = null },title = { Text("Макрос") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedTextField(draft.name,{ draft = draft.copy(name = it) },singleLine = true,label = { Text("Название") })
-                    OutlinedTextField(draft.command,{ draft = draft.copy(command = "/" + it.trimStart('/')) },
-                        singleLine = true,label = { Text("Команда · /почта") })
+                    OutlinedTextField(draft.command,{ draft = draft.copy(command = it) },
+                        singleLine = true,label = { Text("Команда") },placeholder = { Text("спс или /спс") })
                     OutlinedTextField(value,{ value = it },minLines = 2,maxLines = 5,label = { Text("Текст шаблона") })
                     Row(Modifier.horizontalScroll(rememberScrollState())) {
                         for (tag in listOf("{date}","{time}","{cursor}","{clipboard}","{random:1-100}")) {
@@ -73,14 +75,9 @@ internal fun Editor.MacroSettings() {
                     }
                     Note("Дата, время, позиция курсора, текст буфера и случайное число. Буфер читается при нажатии на подсказку.")
                     OutlinedTextField(draft.category,{ draft = draft.copy(category = it) },singleLine = true,label = { Text("Категория") })
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(draft.pinned,{ draft = draft.copy(pinned = it) })
-                        Text("Закрепить")
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(draft.auto,{ draft = draft.copy(auto = it) })
-                        Text("Раскрывать по пробелу")
-                    }
+                    MacroOption("Закрепить",draft.pinned) { draft = draft.copy(pinned = it) }
+                    MacroOption("Раскрывать по пробелу",draft.auto) { draft = draft.copy(auto = it) }
+                    if (draft.auto) Note("После раскрытия нажмите удаление, чтобы вернуть команду.")
                     if (error != null) Text(error,color = MaterialTheme.colorScheme.error)
                 }
             },confirmButton = {
@@ -91,5 +88,15 @@ internal fun Editor.MacroSettings() {
                     edit = null
                 },enabled = error == null) { Text("Сохранить") }
             },dismissButton = { TextButton({ edit = null }) { Text("Отмена") } })
+    }
+}
+
+@Composable
+private fun MacroOption(label: String, checked: Boolean, change: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked,role = Role.Checkbox,onValueChange = change),
+        verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked,null)
+        Spacer(Modifier.width(10.dp))
+        Text(label)
     }
 }
