@@ -388,6 +388,23 @@ class TypingTest {
         assertEquals(70L,cadence.hintDelay(70))
     }
 
+    @Test fun uninterruptedTypingCannotKeepPostponingCompletions() {
+        val cadence = TypingCadence()
+        for (time in listOf(0L,60L,120L,180L)) cadence.record(time)
+        assertEquals(60L,cadence.hintDelay(42))
+        assertEquals(30L,cadence.hintDelay(28,90))
+        assertEquals(120L,cadence.hintDelay(115,null))
+        cadence.record(241)
+        assertEquals(0L,cadence.hintDelay(42))
+        cadence.lookupStarted(242)
+        cadence.record(300)
+        assertEquals(62L,cadence.hintDelay(42))
+        cadence.record(550)
+        assertEquals(28L,cadence.hintDelay(28,90))
+        cadence.reset()
+        assertFalse(cadence.rapid)
+    }
+
     @Test fun burstAnimationRecoversAfterPause() {
         val rhythm = TypingCadence()
         listOf(1L,80L,185L).forEach(rhythm::record)

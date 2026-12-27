@@ -57,8 +57,10 @@ fun tooLongForHints(text: String): Boolean {
 class TypingCadence {
     private var previous = -1L
     private var consecutive = 0
+    private var windowStart = -1L
 
     fun reset() {
+        windowStart = -1L
         previous = -1L
         consecutive = 0
     }
@@ -66,11 +68,24 @@ class TypingCadence {
     fun record(now: Long) {
         consecutive = if (previous >= 0 && now - previous in 0L..105L) consecutive + 1 else 1
         previous = now
+        if (!rapid) windowStart = -1L
+        else if (windowStart < 0) windowStart = now
     }
 
     val rapid get() = consecutive >= 3
 
-    fun hintDelay(normal: Long) = if (rapid) maxOf(120L,normal) else normal
+    fun lookupStarted(now: Long) {
+        if (rapid) windowStart = now
+    }
+
+    // Keep the deadline fixed during a burst. Restarting a 120 ms timer on
+    // every letter used to hide all completions until the user paused.
+    fun hintDelay(normal: Long, burstInterval: Long? = 120L): Long {
+        if (!rapid) return normal
+        if (burstInterval == null) return maxOf(120L,normal)
+        val interval = maxOf(normal,burstInterval)
+        return (interval - (previous-windowStart).coerceAtLeast(0L)).coerceAtLeast(0L)
+    }
 }
 
 // Store only the last swipe and a short anchor. Never infer how much text

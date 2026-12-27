@@ -643,6 +643,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         if (!active || !policy.suggestions) return
         val text = buffer.before ?: return
         val version = buffer.version
+        cadence.lookupStarted(SystemClock.uptimeMillis())
         val words = inputWords
         val predict = prefs?.enabled(13) == true
         val autoCorrect = !skipCorrection && version != glideVersion && prefs?.enabled(6) == true
@@ -672,7 +673,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         if (removed == 0 && inserted.length == 1 && inserted[0].isLetter()) {
             cadence.record(SystemClock.uptimeMillis())
         } else cadence.reset()
-        updateHints(cadence.hintDelay(profile.hintWait))
+        updateHints(cadence.hintDelay(profile.hintWait,profile.burstInterval))
         syncContext()
     }
 

@@ -38,10 +38,10 @@ val pressSpeed = intPreferencesKey("pressSpeed")
 val bounce = intPreferencesKey("bounce")
 val powerMode = intPreferencesKey("powerMode")
 
-enum class Profile(val title: String, val hintWait: Long, val syncWait: Long) {
-    SAVER("Экономичный", 115, 520),
-    NORMAL("Сбалансированный", 42, 300),
-    FAST("Максимальный", 70, 360)
+enum class Profile(val title: String, val hintWait: Long, val syncWait: Long, val burstInterval: Long?) {
+    SAVER("Экономичный", 115, 520, null),
+    NORMAL("Сбалансированный", 42, 300, 120),
+    FAST("Максимальный", 28, 360, 90)
 }
 
 fun Preferences.profile() = Profile.entries.getOrNull(this[powerMode] ?: 1) ?: Profile.NORMAL

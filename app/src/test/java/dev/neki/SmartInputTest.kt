@@ -101,6 +101,20 @@ class SmartInputTest {
         assertEquals("встречи",d.suggest("До скорой ").words.first())
     }
 
+    @Test fun manualHintsReuseEditsWithoutChangingTheirOrder() {
+        val d = LocalDictionary(WordIndex(listOf("friend","keyboard","message","tomorrow","model","modal"),
+            LetterLayout(Language.EN)))
+        for ((token, expected) in mapOf("Freind" to "Friend","keyboad" to "keyboard",
+            "messsage" to "message","tomorroe" to "tomorrow")) {
+            assertEquals(token,expected,d.correct(token))
+            assertEquals(token,expected,d.suggest(token,autoCorrect = false).words.first())
+            assertEquals(token,d.automaticCorrection(token),d.suggest(token,autoCorrect = true).correction)
+        }
+        d.personal = setOf("freind")
+        assertNull(d.suggest("freind",autoCorrect = true).correction)
+        assertNull(d.correct("freeindd"))
+    }
+
     @Test fun cachedCorrectionsAgreeWithBoundaryChecks() {
         val d = LocalDictionary(listOf("friend","привет","пока","tomorrow","the","day","встречи"))
         d.learnedNext = mapOf("my" to listOf("friend"))

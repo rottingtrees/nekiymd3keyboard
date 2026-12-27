@@ -90,7 +90,8 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
     fun automaticCorrection(word: String, level: Int = 1, before: String = word): String? =
         automaticCorrection(word,level,before,null)
 
-    private fun automaticCorrection(word: String, level: Int, before: String, next: Continuations?): String? {
+    private fun automaticCorrection(word: String, level: Int, before: String, next: Continuations?,
+                                    edits: List<Pair<String,Edit>>? = null): String? {
         if (word.length !in 2..24 || word.drop(1).any(Char::isUpperCase)) return null
         val key = word.lowercase()
         if (key in personalIndex || key in learned || pairedIndex?.rank?.containsKey(key) == true) return null
@@ -135,7 +136,7 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
             if (language == Language.RU || language == Language.EN) {
                 fixes[key]?.let { return matchCase(it,word) }
             }
-            return singleEdit(key,level)?.let { matchCase(it,word) }
+            return singleEdit(key,level,edits)?.let { matchCase(it,word) }
         }
         if (key.length == 3 && key !in fixes) return shortCorrection(key,word,level,before,next)
         return correction(word,level == 2)
@@ -177,7 +178,12 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
     // transposition in the middle of four letters, handled separately).
     private enum class Edit { EXTRA, MISSING, SWAP, NEAR }
 
-    private fun scanEdits(key: String, visit: (String,Edit) -> Boolean) {
+    private fun scanEdits(key: String, cached: List<Pair<String,Edit>>? = null,
+                          visit: (String,Edit) -> Boolean) {
+        if (cached != null) {
+            for ((candidate,edit) in cached) if (!visit(candidate,edit)) break
+            return
+        }
         fun consider(candidate: String): Boolean {
             val delta = candidate.length - key.length
             if (delta !in -1..1) return true
@@ -206,11 +212,11 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         }
     }
 
-    private fun singleEdit(key: String, level: Int): String? {
+    private fun singleEdit(key: String, level: Int, edits: List<Pair<String,Edit>>?): String? {
         var answer: String? = null
         var strongEdit = false
         var ambiguous = false
-        scanEdits(key) { candidate, edit ->
+        scanEdits(key,edits) { candidate, edit ->
             // A second match makes the first one unsafe, even if it is rare.
             val unique = answer == null
             ambiguous = !unique
@@ -290,47 +296,11 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         }
         if (key in rank || key.length < 5 || !word.all(Char::isLetter) ||
             word.drop(1).any(Char::isUpperCase)) return null
-        var answer: String? = null
-        for (i in 1 until key.length) {
-            val candidate = if (key[i] == key[i-1]) key.removeRange(i, i+1)
-                else key.substring(0,i-1) + key[i] + key[i-1] + key.substring(i+1)
-            if (candidate !in rank) continue
-            if (answer != null && answer != candidate) return null
-            answer = candidate
-        }
-        if (answer != null && !allowNeighbour && answer !in index.frequent) return null
-        // Allow a single missing internal letter in a longer word only if
-        // the complete lexicon gives one answer and it is a common word.
-        if (answer == null && key.length >= 7) {
-            for (candidate in index.byEndpoints[key.first()]?.get(key.last())?.words.orEmpty()) {
-                if (candidate.length != key.length + 1) continue
-                var i = 1
-                while (i < key.length && key[i] == candidate[i]) i++
-                if (!candidate.regionMatches(i+1,key,i,key.length-i)) continue
-                if (answer != null && answer != candidate) return null
-                answer = candidate
-            }
-            if (answer != null && !allowNeighbour && answer !in index.frequent) return null
-        }
-        if (answer == null && allowNeighbour && key.length >= 6) {
-            fun consider(candidate: String): Boolean {
-                if (candidate.length != key.length) return true
-                var i = 0
-                while (i < key.length && key[i] == candidate[i]) i++
-                if (i == key.length || !neighbour(key[i],candidate[i]) ||
-                    !key.regionMatches(i+1,candidate,i+1,key.length-i-1)) return true
-                if (answer != null && answer != candidate) return false
-                answer = candidate
-                return true
-            }
-            for (candidate in index.starting(key)) if (!consider(candidate)) return null
-            for (candidate in index.ending(key)) {
-                if (!candidate.regionMatches(0,key,0,2) && !consider(candidate)) return null
-            }
-            val match = answer ?: return null
-            if (match !in index.frequent) return null
-        }
-        return answer?.let { matchCase(it,word) }
+        return manualHint(word,key,collectEdits(key),allowNeighbour)
+    }
+
+    private fun collectEdits(key: String) = buildList<Pair<String,Edit>> {
+        scanEdits(key) { candidate, edit -> add(candidate to edit) }
     }
 
     override fun complete(prefix: String) = suggest(prefix, predict = false).words
@@ -397,10 +367,13 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
                 if (word.startsWith(prefix,true)) add(word)
             }
         }
-        // The same phrase can drive both prediction and automatic correction.
+        // Only a suggestion lookup needs the complete list. A space pressed before
+        // lookup finishes still takes the early-exit path on the input thread.
+        val fuzzy = key.length in 4..18 && key !in rank && key !in local && key !in learned
+        val edits = if (fuzzy && key !in fixes) collectEdits(key) else null
         val automatic = if (autoCorrect) automaticCorrection(prefix,level,before,
-            context.takeIf { predict && stem.endsWith(' ') }) else null
-        val correction = automatic ?: correct(prefix)
+            context.takeIf { predict && stem.endsWith(' ') },edits) else null
+        val correction = automatic ?: if (edits == null) correct(prefix) else manualHint(prefix,key,edits)
         automatic?.let { add(it) }
         fill(context.personal)
         fill(local.values)
@@ -410,14 +383,13 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         correction?.let { add(it) }
         // For unknown words consider one insertion, deletion or keyboard
         // neighbour. Ambiguous matches are suggestions only.
-        val fuzzy = key.length in 4..18 && key !in rank && key !in local && key !in learned && automatic == null
         if (result.size < 3 && key.length in 2..3 && key !in local && key !in learned &&
             (key !in rank || key == "нк" || key.length == 2 && key !in index.frequent) &&
             prefix.drop(1).none(Char::isUpperCase)) {
             shortMatches(key).forEach(::add)
         }
         fill(common.orEmpty())
-        if (fuzzy && result.size < 3) neighbours(key,next).forEach(::add)
+        if (fuzzy && automatic == null && result.size < 3) neighbours(key,next,edits).forEach(::add)
         // Include inflections with the same stem when full-prefix matches run out.
         if (predict && result.size < 3 && key.length in 4..24 && key in rank) {
             val stemLength = maxOf(3,key.length-2)
@@ -429,9 +401,44 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         return Hints(result, correction = automatic)
     }
 
-    private fun neighbours(key: String, next: List<String>): List<String> {
+    // Prefer transpositions and doubled keys, then
+    // missing internal letters, then a frequent neighbour. Reuse the matches
+    // already found instead of allocating every possible swapped string.
+    private fun manualHint(prefix: String, key: String, edits: List<Pair<String,Edit>>,
+                           allowNeighbour: Boolean = true): String? {
+        if (edits.isEmpty() || key.length < 5 || pairedIndex?.rank?.containsKey(key) == true ||
+            !prefix.all(Char::isLetter) || prefix.drop(1).any(Char::isUpperCase)) return null
+        var best = 3
+        var answer: String? = null
+        for ((candidate,edit) in edits) {
+            val priority = when (edit) {
+                Edit.SWAP -> 0
+                Edit.EXTRA -> {
+                    var i = 0
+                    while (i < candidate.length && candidate[i] == key[i]) i++
+                    if (i == 0 || key[i] != key[i-1]) continue
+                    0
+                }
+                Edit.MISSING -> {
+                    if (key.length < 7 || key.first() != candidate.first() || key.last() != candidate.last()) continue
+                    1
+                }
+                Edit.NEAR -> if (allowNeighbour && key.length >= 6) 2 else continue
+            }
+            if (priority < best) {
+                best = priority
+                answer = candidate
+            } else if (priority == best && answer != candidate) answer = null
+        }
+        val match = answer ?: return null
+        if ((best == 2 || !allowNeighbour) && match !in index.frequent) return null
+        return matchCase(match,prefix)
+    }
+
+    private fun neighbours(key: String, next: List<String>, edits: List<Pair<String,Edit>>?): List<String> {
+        if (edits?.isEmpty() == true) return emptyList()
         val matches = mutableMapOf<String,Int>()
-        scanEdits(key) { candidate, edit ->
+        scanEdits(key,edits) { candidate, edit ->
             val editCost = if (edit == Edit.SWAP || edit == Edit.NEAR) 0 else 500
             val boost = if (candidate in next) rank.size else 0
             matches[candidate] = rank.getValue(candidate) + editCost - boost
