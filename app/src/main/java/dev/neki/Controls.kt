@@ -259,6 +259,7 @@ fun Editor.InputPage() {
         Toggle("Вводить слова свайпом",glideEnabled,false)
         if (p[glideEnabled] == true) {
             Slide("Порог движения",glideThreshold,70,50..110,"% клавиши",5)
+            Toggle("Показывать слово во время свайпа",liveGlide,true)
             Toggle("Пробел после свайп-ввода",glideSpace,true)
             Toggle("Удалять свайп-слово одним нажатием",eraseGlide,true)
             Toggle("Показывать след",traceVisible,true)

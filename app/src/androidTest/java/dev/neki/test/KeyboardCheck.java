@@ -290,7 +290,7 @@ public final class KeyboardCheck extends Instrumentation {
     }
 
     private void checkUpdate(boolean before) {
-        String text = "Neki 2.0.13 · сохранить ★";
+        String text = "Neki 2.0.14 · сохранить ★";
         String replacement = "Neki replacement clip";
         if (before) {
             createMacro("Thanks","ty","Thank you",false);
@@ -1308,7 +1308,7 @@ public final class KeyboardCheck extends Instrumentation {
         waitFor("glide preferences",() -> text("Порог движения"));
         launch();
         openEditor("glide");
-        swipeWord("привет","Привет");
+        swipeWord("привет","Привет",true);
         swipeWord("йхйхйхйхйхйх","Привет йхйхйхйхйхйх");
         tap(boardControl("Удалить"));
         expectEditor("Привет ");
@@ -1368,7 +1368,12 @@ public final class KeyboardCheck extends Instrumentation {
     }
 
     private void swipeWord(String word, String expectedText) {
+        swipeWord(word,expectedText,false);
+    }
+
+    private void swipeWord(String word, String expectedText, boolean checkPreview) {
         String expected = expectedText + " ";
+        String initialText = checkPreview ? String.valueOf(field().getText()) : "";
         List<PointF> points = new ArrayList<>();
         for (int i = 0; i < word.length(); i++) {
             String letter = word.substring(i,i+1);
@@ -1382,6 +1387,15 @@ public final class KeyboardCheck extends Instrumentation {
         for (int i = 1; i < points.size(); i++) {
             SystemClock.sleep(60);
             inject(down,MotionEvent.ACTION_MOVE,points.get(i));
+        }
+        if (checkPreview) {
+            waitFor("word preview before lifting finger",() -> {
+                refreshNodes();
+                return find(keyboard(), n -> n.getText() != null && expectedText.contentEquals(n.getText()));
+            });
+            AccessibilityNodeInfo editor = field();
+            require(editor != null && initialText.equals(String.valueOf(editor.getText())),
+                "Swipe preview changed editor content before release");
         }
         SystemClock.sleep(60);
         inject(down,MotionEvent.ACTION_UP,points.get(points.size()-1));
@@ -1580,7 +1594,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("2.0.14");
+        clickText("2.0.15");
         waitFor("change log",() -> text("Что нового"));
         clickText("Проверить подпись APK");
         waitFor("installed certificate",() -> {

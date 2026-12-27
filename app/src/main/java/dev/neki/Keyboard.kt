@@ -675,6 +675,8 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     }
 
     fun resetEdits() {
+        livePreview?.close()
+        livePreview = null
         autoSpacePending = false
         typedWord = ""
         previousTyped = null
@@ -736,6 +738,24 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
             if (success) edited(expected.length, value) else syncContext(0)
             success
         }
+    }
+
+    var previewWord by mutableStateOf("")
+        private set
+    private var livePreview: GlidePreview? = null
+
+    internal fun beginGlidePreview(capital: Boolean, caps: Boolean): GlidePreview? {
+        if (!active || !policy.suggestions || prefs?.get(liveGlide) == false) return null
+        livePreview?.close()
+        val words = inputWords
+        val keys = layout
+        val context = buffer.before.orEmpty()
+        val automatic = prefs?.enabled(8) == true
+        return GlidePreview(lifecycleScope,decode = { trace ->
+            val guess = if (words.ready) words.glide(trace,!keys.language.latin,context).firstOrNull()
+                else Glide.traceLetters(trace,keys)
+            guess?.let { glideCase(it,capital,caps,automatic) }
+        },display = { previewWord = it }).also { livePreview = it }
     }
 
     fun glide(trace: List<Knot>, capital: Boolean, caps: Boolean): Boolean {

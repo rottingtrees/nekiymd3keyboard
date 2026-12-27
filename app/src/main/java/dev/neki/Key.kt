@@ -188,6 +188,7 @@ private fun BoxScope.KeyPreview(host: KeySurface) {
 internal fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
     special: Boolean = false, alternatives: String = "", gesture: String = "",
     layout: LetterLayout? = null, swipe: ((List<Knot>) -> Unit)? = null,
+    previewSwipe: (() -> GlidePreview?)? = null,
     splitGap: Dp = 0.dp, up: ((Int) -> Unit)? = null,
     edge: TouchEdge? = null, adjacentTap: ((String) -> Unit)? = null,
     move: (Int) -> Unit = { error("Unexpected gesture") }, tap: (String) -> Unit) {
@@ -196,6 +197,7 @@ internal fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
     val currentLabel by rememberUpdatedState(label)
     val currentOptions by rememberUpdatedState(alternatives)
     val glide by rememberUpdatedState(swipe)
+    val beginPreview by rememberUpdatedState(previewSwipe)
     val action by rememberUpdatedState(tap)
     val adjacent = if (special && edge != null) rememberUpdatedState(requireNotNull(adjacentTap)) else null
     val drag by rememberUpdatedState(move)
@@ -284,6 +286,7 @@ internal fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                         first.position.x,first.position.y,point.x,point.y,w,h,host.threshold)
                     val minSample = w*.08f
                     var path: MutableList<Knot>? = null
+                    var prediction: GlidePreview? = null
                     var previous = first.position
                     var choices = ""
                     var choice = -1
@@ -370,6 +373,7 @@ internal fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                                     moved = true
                                     if (splitGap > 0.dp) splitTrace = SplitTrace(requireNotNull(layout),origin,pitch,w,splitGap.toPx())
                                     path = arrayListOf(origin)
+                                    prediction = beginPreview?.invoke()
                                     previous = first.position
                                     if (host.showTrail) {
                                         host.tracing = owner
@@ -394,7 +398,11 @@ internal fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                                 appendPoint(change.position,!change.pressed)
                                 if (host.tracing === owner) host.revision++
                                 // Once the gesture owns this press, a rejected trace must never become a tap.
-                                if (!change.pressed) glide?.invoke(samples)
+                                if (change.pressed) prediction?.update(samples)
+                                else {
+                                    prediction?.close()
+                                    glide?.invoke(samples)
+                                }
                             } else if (choices.isNotEmpty()) {
                                 val start = bubbleLeft(choices.length)
                                 choice = ((center + dx - start) / cell).toInt().coerceIn(choices.indices)
@@ -438,6 +446,7 @@ internal fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                             }
                         }
                     } finally {
+                        prediction?.close()
                         if (host.tracing === owner) {
                             host.tracing = null
                             host.trail.reset()

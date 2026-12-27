@@ -39,11 +39,12 @@ class GlideEditTest {
     }
 
     @Test fun pageSwitchLeavesOtherAnimationsOnAndBacksUp() {
-        val p = mutablePreferencesOf(pageMotion to false,glideSpace to false,eraseGlide to false,pageTime to 210)
+        val p = mutablePreferencesOf(pageMotion to false,liveGlide to false,glideSpace to false,eraseGlide to false,pageTime to 210)
         val restored = Backup.decode(Backup.encode(p))
         assertEquals(0,restored.pageDuration)
         assertEquals(210,restored.panelDuration)
         assertTrue(restored.animateKeys && restored.animateTheme)
+        assertEquals(false,restored[liveGlide])
         assertEquals(false,restored[glideSpace])
         assertEquals(false,restored[eraseGlide])
         restored[pageMotion] = true

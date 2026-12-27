@@ -331,6 +331,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                                             width = split?.scale(j) ?: 1f,splitGap = gap,
                                             alternatives = if (displayShift > 0) options.keyUpper() else options,
                                             layout = layout,edge = edges?.rows?.get(i)?.get(j),
+                                            previewSwipe = { ime.beginGlidePreview(upper(),shift == 2) },
                                             swipe = if (page == 0 && !search && style == null && p[glideEnabled] == true && ime.allowsTypingAssistance) {
                                                 { path ->
                                                     if (ime.glide(path,upper(),shift == 2)) {
@@ -406,6 +407,17 @@ private val emptyHints = Hints()
 private fun Toolbar(ime: Keyboard, barHeight: Dp, panel: String, query: String, target: String, hand: Int, order: String?, count: Int, select: (String) -> Unit) {
     val c = LocalKeyColors.current
     val ink = c.board.ink()
+    val preview = if (panel.isEmpty()) ime.previewWord else ""
+    if (preview.isNotEmpty()) {
+        Box(Modifier.fillMaxWidth().height(barHeight).padding(horizontal = 12.dp,vertical = 2.dp),
+            contentAlignment = Alignment.Center) {
+            Text(preview, Modifier.background(c.action,RoundedCornerShape(50))
+                .padding(horizontal = 20.dp,vertical = 3.dp), color = c.action.ink(),
+                style = MaterialTheme.typography.titleMedium, maxLines = 1,
+                overflow = TextOverflow.Ellipsis)
+        }
+        return
+    }
     // Hidden tools do not subscribe to changes of the suggestion strip.
     val offers = if (panel.isEmpty()) ime.offers else emptyList()
     val clip = if (panel.isEmpty() && offers.isEmpty()) ime.pastePreview else ""
