@@ -35,6 +35,23 @@ private inline fun measure(label: String, count: Int, block: (Int) -> Int) {
 }
 
 fun main() {
+    val editor = EditorBuffer()
+    val full = "а".repeat(EditorBuffer.LIMIT)
+    measure("typing",50_000) { i ->
+        if (i % 1000 == 0) editor.reset(full.length,full)
+        editor.edit(0,"б")
+        check(editor.acknowledge(editor.cursor,editor.cursor))
+        editor.cursor
+    }
+    var created = 0
+    val particles = ParticlePool(620,800) { created++; FloatArray(10) }
+    measure("burst",10_000) { i ->
+        repeat(6) { particles.acquire(100L*i)!![0] = i.toFloat() }
+        val active = particles.count
+        if (i == 9999) particles.expire(1_001_000L)
+        active
+    }
+    println("Particle objects for six per tap at 10 taps/s: $created")
     for (lang in listOf(Language.RU,Language.EN)) {
         val source = readln().split(' ')
         val layout = LetterLayout(lang)
@@ -43,11 +60,22 @@ fun main() {
             .shuffled(Random(1234)).take(600)
         check(words.size == 600)
         val paths = words.map { word -> word.map { requireNotNull(layout.center(it)) } }
+        val dense = paths.map { path ->
+            buildList {
+                add(path.first())
+                for (i in 1 until path.size) {
+                    val a = path[i-1]
+                    val b = path[i]
+                    for (step in 1..12) add(Knot(a.x+(b.x-a.x)*step/12f,a.y+(b.y-a.y)*step/12f))
+                }
+            }
+        }
         val stem = if (lang == Language.RU) "я думаю что это правильно. мы можем сейчас "
             else "hello how are you today. i am very "
         val phrases = words.mapIndexed { i, word -> stem + if (i % 2 == 0) word.dropLast(1) else word.removeRange(2,3) }
         measure("$lang index",1) { WordIndex(source,layout).rank.size }
         measure("$lang hints",3000) { dictionary.suggest(phrases[it % phrases.size],true,true,1).hashCode() }
+        measure("$lang dense",dense.size) { dictionary.glide(dense[it],!lang.latin,"").hashCode() }
         measure("$lang glide",paths.size) { dictionary.glide(paths[it],!lang.latin,"").hashCode() }
     }
 }

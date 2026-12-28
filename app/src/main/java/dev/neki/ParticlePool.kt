@@ -5,11 +5,18 @@ internal class ParticlePool<T : Any>(private val lifetime: Long, capacity: Int, 
     private val slots = arrayOfNulls<Any>(capacity)
     private val starts = LongArray(capacity)
     private var head = 0
+    private var allocated = 0
     var count = 0
         private set
 
     fun expire(now: Long) {
         while (count > 0 && now - starts[head] >= lifetime) {
+            // Keep live objects followed by reusable ones in a single ring.
+            // Only grow when the number simultaneously visible reaches a new peak.
+            if (allocated < slots.size) {
+                slots[(head + allocated) % slots.size] = slots[head]
+                slots[head] = null
+            }
             head = (head + 1) % slots.size
             count--
         }
@@ -21,7 +28,7 @@ internal class ParticlePool<T : Any>(private val lifetime: Long, capacity: Int, 
         val index = (head + count++) % slots.size
         starts[index] = now
         @Suppress("UNCHECKED_CAST")
-        return (slots[index] as T?) ?: create().also { slots[index] = it }
+        return (slots[index] as T?) ?: create().also { slots[index] = it; allocated++ }
     }
 
     @Suppress("UNCHECKED_CAST")

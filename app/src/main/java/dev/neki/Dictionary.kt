@@ -382,11 +382,14 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
             for ((candidate,edit) in cached) if (!visit(candidate,edit)) break
             return
         }
-        fun consider(candidate: String): Boolean {
+        fun consider(candidate: String, fromPrefix: Boolean): Boolean {
             val delta = candidate.length - key.length
             if (delta !in -1..1) return true
+            // The prefix bucket already guarantees the first two letters.
+            // Skip its duplicates in the suffix bucket only after the length check.
+            if (!fromPrefix && candidate[0] == key[0] && candidate[1] == key[1]) return true
             val end = minOf(key.length,candidate.length)
-            var i = 0
+            var i = if (fromPrefix) 2 else 0
             while (i < end && candidate[i] == key[i]) i++
             val swapped = delta == 0 && i+1 < end && candidate[i] == key[i+1] &&
                 candidate[i+1] == key[i] && key.regionMatches(i+2,candidate,i+2,end-i-2)
@@ -404,10 +407,8 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
             val swap = "" + key[0] + key[2] + key[1] + key[3]
             if (swap in rank && !visit(swap,Edit.SWAP)) return
         }
-        for (candidate in index.starting(key)) if (!consider(candidate)) return
-        for (candidate in index.ending(key)) {
-            if (!candidate.regionMatches(0,key,0,2) && !consider(candidate)) return
-        }
+        for (candidate in index.starting(key)) if (!consider(candidate,true)) return
+        for (candidate in index.ending(key)) if (!consider(candidate,false)) return
     }
 
     private fun singleEdit(key: String, level: Int, edits: List<Pair<String,Edit>>?): String? {
@@ -522,11 +523,11 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         val alternative = paired ?: return main
         val prefix = before.takeLastWhile(Char::isLetter)
         if (prefix.length > 64 || prefix.length == 1 && language?.accepts(prefix) == true) return main
+        if (prefix.isNotEmpty() && alternative.language?.accepts(prefix) != true) return main
         val stem = before.dropLast(prefix.length).trimEnd()
         val previous = stem.takeLastWhile(Char::isLetter).lowercase()
         val foreign = previous.isNotEmpty() && previous !in rank && previous in alternative.rank
         if (prefix.isEmpty() && (!predict || previous.isEmpty())) return main
-        if (prefix.isNotEmpty() && alternative.language?.accepts(prefix) != true) return main
         val second = alternative.singleLanguage(before,predict,false,0)
         val completions = second.words.filter { it.startsWith(prefix,true) }
         if (completions.isEmpty()) return main
@@ -661,6 +662,7 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
 
     private fun neighbours(key: String, next: List<String>, edits: List<Pair<String,Edit>>?): List<String> {
         if (edits?.isEmpty() == true) return emptyList()
+        if (edits?.size == 1) return listOf(edits[0].first)
         val matches = mutableMapOf<String,Int>()
         scanEdits(key,edits) { candidate, edit ->
             val editCost = if (edit == Edit.SWAP || edit == Edit.NEAR) 0 else 500

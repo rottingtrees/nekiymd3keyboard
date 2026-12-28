@@ -4,6 +4,38 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TypingTest {
+    @Test fun coalescedAcknowledgementsWrapAndResetWithoutStaleOffsets() {
+        val buffer = EditorBuffer()
+        buffer.reset(500,"текст")
+        repeat(180) { buffer.edit(0,"а") }
+        assertFalse(buffer.acknowledge(616,616))
+        assertTrue(buffer.acknowledge(617,617))
+        assertTrue(buffer.acknowledge(650,650))
+        assertFalse(buffer.acknowledge(649,649))
+        buffer.reset(20,"новое")
+        assertFalse(buffer.acknowledge(679,679))
+        buffer.edit(0,"я")
+        buffer.edit(1,"")
+        buffer.edit(0,"ю")
+        assertTrue(buffer.acknowledge(21,21))
+        assertTrue(buffer.acknowledge(20,20))
+        assertEquals("новоею",buffer.before)
+    }
+
+    @Test fun boundedContextMatchesStringEditsAcrossDifferentAlphabets() {
+        val buffer = EditorBuffer()
+        var text = "ж".repeat(159)
+        buffer.reset(text.length,text)
+        val random = kotlin.random.Random(226)
+        repeat(500) {
+            val removed = random.nextInt(0,minOf(10,text.length)+1)
+            val insert = listOf("a","б","😀","word ","","ёжик","ı".repeat(180)).random(random)
+            text = (text.dropLast(removed)+insert).takeLast(EditorBuffer.LIMIT)
+            buffer.edit(removed,insert)
+            assertEquals(text,buffer.before)
+        }
+    }
+
     @Test fun sparseReturnEventsMatchFineGrainedCursorMovement() {
         for (sign in listOf(-1,1)) {
             for (end in 0..39) {

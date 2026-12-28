@@ -375,7 +375,7 @@ internal fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                                     touch.set(false)
                                     moved = true
                                     if (splitGap > 0.dp) splitTrace = SplitTrace(requireNotNull(layout),origin,pitch,w,splitGap.toPx())
-                                    path = arrayListOf(origin)
+                                    path = ArrayList<Knot>(64).apply { add(origin) }
                                     prediction = beginPreview?.invoke()
                                     previous = first.position
                                     if (host.showTrail) {
@@ -385,6 +385,7 @@ internal fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                                     }
                                 }
                                 val samples = requireNotNull(path)
+                                val lastSample = samples.last()
                                 fun appendPoint(at: Offset, finalPoint: Boolean) {
                                     if (!finalPoint && (at - previous).getDistanceSquared() <= minSample*minSample) return
                                     val y = origin.y + at.y/h-.5f
@@ -399,10 +400,14 @@ internal fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                                 // Android can deliver several turns in one motion event.
                                 for (past in change.historical) appendPoint(past.position,false)
                                 appendPoint(change.position,!change.pressed)
-                                if (host.tracing === owner) host.revision++
-                                // Once the gesture owns this press, a rejected trace must never become a tap.
-                                if (change.pressed) prediction?.update(samples)
-                                else {
+                                // Sub-threshold motion changes neither the trail nor the preview.
+                                // Compare identity, since compaction can also change the sample count.
+                                if (change.pressed) {
+                                    if (samples.last() !== lastSample) {
+                                        if (host.tracing === owner) host.revision++
+                                        prediction?.update(samples)
+                                    }
+                                } else {
                                     prediction?.close()
                                     glide?.invoke(samples)
                                 }

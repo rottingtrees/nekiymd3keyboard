@@ -4,6 +4,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ParticlePoolTest {
+    @Test fun repeatedBurstsAllocateOnlyPeakLiveCount() {
+        var created = 0
+        val pool = ParticlePool(620,800) { ++created }
+        repeat(500) { tap ->
+            repeat(6) { assertNotNull(pool.acquire(tap*100L)) }
+            assertEquals(minOf(42,(tap+1)*6),pool.count)
+            assertEquals(pool.count,(0 until pool.count).map { pool[it] }.toSet().size)
+        }
+        assertEquals(42,created)
+        pool.expire(51000L)
+        repeat(43) { assertNotNull(pool.acquire(51001L)) }
+        assertEquals(43,created)
+    }
+
     @Test fun slowDenseBurstsKeepTheirFullLifetime() {
         var allocations = 0
         val pool = ParticlePool(2480,800) { ++allocations }

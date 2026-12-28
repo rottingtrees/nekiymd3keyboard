@@ -282,12 +282,17 @@ class EditorBuffer {
     var version = 0L
         private set
     private var wordSince = 0L
-    private val expected = ArrayDeque<Int>()
+    // Android can acknowledge several edits at once. Keep the last 64
+    // positions without boxing offsets on every key press and callback.
+    private val expected = IntArray(64)
+    private val scratch = CharArray(LIMIT)
+    private var head = 0
+    private var pending = 0
 
     fun reset(position: Int, text: String?) {
         cursor = position
         before = text?.takeLast(LIMIT)
-        expected.clear()
+        pending = 0
         version++
         wordSince = version
     }
@@ -298,16 +303,25 @@ class EditorBuffer {
         before = when {
             inserted.length >= LIMIT -> inserted.takeLast(LIMIT)
             inserted.isEmpty() -> old.substring(0,end)
-            end + inserted.length <= LIMIT -> old.substring(0,end) + inserted
-            else -> buildString(LIMIT) {
-                append(old,end + inserted.length - LIMIT,end)
-                append(inserted)
+            end == 0 -> inserted
+            else -> {
+                // Build only the final context string. Never retain a second
+                // copy of editor text between input events.
+                val keep = minOf(end,LIMIT - inserted.length)
+                val size = keep + inserted.length
+                try {
+                    old.toCharArray(scratch,0,end-keep,end)
+                    inserted.toCharArray(scratch,keep)
+                    scratch.concatToString(0,size)
+                } finally {
+                    scratch.fill('\u0000',0,size)
+                }
             }
         }
         if (cursor >= 0) {
             cursor = (cursor - removed).coerceAtLeast(0) + inserted.length
-            expected.addLast(cursor)
-            if (expected.size > 64) expected.removeFirst()
+            expected[(head + pending) % expected.size] = cursor
+            if (pending == expected.size) head = (head + 1) % expected.size else pending++
         }
         version++
         if (removed != 0 || inserted.length != 1 || !inserted[0].isLetter() ||
@@ -336,9 +350,15 @@ class EditorBuffer {
 
     fun acknowledge(start: Int, end: Int): Boolean {
         if (start < 0 || start != end) return false
-        val index = expected.indexOf(start)
-        if (index >= 0) repeat(index + 1) { expected.removeFirst() }
-        return index >= 0 || start == cursor
+        for (i in 0 until pending) {
+            val slot = (head + i) % expected.size
+            if (expected[slot] == start) {
+                head = (slot + 1) % expected.size
+                pending -= i + 1
+                return true
+            }
+        }
+        return start == cursor
     }
 
     companion object { const val LIMIT = 160 }

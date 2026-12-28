@@ -94,7 +94,11 @@ object Glide {
             val b = path[i+1]
             if (a.distance(p) > radius || p.distance(b) > radius ||
                 sparse && (p.x-a.x)*(b.x-p.x) + (p.y-a.y)*(b.y-p.y)*2.1f < 0f) p
-            else Knot((a.x + 2*p.x + b.x)*.25f,(a.y + 2*p.y + b.y)*.25f)
+            else {
+                val x = (a.x + 2*p.x + b.x)*.25f
+                val y = (a.y + 2*p.y + b.y)*.25f
+                if (x == p.x && y == p.y) p else Knot(x,y)
+            }
         }
     }
 
