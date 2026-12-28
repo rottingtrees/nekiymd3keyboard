@@ -106,11 +106,25 @@ private fun particlePath(shape: Int) = Path().apply {
     close()
 }
 
+internal val touchEffect = intPreferencesKey("touchEffect")
+internal val touchRadius = intPreferencesKey("touchRadius")
+internal val touchTime = intPreferencesKey("touchTime")
+internal val touchIntensity = intPreferencesKey("touchIntensity")
+internal val touchNames = listOf("Выкл.","Рябь","Лучи")
+internal val Preferences.hasParticles get() = this[particles] == true && (this[particleOpacity] ?: 100) > 0
+internal val Preferences.hasReaction get() = (this[touchEffect] ?: 0) > 0 && (this[touchIntensity] ?: 65) > 0
+
+private class Pulse {
+    var origin = Offset.Zero
+    var born = 0L
+}
+
 internal fun Preferences.particleSettings() = listOf(
     this[particles],this[animations],this[particleShape],this[particleMix],this[particleImage],
     this[particleSpeed],this[particleCount],this[particleSize],this[particleMotion],
     this[particleGravity],this[particleSpin],this[particleOpacity],this[particlePalette],
-    this[particleSpread],this[particleWind],this[particleFade]
+    this[particleSpread],this[particleWind],this[particleFade],
+    this[touchEffect],this[touchRadius],this[touchTime],this[touchIntensity]
 )
 
 private class Speck {
@@ -132,7 +146,7 @@ internal class Burst(val prefs: Preferences) {
     private val duration = 62000L / (prefs[particleSpeed] ?: 100)
     // 16 particles per tap, 20 taps/s for the longest (2.48 s) animation.
     private val pool = ParticlePool(duration,800,::Speck)
-    private val shapes = prefs.selectedParticles()
+    private val shapes = if (prefs.hasParticles) prefs.selectedParticles() else emptyList()
     private var next = 0
     private val spinScale = (prefs[particleSpin] ?: 100)/100f
     private val opacity = (prefs[particleOpacity] ?: 100)/100f
@@ -141,11 +155,24 @@ internal class Burst(val prefs: Preferences) {
     private val spread = (prefs[particleSpread] ?: 100) / 100f
     private val wind = (prefs[particleWind] ?: 0).toFloat()
     private val fade = 100f / (prefs[particleFade] ?: 50)
-    private val count = prefs[particleCount] ?: 6
+    private val count = if (prefs.hasParticles) prefs[particleCount] ?: 6 else 0
+    private val pulseTime = (prefs[touchTime] ?: 420).toLong()
+    private val pulses = if (prefs.hasReaction) ParticlePool(pulseTime,20,::Pulse) else null
+    private val lifetime = maxOf(if (count > 0) duration else 0L, if (pulses != null) pulseTime else 0L)
+    private val pulseRadius = (prefs[touchRadius] ?: 76).dp
+    private val intensity = (prefs[touchIntensity] ?: 65) / 100f
+    private val rays = if (prefs[touchEffect] == 2) Array(10) {
+        val angle = it * PI.toFloat() / 5f
+        Offset(cos(angle),sin(angle))
+    } else null
     private val particleDiameter = (prefs[particleSize] ?: 10).dp
 
     fun emit(origin: Offset) {
         val now = SystemClock.uptimeMillis()
+        pulses?.acquire(now)?.let {
+            it.origin = origin
+            it.born = now
+        }
         repeat(count) {
             val s = pool.acquire(now) ?: return@repeat
             s.color = colorIndex
@@ -167,7 +194,7 @@ internal class Burst(val prefs: Preferences) {
         }
         // An active frame loop already observes the extended deadline.
         val idle = now >= until
-        until = now + duration
+        until = now + lifetime
         if (idle) wake.trySend(Unit)
     }
 
@@ -200,8 +227,32 @@ internal class Burst(val prefs: Preferences) {
                 }
             }
         }
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val ring = remember(density) { Stroke(with(density) { 1.6.dp.toPx() }) }
         Canvas(modifier.clipToBounds().graphicsLayer()) {
             val now = clock
+            pulses?.let { active ->
+                active.expire(now)
+                val reach = pulseRadius.toPx()
+                for (i in 0 until active.count) {
+                    val pulse = active[i]
+                    if (now < pulse.born) break
+                    val t = (now - pulse.born).toFloat() / pulseTime
+                    val alpha = intensity * (1f - t)
+                    val radius = reach * (.1f + .9f * t * (2f - t))
+                    val center = pulse.origin
+                    if (rays == null) {
+                        drawCircle(c.enter,radius,center,alpha,style = ring)
+                        drawCircle(c.enter,radius * .72f,center,alpha * .45f,style = ring)
+                    } else {
+                        for (ray in rays) {
+                            val end = ray * radius
+                            drawLine(c.enter,center + end * (.55f + .45f*t),center + end,
+                                ring.width,StrokeCap.Round,alpha = alpha)
+                        }
+                    }
+                }
+            }
             val diameter = particleDiameter.toPx()
             pool.expire(now)
             // The pool is chronological. All specks emitted together share

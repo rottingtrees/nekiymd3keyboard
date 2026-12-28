@@ -107,7 +107,7 @@ fun KeyHost(p: Preferences, session: Int = 0, modifier: Modifier = Modifier, con
     val level = p[strength] ?: 35
     val feedback = remember(view,vibration,sound,level) { KeyFeedback(view,vibration,sound,level) }
     LaunchedEffect(feedback) { feedback.consume() }
-    val burst = if (p[particles] == true && p[animations] != false && (p[particleOpacity] ?: 100) > 0) {
+    val burst = if (p[animations] != false && (p.hasParticles || p.hasReaction)) {
         val settings = remember(p) { p.particleSettings() }
         remember(settings,session) {
             if (android.animation.ValueAnimator.areAnimatorsEnabled()) Burst(p) else null

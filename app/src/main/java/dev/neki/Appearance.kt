@@ -144,7 +144,10 @@ val designs = listOf(
     Design("Роса",false,0xff156458,0xffC7EBDE,0xffF5FFF7,0xff94D5B6,0xff156458,30),
     Design("Вега",true,0xffFFC4EC,0xff271938,0xff51365F,0xff744A82,0xffFFC4EC,30),
     Design("Ривьера",false,0xff17489C,0xffDAEAFE,0xffF8FCFF,0xff96BFE7,0xff17489C,30),
-    Design("Сепия",true,0xffFFCA89,0xff382521,0xff604038,0xff865441,0xffFFCA89,30)
+    Design("Сепия",true,0xffFFCA89,0xff382521,0xff604038,0xff865441,0xffFFCA89,30),
+    Design("Котёнок",false,0xff903c54,0xffffe6d6,0xfffffaf4,0xffffbbac,0xff912f54,32),
+    Design("Фейерверк",true,0xffffba60,0xff290f2a,0xff492341,0xff822e56,0xffffd276,18),
+    Design("Сонар",true,0xff53edcd,0xff051630,0xff102c46,0xff105468,0xff67ffdb,38)
 )
 
 fun MutablePreferences.applyDesign(design: Design?) {
@@ -238,7 +241,8 @@ fun toolSequence(raw: String?): List<Tool> {
 }
 
 enum class Look(val title: String, val palette: Int, val round: Int, val special: Int,
-                val fill: Int, val shadow: Int, val gradient: Int, val form: Int = 0) {
+                val fill: Int, val shadow: Int, val gradient: Int, val form: Int = 0,
+                val effect: Int = 0, val actionForm: Int = 0) {
     EXPRESSIVE("Expressive",0,34,50,100,1,32),
     MINIMAL("Minimal",1,24,42,0,0,0),
     CLASSIC("Classic",2,12,16,100,2,0),
@@ -286,7 +290,10 @@ enum class Look(val title: String, val palette: Int, val round: Int, val special
     CLOVER("Роса",45,30,36,100,0,0,36),
     AURORA("Вега",46,30,36,100,0,0,37),
     RIVIERA("Ривьера",47,30,36,100,0,0,30),
-    SEPIA("Сепия",48,30,36,100,0,0,32)
+    SEPIA("Сепия",48,30,36,100,0,0,32),
+    KITTEN("Котёнок",49,32,40,100,1,26,38,1,3),
+    FIREWORKS("Фейерверк",50,18,26,100,1,42,6,2,2),
+    SONAR("Сонар",51,38,50,96,0,58,39,1,1)
 }
 
 fun MutablePreferences.applyLook(look: Look) {
@@ -295,6 +302,8 @@ fun MutablePreferences.applyLook(look: Look) {
     this[shapeKey] = look.form
     this[radius] = look.round
     this[actionRadius] = look.special
+    if (look.actionForm == 0) remove(actionShapeKey) else this[actionShapeKey] = look.actionForm
+    if (look.effect == 0) remove(touchEffect) else this[touchEffect] = look.effect
     this[keyOpacity] = look.fill
     this[actionOpacity] = if (look == Look.GLASS) 78 else 100
     this[keyShadow] = look.shadow

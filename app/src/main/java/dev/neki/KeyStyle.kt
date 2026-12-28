@@ -41,6 +41,7 @@ internal class KeyStyle(p: Preferences, val colors: KeyColors, val face: FontFam
     val transform = if (p[slanted] == true) TextGeometricTransform(skewX = -.18f) else null
     private val rounding = (p[radius] ?: 34).coerceIn(0,50)
     val normal = when (p[shapeKey]) { 1 -> 0; 2 -> 50; else -> rounding }
+    val actionOutline = actionKeyOutline(p[actionShapeKey] ?: 0)
     val outline = if (form >= 4) keyOutline(form,normal,p) else null
     val offsetX = (p[labelX] ?: 0).dp
     val offsetY = (p[labelY] ?: 0).dp
@@ -135,8 +136,8 @@ internal fun KeyFace(label: String, alternatives: String, size: Dp, special: Boo
             scaleY = touch.scale
         } else Modifier)
         .drawWithCache {
-            val custom = if (!special && style.form >= 4)
-                style.outline?.createOutline(this.size,layoutDirection,this) else null
+            val custom = (if (special) style.actionOutline else style.outline)
+                ?.createOutline(this.size,layoutDirection,this)
             val resting = this.size.minDimension * rounding / 100f
             val delta = if (resting == 0f) this.size.minDimension * .18f else -resting * .55f
             val idle = faceColor.copy(alpha = if (special) style.specialOpacity else style.opacity)

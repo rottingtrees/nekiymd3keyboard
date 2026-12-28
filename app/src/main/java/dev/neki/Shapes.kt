@@ -9,7 +9,17 @@ import androidx.datastore.preferences.core.intPreferencesKey
 internal val shapeNames = listOf("Радиус","Прямые","Овал","Без фона","Лепесток","Соты","Срез",
     "Лист","Арка","Чаша","Капля","Скоба","Парус","Бирка","Билет","Щит","Кристалл",
     "Ромб","Трапеция","Наклон","Катушка","Волна","Подушка","Своя форма",
-    "Галька","Грань","Крыло","Фонарь","Веер","Бант","Купол","Шеврон","Марка","Свиток","Цветок","Звезда","Клевер","Искра")
+    "Галька","Грань","Крыло","Фонарь","Веер","Бант","Купол","Шеврон","Марка","Свиток","Цветок","Звезда","Клевер","Искра","Ушки","Линза")
+
+internal val actionShapeKey = intPreferencesKey("actionShape")
+internal val actionShapeNames = listOf("Радиус","Капсула","Срез","Лист")
+internal fun actionKeyOutline(form: Int): Shape? = when (form) {
+    1 -> RoundedCornerShape(50)
+    2 -> CutCornerShape(20)
+    3 -> RoundedCornerShape(40,8,40,8)
+    else -> null
+}
+
 internal const val CUSTOM_SHAPE = 23
 internal val cutCorners = intPreferencesKey("cutCorners")
 internal val cornerType = intPreferencesKey("cornerType")
@@ -204,6 +214,16 @@ internal fun keyOutline(form: Int, radius: Int, p: Preferences? = null): Shape =
     35 -> star
     36 -> clover
     37 -> sparkle
+    38 -> polygon(0f,.28f,.08f,0f,.32f,.14f,.68f,.14f,.92f,0f,1f,.28f,
+        1f,.8f,.84f,1f,.16f,1f,0f,.8f)
+    39 -> GenericShape { s,_ ->
+        val w = s.width
+        val h = s.height
+        moveTo(0f,.5f*h)
+        cubicTo(.07f*w,-h/6f,.93f*w,-h/6f,w,.5f*h)
+        cubicTo(.93f*w,h*7f/6f,.07f*w,h*7f/6f,0f,.5f*h)
+        close()
+    }
     CUSTOM_SHAPE -> {
         val (a,b,c,d) = corners.mapIndexed { i,k -> p?.get(k) ?: cornerDefaults[i] }
         when (p?.get(cornerType)) {

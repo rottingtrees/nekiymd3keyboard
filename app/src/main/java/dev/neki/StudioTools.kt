@@ -35,12 +35,13 @@ fun Editor.Gallery(choose: ((Look) -> Unit)? = null) {
                 Column(Modifier.background(Brush.linearGradient(listOf(bg,lerp(bg,action,look.gradient/100f))))
                     .padding(11.dp),verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(look.title,style = MaterialTheme.typography.titleMedium)
+                    if (look.effect != 0) Text(touchNames[look.effect],style = MaterialTheme.typography.labelSmall)
                     listOf("ЙЦУКЕ","ФЫВАП","↑ЯЧС↵").forEachIndexed { n,row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                             row.forEachIndexed { i,ch ->
                                 val special = n == 2 && (i == 0 || i == 4)
                                 val face = if (special) Color(scheme.enter) else Color(scheme.key)
-                                val shape = if (special) RoundedCornerShape(look.special) else keyOutline(look.form,look.round)
+                                val shape = if (special) actionKeyOutline(look.actionForm) ?: RoundedCornerShape(look.special) else keyOutline(look.form,look.round)
                                 Box(Modifier.weight(1f).height(24.dp).background(
                                     face.copy(alpha = if (special) 1f else look.fill/100f),shape)
                                     .then(if (look == Look.CLASSIC || look == Look.GLASS)

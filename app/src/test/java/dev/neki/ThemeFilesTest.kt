@@ -88,6 +88,31 @@ class ThemeFilesTest {
         }
     }
 
+    @Test fun effectsAndActionShapesMixIndependently() {
+        val source = mutablePreferencesOf(touchIntensity to 80,touchTime to 900,touchRadius to 40)
+        source.applyLook(Look.FIREWORKS)
+        val target = mutablePreferencesOf()
+        target.applyLook(Look.SONAR)
+        target.borrow(source,ThemeSection.SHAPE)
+        assertEquals(2,target[actionShapeKey])
+        assertEquals(1,target[touchEffect])
+        assertTrue(target.hasReaction)
+        assertFalse(target.hasParticles)
+        target.borrow(source,ThemeSection.FX)
+        assertEquals(2,target[touchEffect])
+        assertEquals(900,target[touchTime])
+        assertEquals(40,target[touchRadius])
+        assertEquals(80,target[touchIntensity])
+        assertEquals(target,Backup.decode(Backup.encode(target)))
+        target[touchIntensity] = 0
+        assertFalse(target.hasReaction)
+        target[particles] = true
+        assertTrue(target.hasParticles)
+        target.applyLook(Look.CLASSIC)
+        assertNull(target[touchEffect])
+        assertNull(target[actionShapeKey])
+    }
+
     @Test fun presetShapesAndThemesRemainValid() {
         assertEquals(23,CUSTOM_SHAPE)
         assertEquals("Бант",shapeNames[29])
@@ -192,6 +217,11 @@ class ThemeFilesTest {
         reject(particleMix.name,1 shl particleNames.size)
         reject(particleSpeed.name,0)
         reject(backgroundMotion.name,4)
+        reject(actionShapeKey.name,actionShapeNames.size)
+        reject(touchEffect.name,touchNames.size)
+        reject(touchTime.name,0)
+        reject(touchRadius.name,181)
+        reject(touchIntensity.name,-1)
         reject(shapeKey.name,shapeNames.size)
         reject(cutCorners.name,16)
         reject(cornerType.name,3)

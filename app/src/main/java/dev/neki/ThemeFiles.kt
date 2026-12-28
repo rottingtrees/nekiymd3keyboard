@@ -120,7 +120,8 @@ object ThemeFiles {
         particleMotion to 0..3, particlePalette to 0..2, shapeKey to shapeNames.indices, keyFont to 16..26, hintSize to 7..12, letterWeight to 100..900,
         bottomSpace to 0..48, sideInset to 0..18, keyOpacity to 0..100, boardOpacity to 0..100,
         pictureShade to 0..100, pressDepth to 0..18, pressSpeed to 0..100, bounce to 0..100,
-        actionRadius to 0..50, actionOpacity to 0..100, labelX to -4..4, labelY to -6..6,
+        touchEffect to touchNames.indices, touchTime to 180..900, touchRadius to 40..180, touchIntensity to 0..100,
+        actionShapeKey to actionShapeNames.indices, actionRadius to 0..50, actionOpacity to 0..100, labelX to -4..4, labelY to -6..6,
         hintX to -8..8, hintY to -3..5, edgeWidth to 1..4, keyShadow to 0..4,
         gradientAngle to 0..360, gradientMix to 0..100, photoBlur to 0..24
     ) + corners.associateWith { 0..50 }

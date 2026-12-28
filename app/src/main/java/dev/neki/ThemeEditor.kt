@@ -442,7 +442,7 @@ internal fun ThemeMiniature(look: Preferences) {
         else -> look[radius] ?: 34
     }
     val keyShape = keyOutline(look[shapeKey] ?: 0,keyRadius,look)
-    val actionShape = RoundedCornerShape(look[actionRadius] ?: (keyRadius * 1.65f).roundToInt().coerceAtMost(50))
+    val actionShape = actionKeyOutline(look[actionShapeKey] ?: 0) ?: RoundedCornerShape(look[actionRadius] ?: (keyRadius * 1.65f).roundToInt().coerceAtMost(50))
     val opacity = if (look[shapeKey] == 3) 0f else (look[keyOpacity] ?: 100) / 100f
     val specialOpacity = if (look[shapeKey] == 3) 0f else look[actionOpacity]?.div(100f) ?: opacity
     CompositionLocalProvider(LocalKeyColors provides c) {

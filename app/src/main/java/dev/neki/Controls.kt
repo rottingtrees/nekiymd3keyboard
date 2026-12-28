@@ -174,10 +174,11 @@ fun Editor.KeyEditor() {
     if (chosen != 3) {
         SectionTitle("Служебные клавиши")
         Group {
-            Slide("Скругление",actionRadius,if (chosen == 1) 0 else if (chosen == 2) 50 else
+            Options(actionShapeNames,p[actionShapeKey] ?: 0) { save(actionShapeKey,it) }
+            if ((p[actionShapeKey] ?: 0) == 0) Slide("Скругление",actionRadius,if (chosen == 1) 0 else if (chosen == 2) 50 else
                 (((p[radius] ?: 34) * 1.65f) + .5f).toInt().coerceAtMost(50),0..50,"%")
             Slide("Непрозрачность",actionOpacity,p[keyOpacity] ?: 100,0..100,"%")
-            TextButton({ change { remove(actionRadius); remove(actionOpacity) } }) { Text("Автоматически") }
+            TextButton({ change { remove(actionShapeKey); remove(actionRadius); remove(actionOpacity) } }) { Text("Автоматически") }
         }
     }
     SectionTitle("Положение надписей")
@@ -249,6 +250,13 @@ internal fun Editor.PressEditor(inTheme: Boolean = false) {
             Slide("Скорость возврата",pressSpeed,55,0..100,"%")
             if ((p[pressSpeed] ?: 55) != 100) Slide("Упругость",bounce,45,0..100,"%")
         }
+    }
+    SectionTitle("Отклик на касание")
+    Options(touchNames,p[touchEffect] ?: 0) { save(touchEffect,it) }
+    if ((p[touchEffect] ?: 0) != 0) Group {
+        Slide("Радиус",touchRadius,76,40..180)
+        Slide("Длительность",touchTime,420,180..900,"мс",20)
+        Slide("Яркость",touchIntensity,65,0..100,"%")
     }
     if (inTheme) {
         Toggle("Подсветка нажатия",pressLight,true)
