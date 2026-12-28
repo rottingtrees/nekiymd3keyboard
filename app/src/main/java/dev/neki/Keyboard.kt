@@ -691,14 +691,24 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         if (!active || !policy.typing) return
         val ic = currentInputConnection ?: return
         val version = buffer.version
+        val readTail = policy.suggestions && buffer.cursor >= 0 && prefs?.enabled(12) == true
         contextRead = lifecycleScope.launch {
-            val text = withContext(Dispatchers.IO) {
-                ic.getTextBeforeCursor(EditorBuffer.LIMIT,0)?.toString()
+            val (text,after) = withContext(Dispatchers.IO) {
+                if (readTail && Build.VERSION.SDK_INT >= 31) {
+                    ic.getSurroundingText(EditorBuffer.LIMIT,65,0)?.let { around ->
+                        val at = around.selectionStart
+                        if (at != around.selectionEnd || at !in 0..around.text.length) return@withContext null
+                        return@withContext around.text.subSequence(0,at).toString() to
+                            around.text.subSequence(at,around.text.length).toString()
+                    }
+                }
+                val before = ic.getTextBeforeCursor(EditorBuffer.LIMIT,0)?.toString() ?: return@withContext null
+                before to if (readTail) ic.getTextAfterCursor(65,0)?.toString().orEmpty() else ""
             } ?: return@launch
             if (version != buffer.version || !active || !policy.typing || currentInputConnection !== ic) return@launch
-            if (text != buffer.before) {
+            if (text != buffer.before || wordTail(text,after) != buffer.tail) {
                 autoSpacePending = false
-                buffer.reset(buffer.cursor, text)
+                buffer.reset(buffer.cursor,text,after)
                 if (lastGlide?.matches(text,buffer.cursor) != true) lastGlide = null
                 if (pending?.matches(text) != true) pending = null
                 updateHints()
@@ -713,7 +723,12 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         val text = buffer.before.takeIf { active && policy.typing }
         val config = prefs
         capitalize = autoCapital(text,config?.enabled(8) == true)
-        offers = if (policy.suggestions && !text.isNullOrEmpty()) macros.offers(text) else emptyList()
+        offers = if (policy.suggestions && buffer.tail.isEmpty() && !text.isNullOrEmpty()) macros.offers(text) else emptyList()
+        if (policy.suggestions && buffer.tail.isNotEmpty() && config?.enabled(12) == true) {
+            hints = Hints()
+            startLookup.schedule(wait)
+            return
+        }
         if (offers.isNotEmpty() || !policy.suggestions || text.isNullOrEmpty() ||
             (config?.enabled(12) != true && !mathCandidate(text))) {
             startLookup.cancel()
@@ -735,7 +750,9 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
 
     private fun lookupWords() {
         if (!active || !policy.suggestions) return
-        val text = buffer.before ?: return
+        val before = buffer.before ?: return
+        val inside = buffer.tail.isNotEmpty()
+        val text = if (inside) before + buffer.tail else before
         val version = buffer.version
         cadence.lookupStarted(SystemClock.uptimeMillis())
         val words = inputWords
@@ -743,9 +760,9 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         val autoCorrect = !skipCorrection && version != glideVersion && prefs?.enabled(6) == true
         val level = prefs?.get(correctionLevel) ?: 1
         lookup = lifecycleScope.launch {
-            val math = mathCandidate(text)
+            val math = !inside && mathCandidate(text)
             val dictionaryEnabled = prefs?.enabled(12) == true
-            val phrasesEnabled = dictionaryEnabled && layout.language == Language.RU && !skipCorrection
+            val phrasesEnabled = !inside && dictionaryEnabled && layout.language == Language.RU && !skipCorrection
             val (answer,result) = withContext(Dispatchers.Default) {
                 val calculation = if (math) calculation(text) else null
                 val answer = calculation ?: if (phrasesEnabled) phraseSuggestion(text)?.let {
@@ -755,7 +772,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
             }
             if (version == buffer.version && active && policy.suggestions) {
                 hintVersion = version
-                if (dictionaryEnabled && autoCorrect && (answer == null || answer.tail.isNotEmpty())) correctionVersion = version
+                if (!inside && dictionaryEnabled && autoCorrect && (answer == null || answer.tail.isNotEmpty())) correctionVersion = version
                 if (answer != null) offers = listOf(answer)
                 val fix = result.correction
                 hints = if (fix != null &&
@@ -845,12 +862,16 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         if (command) {
             if (!matchesCommand(left,right.firstOrNull(),position,expected)) return false
         } else if (left != expected || right.firstOrNull()?.isLetterOrDigit() == true) return false
+        return writeReplacement(ic,expected.length,0,value)
+    }
+
+    private fun writeReplacement(ic: InputConnection,left: Int,right: Int,value: String): Boolean {
         return selections.writing {
             ic.beginBatchEdit()
             val success = try {
-                (expected.isEmpty() || ic.deleteSurroundingText(expected.length,0)) && commitChunks(ic,value) == value.length
+                (left + right == 0 || ic.deleteSurroundingText(left,right)) && commitChunks(ic,value) == value.length
             } finally { ic.endBatchEdit() }
-            if (success) edited(expected.length, value) else syncContext(0)
+            if (success) edited(left,value) else syncContext(0)
             success
         }
     }
@@ -923,12 +944,32 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
             word in inputWords.suggest(text,prefs?.enabled(13) == true,
                 prefs?.enabled(6) == true,prefs?.get(correctionLevel) ?: 1).words
         } ?: return
-        val replacement = if (swipe == null || prefix.endsWith(' ')) "$word " else word
+        val tail = buffer.tail
+        val ic = currentInputConnection ?: return
+        val around = ic.slice(prefix.length+1,tail.length+1) ?: return
+        if (buffer.cursor >= 0 && buffer.cursor != around.position || !around.left.endsWith(prefix)) return
+        if (tail.isNotEmpty()) {
+            // Check both halves again. The host may have edited the word since lookup.
+            if (hintVersion != buffer.version || wordTail(around.left,around.right) != tail ||
+                around.left.takeLastWhile(Char::isLetter) != prefix) {
+                syncContext(0)
+                return
+            }
+        } else if (around.right.firstOrNull()?.isLetterOrDigit() == true) {
+            syncContext(0)
+            return
+        }
+        val replacement = if (swipe != null) {
+            if (prefix.endsWith(' ')) "$word " else word
+        } else if (tail.isEmpty() && around.right.isEmpty()) "$word " else word
         val left = previousTyped
         val chosen = prefix == typedWord || swipe != null
         resetEdits()
-        if (replaceSuffix(prefix,replacement)) {
+        if (writeReplacement(ic,prefix.length,tail.length,replacement)) {
             autoSpacePending = replacement.endsWith(' ')
+            if (swipe == null && !autoSpacePending && (prefix.isNotEmpty() || tail.isNotEmpty()) && prefix + tail != word) {
+                pending = Correction(prefix + tail,word,before.dropLast(prefix.length).takeLast(32),separator = "")
+            }
             lastGlide = swipe?.alternative(prefix,replacement)
             if (lastGlide != null) glideVersion = buffer.version
             val original = swipe?.replacementSuffix?.trimEnd()

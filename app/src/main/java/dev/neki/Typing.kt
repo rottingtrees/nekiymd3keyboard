@@ -333,10 +333,25 @@ internal class SelectionUpdates(private val listener: Listener) {
     }
 }
 
+// Only a manual suggestion can replace text to the right of the caret.
+// Keep the same letter-only token boundary the dictionary uses for prefixes.
+internal fun wordTail(left: String,right: String): String {
+    if (right.firstOrNull()?.isLetter() != true) return ""
+    val tail = right.takeWhile(Char::isLetter)
+    val prefix = left.takeLastWhile(Char::isLetter)
+    val start = left.length-prefix.length
+    if (prefix.length + tail.length > 64 ||
+        start > 0 && !left[start-1].isWhitespace() && left[start-1] !in "«“(\"" ||
+        right.getOrNull(tail.length)?.let { !it.isWhitespace() && it !in ".,!?;:…»”)]}\"" } == true) return ""
+    return tail
+}
+
 // A short suffix is enough for casing, suggestions and word boundaries.
 // Some editors coalesce several selections into a single acknowledgement.
 class EditorBuffer {
     var before: String? = null
+        private set
+    var tail = ""
         private set
     var cursor = -1
         private set
@@ -350,7 +365,8 @@ class EditorBuffer {
     private var head = 0
     private var pending = 0
 
-    fun reset(position: Int, text: String?) {
+    fun reset(position: Int, text: String?, after: String = "") {
+        tail = if (text != null && position >= 0) wordTail(text,after) else ""
         cursor = position
         before = text?.takeLast(LIMIT)
         pending = 0
@@ -359,6 +375,7 @@ class EditorBuffer {
     }
 
     fun edit(removed: Int, inserted: String) {
+        tail = ""
         val old = before.orEmpty()
         val end = (old.length - removed).coerceAtLeast(0)
         before = when {
@@ -395,7 +412,7 @@ class EditorBuffer {
                                stillSuggested: (String) -> Boolean = { false }): String? {
         val text = before ?: return null
         val prefix = text.takeLastWhile(Char::isLetter)
-        if (fromVersion == version) return prefix.takeIf { it.isNotEmpty() || nextWord }
+        if (fromVersion == version) return prefix.takeIf { it.isNotEmpty() || nextWord || tail.isNotEmpty() }
         if (fromVersion < wordSince || fromVersion > version || cursor < 0 || nextWord) return null
         return prefix.takeIf { it.isNotEmpty() &&
             ((word.length > it.length && word.startsWith(it)) || stillSuggested(text)) }

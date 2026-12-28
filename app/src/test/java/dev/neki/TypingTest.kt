@@ -4,6 +4,28 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TypingTest {
+    @Test fun manualCorrectionUsesBothHalvesOfTheSameWord() {
+        val buffer = EditorBuffer()
+        val typo = "Превет"
+        for (i in 0 until typo.length) {
+            val left = "Он сказал «" + typo.take(i)
+            buffer.reset(left.length,left,typo.drop(i)+"», мир!")
+            assertEquals(typo.drop(i),buffer.tail)
+            val version = buffer.version
+            assertEquals(typo.take(i),buffer.prefixForHint("Привет",version,false))
+            buffer.edit(i,"Привет")
+            assertEquals("Он сказал «Привет",buffer.before)
+            assertEquals("",buffer.tail)
+            assertNull(buffer.prefixForHint("Привет",version,false))
+        }
+        for (right in listOf("вет2","вет-то","вет’а","вет_","а".repeat(65)," вет",""))
+            assertEquals(right,"",wordTail("Пре",right))
+        for (left in listOf("@Пре","x-Пре","5Пре","a.Пре","/Пре"))
+            assertEquals(left,"",wordTail(left,"вет"))
+        buffer.reset(-1,"Пре","вет")
+        assertEquals("",buffer.tail)
+    }
+
     @Test fun editorWordUsesUtf16OffsetsAndKeepsInternalJoiners() {
         for (word in listOf("кто-нибудь","из-за","по‑русски","don't","l’été","е\u0301лка","𐐀test","тест42")) {
             val before = "🙂 «"
