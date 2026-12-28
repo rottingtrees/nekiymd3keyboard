@@ -227,8 +227,8 @@ internal class Burst(val prefs: Preferences) {
                 }
             }
         }
-        val density = androidx.compose.ui.platform.LocalDensity.current
-        val ring = remember(density) { Stroke(with(density) { 1.6.dp.toPx() }) }
+        val displayDensity = androidx.compose.ui.platform.LocalDensity.current
+        val ring = remember(displayDensity) { Stroke(with(displayDensity) { 1.6.dp.toPx() }) }
         Canvas(modifier.clipToBounds().graphicsLayer()) {
             val now = clock
             pulses?.let { active ->
