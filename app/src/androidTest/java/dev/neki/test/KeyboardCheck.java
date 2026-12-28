@@ -1510,6 +1510,9 @@ public final class KeyboardCheck extends Instrumentation {
         swipeWord("приступай","Привет приступай");
         tap(boardControl("Удалить"));
         expectEditor("Привет ");
+        swipeWord("программирование","Привет программирование");
+        tap(boardControl("Удалить"));
+        expectEditor("Привет ");
         swipeWord("ктонибудь","Привет кто-нибудь");
         tap(boardControl("Удалить"));
         expectEditor("Привет ");
@@ -1823,7 +1826,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("2.3.0");
+        clickText("2.3.1");
         waitFor("change log",() -> text("Что нового"));
         clickText("Проверить подпись APK");
         waitFor("installed certificate",() -> {

@@ -39,11 +39,11 @@ class GlideCorpusTest {
 
     @Test fun roundedTurnsAndImpreciseRelease() = rounded(10000,4..12,812,327,1020,1140)
 
-    @Test fun roundedLongWords() = rounded(50000,10..18,8571,355,1120,1170)
+    @Test fun roundedLongWords() = rounded(50000,10..18,8571,355,1145,1182)
 
     @Test fun sparseRoundedTurns() = rounded(10000,4..12,5678,5543,1060,1140,4)
 
-    @Test fun sparseLongWords() = rounded(50000,10..18,6127,6145,1100,1150,4)
+    @Test fun sparseLongWords() = rounded(50000,10..18,6127,6145,1120,1170,4)
 
     private fun rounded(limit: Int,lengths: IntRange,seed: Int,noise: Int,
                         minimumFirst: Int,minimumThree: Int,stride: Int = 1) {

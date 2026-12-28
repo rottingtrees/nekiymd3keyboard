@@ -17,6 +17,7 @@ data class Knot(val x: Float,val y: Float) {
 // Coordinates use the full letter row as the unit of width, so a resized
 // keyboard and the one-handed layout share the same word index.
 object Glide {
+    private const val LONG_TRACE = 21f
     // Avoid boxing a Cyrillic character on each candidate lookup.
     private val centers = arrayOfNulls<Knot>('ё'.code + 1)
     private val pitches = FloatArray(centers.size)
@@ -103,7 +104,7 @@ object Glide {
     }
 
     // Sample once for the finger trace. Compare each candidate as it is sampled,
-    // stopping as soon as its partial squared error cannot make the top three.
+    // stopping as soon as its partial squared error cannot reach the shortlist.
     private inline fun sample(count: Int, length: Float, point: (Int) -> Knot, samples: Int = 24,
                               visit: (Int,Float,Float) -> Unit) {
         var edge = 1
@@ -133,17 +134,21 @@ object Glide {
         fun accepts(c: Char) = if (layout == null) (c in 'a'..'z') != ru else layout.center(c) != null
         if (trace.size < 2) return emptyList()
         val raw = FloatArray(48)
-        val loop = if (layout != null && trace.size >= 9) findLoop(trace,layout) else null
+        val loop = if (layout != null && trace.size >= 6) findLoops(trace,layout) else null
         val path = filtered(loop?.path ?: trace)
         var length = 0f
         for (i in 1 until path.size) length += path[i].distance(path[i-1])
         if (!length.isFinite()) return emptyList()
         if (length < .65f) return listOfNotNull(layout?.let { traceLetters(trace,it) })
-        val best = ArrayList<Pair<String,Float>>(4)
+        // Long paths lose detail in the 24-point pass. Give the finer
+        // alignment two more candidates without widening short gestures.
+        val wide = length >= LONG_TRACE && (layout?.language == Language.RU || layout?.language == Language.EN)
+        val capacity = if (loop != null) 8 else if (wide) 5 else 3
+        val best = ArrayList<Pair<String,Float>>(capacity + 1)
         // A periodic gesture deliberately revisits the same turns. Crossed keys
         // between turns must not inflate the repeated unit on fast swipes.
-        if (layout != null && trace.size >= 4) {
-            val literal = traceLetters(loop?.path ?: trace,layout,turnsOnly = true)
+        if (layout != null && loop == null && trace.size >= 4) {
+            val literal = traceLetters(trace,layout,turnsOnly = true)
             if (literal != null && literal.length >= 4 && literal.length < 64) {
                 for (period in 2..literal.length / 2) {
                     if ((period until literal.length).all { literal[it] == literal[it-period] }) {
@@ -173,7 +178,7 @@ object Glide {
             if (model <= 0f || model > length*2+2 || model < length*.4f) return
             val boost = boosts[word] ?: 0f
             val base = endpointCost + prior - boost + .19f*abs(model-length)/(length+1f)
-            val budget = ((if (best.size == 3) best.last().second else limit) - base)*24f
+            val budget = ((if (best.size == capacity) best.last().second else limit) - base)*24f
             if (budget <= 0f) return
             var error = 0f
             sample(word.length,model,{ center(word[it]) ?: return }) { i,x,y ->
@@ -193,11 +198,11 @@ object Glide {
                 if (error > budget) return
             }
             val cost = error/24f + base
-            if (cost > limit || (best.size == 3 && best.last().second <= cost)) return
+            if (cost > limit || (best.size == capacity && best.last().second <= cost)) return
             if (best.any { it.first == word }) return
             val slot = best.indexOfFirst { it.second > cost }
             best.add(if (slot < 0) best.size else slot,word to cost)
-            if (best.size > 3) best.removeAt(3)
+            if (best.size > capacity) best.removeAt(capacity)
         }
         // The initial key is anchored by the touch handler. The release point
         // can drift during lift-off, so let the complete path outweigh it.
@@ -236,7 +241,7 @@ object Glide {
         val custom = personal.isNotEmpty() || learned.isNotEmpty()
         val maxBoost = if (boosts.isEmpty()) 0f else .16f
         for ((cost,bucket) in buckets) {
-            if (best.size == 3 && cost - maxBoost >= best.last().second) break
+            if (best.size == capacity && cost - maxBoost >= best.last().second) break
             for (i in bucket.words.indices) {
                 val word = bucket.words[i]
                 if (!custom || word !in personal && word !in learned)
@@ -250,19 +255,33 @@ object Glide {
         }
         while (best.last().second > 2.25f) best.removeAt(best.lastIndex)
         val top = best.first()
-        if (best.size == 1 || top.second == -1f) return best.map { it.first }
+        if (best.size == 1) return listOf(top.first)
+        if (top.second == -1f) return best.take(3).map { it.first }
         // Keep the original cost scale for the dedicated reflexive ending check.
-        val reflexive = layout.language == Language.RU && best.any { (word,_) ->
+        val reflexive = layout.language == Language.RU && (0 until minOf(3,best.size)).any {
+            val word = best[it].first
             word.endsWith("лось") || word.endsWith("лись") || word.endsWith("лась")
         }
         if (!reflexive && length >= 8f && top.second >= 0f &&
             (layout.language == Language.RU || layout.language == Language.EN)) {
             align(best,path,length,layout)
         }
+        // Equal paths can have more than three spellings. Resolve deliberate
+        // loops before truncating, without letting a distant word win.
+        if (loop != null) {
+            val match = best.indexOfFirst { (word,cost) ->
+                cost <= best.first().second + .35f && loop.matches(word)
+            }
+            if (match >= 0) {
+                if (match > 0) best.add(0,best.removeAt(match))
+                return best.take(3).map { it.first }
+            }
+        }
+        while (best.size > 3) best.removeAt(best.lastIndex)
         val result = resolveEndings(best,path,layout)
         // A small loop over a doubled key is stronger evidence than frequency.
         if (loop != null) {
-            val i = result.indexOfFirst { loop.double in it }
+            val i = result.indexOfFirst { loop.matches(it,allowExtra = true) }
             if (i > 0) result.add(0,result.removeAt(i))
             if (i >= 0) return result
         }
@@ -281,12 +300,26 @@ object Glide {
         return result
     }
 
-    private class Loop(val path: List<Knot>,val double: String)
+    private class Loops(val path: List<Knot>,val keys: String) {
+        fun matches(word: String,allowExtra: Boolean = false): Boolean {
+            var next = 0
+            for (i in 1 until word.length) {
+                if (word[i] != word[i-1]) continue
+                if (next < keys.length && word[i] == keys[next]) next++
+                else if (!allowExtra) return false
+            }
+            return next == keys.length
+        }
+    }
 
     // Collapse a small closed turn before comparing word paths. Otherwise
     // the extra distance distorts the entire trace, especially on short words.
-    private fun findLoop(trace: List<Knot>,layout: LetterLayout): Loop? {
-        for (start in 0 until trace.size-7) {
+    private fun findLoops(trace: List<Knot>,layout: LetterLayout): Loops? {
+        var collapsed: ArrayList<Knot>? = null
+        var keys = ""
+        var copied = 0
+        for (start in 0 until trace.size-5) {
+            if (start < copied) continue
             val origin = trace[start]
             var left = origin.x
             var right = left
@@ -304,29 +337,39 @@ object Glide {
                 if (width > 1.1f || height > 1.1f) break
                 val prev = trace[end-1]
                 area += (prev.x-origin.x)*(p.y-origin.y) - (prev.y-origin.y)*(p.x-origin.x)
-                if (end-start < 7 || width < .50f || height < .50f ||
+                if (end-start < 5 || width < .50f || height < .50f ||
                     minOf(width,height) < .64f*maxOf(width,height) ||
-                    abs(area)*1.45f < width*height*1.31f || origin.distance(p) > .23f) continue
+                    abs(area)*1.45f < width*height*1.31f) continue
+                // Sparse arcs need tighter closure to distinguish a loop from a turn.
+                val closure = if (end-start < 7) .13f else .23f
+                if (origin.distance(p) > closure) continue
                 val center = Knot((left+right)*.5f,(top+bottom)*.5f)
                 val row = layout.rows[(center.y+.5f).toInt().coerceIn(0,layout.rows.lastIndex)]
                 val key = row.minBy { abs(layout.center(it)!!.x-center.x) }
                 val target = layout.center(key)!!
                 if (target.distance(center) > .32f) continue
-                val path = buildList {
-                    for (i in 0 until start) add(trace[i])
-                    add(target)
-                    for (i in end+1 until trace.size) add(trace[i])
-                }
-                if (path.size >= 2) return Loop(path,"$key$key")
+                val path = collapsed ?: ArrayList<Knot>(trace.size).also { collapsed = it }
+                for (i in copied until start) path.add(trace[i])
+                path.add(target)
+                keys += key
+                copied = end+1
+                break
             }
         }
-        return null
+        val path = collapsed ?: return null
+        for (i in copied until trace.size) path.add(trace[i])
+        return if (path.size >= 2) Loops(path,keys) else null
     }
 
     // Rounded turns shorten parts of the trace unevenly. Align just the
     // finalists, allowing small changes in speed without skipping a turn.
     private fun align(best: ArrayList<Pair<String,Float>>, path: List<Knot>, length: Float, layout: LetterLayout) {
-        val n = 48
+        // Keep the alignment window near 11% of the trace. Give the
+        // coarse pass less weight when it spans almost a key per sample.
+        val long = length >= LONG_TRACE
+        val n = if (long) 64 else 48
+        val band = if (long) 7 else 5
+        val coarseWeight = if (long) .16f else .26f
         val trace = FloatArray(n*2)
         sample(path.size,length,{ path[it] },n) { i,x,y -> trace[i] = x; trace[i+1] = y }
         val row = FloatArray(n+1)
@@ -336,8 +379,8 @@ object Glide {
             row.fill(Float.POSITIVE_INFINITY)
             row[0] = 0f
             sample(word.length,model,{ layout.center(word[it])!! },n) { i,x,y ->
-                val from = maxOf(0,i/2-5)
-                val to = minOf(n-1,i/2+5)
+                val from = maxOf(0,i/2-band)
+                val to = minOf(n-1,i/2+band)
                 var diagonal = row[from]
                 row[from] = Float.POSITIVE_INFINITY
                 for (j in from..to) {
@@ -349,7 +392,7 @@ object Glide {
                 }
             }
             val shortfall = maxOf(0f,length-model)/length
-            best[k] = word to (score*.26f + row[n]/n + shortfall*.75f)
+            best[k] = word to (score*coarseWeight + row[n]/n + shortfall*.75f)
         }
         best.sortBy { it.second }
     }

@@ -4,6 +4,40 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GlideTest {
+    @Test fun independentLoopsSelectTheRightDoublesEvenWithFewSamples() {
+        for ((lang,words) in listOf(
+            Language.EN to listOf("bokeper","bookeper","bookeeper","bokeeper","bookkeeper"),
+            Language.EN to listOf("mama","mamma"),
+            Language.RU to listOf("иследование","исследование"))) {
+            val layout = LetterLayout(lang)
+            val dictionary = LocalDictionary(WordIndex(words,layout))
+            val bundled = if ("bookkeeper" in words) {
+                val assets = listOf(java.io.File("src/main/assets"),java.io.File("app/src/main/assets")).first { it.isDirectory }
+                val raw = org.json.JSONObject(assets.resolve("words.json").readText()).getString("en")
+                LocalDictionary(WordIndex(commonWords(lang,raw),layout))
+            } else null
+            for (word in words) for (samples in listOf(5,6,12,20)) {
+                val path = buildList {
+                    for ((i,c) in word.withIndex()) {
+                        val p = layout.center(c)!!
+                        if (i > 0 && word[i-1] == c) {
+                            for (step in 0..samples) {
+                                val angle = step*2*Math.PI/samples * (if (i%2 == 0) 1 else -1)
+                                add(Knot(p.x+.35f*kotlin.math.cos(angle).toFloat(),
+                                    p.y+.24f*kotlin.math.sin(angle).toFloat()))
+                            }
+                        }
+                        add(p)
+                    }
+                }
+                val result = dictionary.glide(path,!lang.latin,"")
+                assertTrue(result.size <= 3)
+                if (word == "bookkeeper") assertEquals(word,bundled!!.publicGlide(path,false))
+                assertEquals("$word samples=$samples $result",word,result.first())
+            }
+        }
+    }
+
     @Test fun liftingOnTheLastSampleDoesNotAddAnExtraTurn() {
         val layout = LetterLayout(Language.RU)
         val trace = "хахахаха".map { layout.center(it)!! }.toMutableList()
