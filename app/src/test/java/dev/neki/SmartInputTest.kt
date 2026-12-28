@@ -4,6 +4,73 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SmartInputTest {
+    @Test fun durationFormsRespectTeensCaseAndBoundaries() {
+        val d = LocalDictionary(WordIndex(listOf("день","час","минуты"),LetterLayout(Language.RU)))
+        for ((number,forms) in mapOf(1 to "минуту час день",2 to "минуты часа дня",
+            0 to "минут часов дней",5 to "минут часов дней",11 to "минут часов дней",
+            14 to "минут часов дней",21 to "минуту час день",104 to "минуты часа дня",
+            112 to "минут часов дней",121 to "минуту час день")) {
+            val text = "Буду через $number "
+            val hints = d.suggest(text)
+            assertTrue(text,hints.nextWord)
+            assertEquals(text,forms.split(' '),hints.words)
+            assertEquals(forms.substringBefore(' '),d.suggest(text + "ми").words.first())
+            assertTrue(d.suggest(text,predict = false).words.isEmpty())
+            assertNull(phraseSuggestion(text + forms.substringBefore(' ')))
+        }
+        for ((text,expected) in mapOf("Через 21 минут" to "Через 21 минуту",
+            "Уехал на 3 день " to "Уехал на 3 дня","Через 11 месяца" to "Через 11 месяцев",
+            "На 2 год" to "На 2 года","Через 22 секунду" to "Через 22 секунды",
+            "На 5 недели" to "На 5 недель","Через 111 год" to "Через 111 лет")) {
+            val offer = requireNotNull(phraseSuggestion(text)) { text }
+            assertEquals(text,offer.before + offer.original)
+            assertEquals(expected + " ",offer.before + offer.committed)
+        }
+        for (text in listOf("около 1 минут","цена 5 час","через 1.5 минут","через 05 час",
+                "на 3-5 час","через 3  день","на 2 Месяц","@на 5 год","на\n2 час","1 минут"))
+            assertNull(text,phraseSuggestion(text))
+    }
+
+    @Test fun reflexiveFormsRequireAChoiceEvenWhenOnlyOneIsIndexed() {
+        for ((source,result) in mapOf("Он подключиться" to "Он подключится",
+            "Они не освободиться" to "Они не освободятся","Нужно разберется" to "Нужно разобраться",
+            "Можно увидится" to "Можно увидеться","Позвони если" to "Позвони, если")) {
+            val offer = requireNotNull(phraseSuggestion(source)) { source }
+            assertEquals(result + " ",offer.before + offer.committed)
+        }
+        for ((word,other) in listOf("подключиться" to "подключится","появится" to "появиться")) {
+            val d = LocalDictionary(WordIndex(listOf(other),LetterLayout(Language.RU)))
+            for (level in 0..2) {
+                assertNull(d.automaticCorrection(word,level))
+                assertNull(d.suggest("Завтра $word",autoCorrect = true,level = level).correction)
+            }
+        }
+    }
+
+    @Test fun informalPredictionsBorrowOnlyConfirmedHabits() {
+        val ru = Language.RU
+        val d = LocalDictionary(WordIndex(listOf("сейчас","спасибо","привет"),LetterLayout(ru)))
+        val first = learnPhrase(emptySet(),ru,LearningContext("за","спасибо"),"поддержку")
+        d.learnedNext = nextWords(first,ru)
+        assertFalse("поддержку" in d.suggest("Спс за ").words)
+        val twice = learnPhrase(first,ru,LearningContext("за","спасибо"),"поддержку")
+        d.learnedNext = nextWords(twice,ru) + mapOf("сейчас" to listOf("перезвоню"),
+            "я сейчас на" to listOf("репетиции"),"на" to listOf("даче"))
+        assertEquals("поддержку",d.suggest("Спс за ").words.first())
+        assertEquals("перезвоню",d.suggest("Щааас ").words.first())
+        assertEquals("репетиции",d.suggest("Я щас на ре").words.first())
+        for (text in listOf("Спс, за ","Спс\nза ","@спс за ","Спс  за "))
+            assertFalse(text,"поддержку" in d.suggest(text).words)
+        assertFalse("поддержку" in d.builtIn.suggest("Спс за ").words)
+        d.learnedNext = d.learnedNext + ("спс за" to listOf("игру"))
+        assertEquals("игру",d.suggest("Спс за ").words.first())
+        for ((word,expanded) in mapOf("Канеш" to "Конечно","всм" to "в смысле","чёта" to "что-то",
+                "пжлста" to "пожалуйста","чутка" to "немного","ИМХО" to "ПО МОЕМУ МНЕНИЮ")) {
+            assertNull(d.automaticCorrection(word,2))
+            assertEquals(expanded,d.suggest(word,autoCorrect = true).words.first())
+        }
+    }
+
     @Test fun chatShortcutsAndEmphasisAreManualEvenWithTheBundledDictionary() {
         val assets = listOf(java.io.File("src/main/assets"),java.io.File("app/src/main/assets")).first { it.isDirectory }
         val raw = org.json.JSONObject(assets.resolve("words.json").readText()).getString("ru")

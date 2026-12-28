@@ -249,6 +249,10 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
     // frequency list. Require a matching infinitive before vetoing a fix.
     private fun regularVerbForm(key: String): Boolean {
         if (key.length < 5) return false
+        // A reflexive infinitive and a finite form can differ by just ь.
+        // A dictionary neighbour alone cannot determine the grammatical role.
+        if (key.endsWith("ться") && key.dropLast(3) + "ся" in rank) return true
+        if (key.endsWith("тся") && key.dropLast(2) + "ься" in rank) return true
         val ending = when (key.last()) {
             'й','ю','л' -> 1
             'ь' -> if (key.endsWith("ешь")) 3 else return false
@@ -556,7 +560,14 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
     private fun singleLanguage(before: String,prefix: String,previous: String,end: Int,
                                predict: Boolean,autoCorrect: Boolean,level: Int): Hints {
         val key = prefix.lowercase()
-        val context = if (previous.isEmpty()) noContext else continuations(previous,before,end)
+        val context = when {
+            previous.isNotEmpty() -> continuations(previous,before,end)
+            predict && language == Language.RU && end > 0 && before[end-1] in '0'..'9' -> {
+                val units = durationWords(before,before.length-prefix.length)
+                if (units.isEmpty()) noContext else Continuations(emptyList(),personal = units)
+            }
+            else -> noContext
+        }
         val next = context.predictions
         // Statistical and generic fallbacks only affect suggestions, never correction.
         val related = index.predictions[previous].orEmpty()
@@ -564,7 +575,7 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         val local = entries.spelling
         fun display(word: String) = if (local.isEmpty()) word else local[word.lowercase()] ?: word
         if (key.isEmpty()) {
-            if (previous.isEmpty()) return Hints()
+            if (previous.isEmpty()) return Hints(next,nextWord = next.isNotEmpty())
             val options = linkedSetOf<String>()
             fun include(words: Iterable<String>) {
                 for (word in words) {
@@ -719,26 +730,28 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         }
         val last = words.lastIndex
         val predictions = localized[language] ?: phrases
-        val learned = learnedNext[previous].orEmpty()
+        val history = learnedNext
+        val learned = history[previous].orEmpty()
         val single = predictions[previous].orEmpty()
         // Normalizing expressive spelling helps prediction only. Keep it
         // out of the list used by automaticCorrection.
-        val chat = if (single.isEmpty()) chatBase(previous)?.let { predictions[it] } else null
-        if (last < 1 && learned.isEmpty()) return Continuations(single,personal = chat.orEmpty())
+        val right = if (single.isEmpty() || last >= 1 || history.isNotEmpty()) chatBase(previous) else null
+        val chat = if (single.isEmpty()) right?.let { predictions[it] } else null
+        val familiar = if (right != null && history.isNotEmpty() && learned.isEmpty() && canCorrect(context,previous))
+            history[right] else null
+        if (last < 1 && learned.isEmpty()) return Continuations(single,personal = familiar ?: chat.orEmpty())
         val pair = if (last >= 1) "${words[last-1]} $previous" else ""
         val triple = if (last >= 2) "${words[last-2]} ${words[last-1]} ${words[last]}" else ""
         // Expand chat spellings only for predictions, never for automatic edits.
-        val conversational = if (language == Language.RU && last >= 1 && context.endsWith(pair) &&
-            triple !in predictions && pair !in predictions) {
-            val left = words[last-1]
-            val a = chatBase(left)
-            val b = chatBase(previous)
-            if (a == null && b == null) null else {
-                val normalized = "${a ?: left} ${b ?: previous}"
-                (if (last >= 2 && context.endsWith(triple)) predictions["${words[last-2]} $normalized"] else null)
-                    ?: predictions[normalized]
-            }
+        val normalized = if (language == Language.RU && last >= 1 && context.endsWith(pair) &&
+            (history.isNotEmpty() || triple !in predictions && pair !in predictions)) {
+            val left = chatBase(words[last-1])
+            if (left == null && right == null) null else "${left ?: words[last-1]} ${right ?: previous}"
         } else null
+        val expanded = if (normalized != null && last >= 2 && context.endsWith(triple))
+            "${words[last-2]} $normalized" else null
+        val conversational = if (normalized != null && triple !in predictions && pair !in predictions)
+            expanded?.let { predictions[it] } ?: predictions[normalized] else null
         val result = LinkedHashSet<String>()
         fun repeated(pairMatch: Boolean) {
             for (i in last-1 downTo 0) {
@@ -757,7 +770,6 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         val options = result.toList()
         // A habitual completion may outrank a stock phrase in the strip, but
         // it must not introduce another automatic spelling correction.
-        val history = learnedNext
         val longer = if (last >= 2 && context.endsWith(triple)) history[triple] else null
         val shorter = if (last >= 1 && context.endsWith(pair)) history[pair] else null
         // Case after в/на depends on movement versus location. Only rank
@@ -771,10 +783,19 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
                 else -> emptyList()
             }
         } else emptyList()
+        // An exact habit wins. A familiar abbreviation may borrow a learned
+        // continuation, but only for the strip, never to correct a spelling.
+        val informal = if (normalized != null && history.isNotEmpty() && longer == null &&
+            shorter == null && canCorrect(context,pair)) {
+            val full = if (expanded != null && canCorrect(context,triple)) history[expanded] else null
+            full ?: history[normalized]
+        } else null
         val priority = when {
             longer != null && shorter != null -> (longer + shorter).distinct()
             longer != null -> longer
             shorter != null -> shorter
+            informal != null -> informal
+            familiar != null -> familiar
             else -> conversational ?: if (options.isEmpty()) chat.orEmpty() else emptyList()
         }
         return Continuations(options,specific?.size ?: 0,
@@ -796,10 +817,15 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
             "плиз" to "пожалуйста","сорян" to "извини","здрасьте" to "здравствуйте",
             "дарова" to "привет","здарова" to "привет","лан" to "ладно",
             "ща" to "сейчас","щя" to "сейчас","седня" to "сегодня","сёдня" to "сегодня",
-            "скока" to "сколько","нзч" to "не за что")
+            "скока" to "сколько","нзч" to "не за что",
+            "дратути" to "здравствуйте","покеда" to "пока","чутка" to "немного",
+            "канеш" to "конечно","канешн" to "конечно","оч" to "очень",
+            "пжста" to "пожалуйста","пжлста" to "пожалуйста","спсиб" to "спасибо",
+            "всм" to "в смысле","имхо" to "по моему мнению","хз" to "не знаю",
+            "чот" to "что-то","чота" to "что-то","чёта" to "что-то")
         val chatWords = setOf("ну","да","нет","ага","угу","ой","ах","ох","эх","ура","вау","ау",
             "привет","пока","спасибо","давай","круто","супер","точно","ладно","хорошо","люблю",
-            "жду","хочу","как","дела","мда","окей","кайф","жесть","огонь","блин","ору")
+            "жду","хочу","как","дела","срочно","мда","окей","кайф","жесть","огонь","блин","ору")
         val longerChatWords = setOf("извини","отлично","реально","конечно","красиво","здорово",
             "пожалуйста","скучаю","домой","завтра","сейчас","обожаю","понимаю","согласна",
             "согласен","очень","капец","круть")

@@ -139,7 +139,9 @@ data class Correction(val original: String, val replacement: String, val before:
 private val commaPairs = setOf("думаю что","считаю что","знаю что","кажется что","надеюсь что",
     "понял что","поняла что","уверен что","уверена что","жаль что","рад что","рада что",
     "вижу что","помню что","слышал что","слышала что","понимаю что","хочу чтобы",
-    "нужно чтобы","важно чтобы","скажи где","покажи как","объясни как","спасибо что","скажи когда","напиши когда","позвони когда","подскажи как","расскажи как")
+    "нужно чтобы","важно чтобы","скажи где","покажи как","объясни как","спасибо что","скажи когда","напиши когда","позвони когда","подскажи как","расскажи как",
+    "проверь что","проверь чтобы","напомни когда","сообщи когда","напиши если","позвони если",
+    "предупреди если","извини что","простите что","спроси когда","интересно почему","интересно как")
 
 private val spacedCompounds = RussianParticles.compounds.associateBy { it.replace('-',' ') }
 
@@ -149,13 +151,19 @@ private val finiteForms = mapOf(
     "заниматься" to "занимается","стараться" to "старается","смеяться" to "смеётся",
     "вернуться" to "вернётся","встретиться" to "встретится","остаться" to "останется",
     "готовиться" to "готовится","торопиться" to "торопится","бояться" to "боится",
-    "надеяться" to "надеется","начаться" to "начнётся","закончиться" to "закончится")
+    "надеяться" to "надеется","начаться" to "начнётся","закончиться" to "закончится",
+    "подключиться" to "подключится","освободиться" to "освободится","появиться" to "появится",
+    "открыться" to "откроется","закрыться" to "закроется","собраться" to "соберётся",
+    "разобраться" to "разберётся","отправиться" to "отправится","увидеться" to "увидится")
 private val pluralForms = mapOf(
     "учиться" to "учатся","нравиться" to "нравятся","получиться" to "получатся",
     "заниматься" to "занимаются","стараться" to "стараются","смеяться" to "смеются",
     "вернуться" to "вернутся","встретиться" to "встретятся","остаться" to "останутся",
     "готовиться" to "готовятся","торопиться" to "торопятся","бояться" to "боятся",
-    "надеяться" to "надеются","начаться" to "начнутся","закончиться" to "закончатся")
+    "надеяться" to "надеются","начаться" to "начнутся","закончиться" to "закончатся",
+    "подключиться" to "подключатся","освободиться" to "освободятся","появиться" to "появятся",
+    "открыться" to "откроются","закрыться" to "закроются","собраться" to "соберутся",
+    "разобраться" to "разберутся","отправиться" to "отправятся","увидеться" to "увидятся")
 private val infinitives = buildMap {
     for ((infinitive,plural) in pluralForms) put(plural,infinitive)
     for ((infinitive,finite) in finiteForms) {
@@ -166,12 +174,56 @@ private val infinitives = buildMap {
 private val modalWords = setOf("нужно","надо","можно","нельзя","пора","хочу","хочет","хотим","хотят","хочешь","хотите","будешь","будете","можешь","можем","можете",
     "должен","должна","должны","буду","будет","будем","будут","может","могу","могут")
 
+// Accusative durations only. Other prepositions can require a different case.
+private val durations = listOf(
+    listOf("минуту","минуты","минут"), listOf("час","часа","часов"),
+    listOf("день","дня","дней"), listOf("секунду","секунды","секунд"),
+    listOf("неделю","недели","недель"), listOf("месяц","месяца","месяцев"),
+    listOf("год","года","лет")
+)
+private val durationSuggestions = List(3) { form -> durations.take(3).map { it[form] } }
+
+private fun durationForm(text: String, space: Int): Int? {
+    if (space < 4 || text[space] != ' ' || text[space-1] !in '0'..'9') return null
+    var start = space
+    while (start > 0 && text[start-1] in '0'..'9') start--
+    if (start < 3 || space-start > 6 || text[start-1] != ' ' ||
+        space-start > 1 && text[start] == '0') return null
+    val prep = when {
+        text.regionMatches(start-3,"на",0,2,true) -> start-3
+        start >= 6 && text.regionMatches(start-6,"через",0,5,true) -> start-6
+        else -> return null
+    }
+    if (prep > 0 && !text[prep-1].isWhitespace() && text[prep-1] !in "«“(") return null
+    if (space-start >= 2 && text[space-2] == '1') return 2
+    return when (text[space-1]) {
+        '1' -> 0
+        in '2'..'4' -> 1
+        else -> 2
+    }
+}
+
+internal fun durationWords(text: String,end: Int): List<String> =
+    durationForm(text,end-1)?.let { durationSuggestions[it] }.orEmpty()
+
+private fun durationOffer(text: String, space: Int, end: Int): Correction? {
+    val form = durationForm(text,space) ?: return null
+    val word = text.substring(space+1,end)
+    val unit = durations.firstOrNull { word in it } ?: return null
+    if (unit[form] == word) return null
+    var start = space
+    while (text[start-1] in '0'..'9') start--
+    return Correction(text.substring(start), text.substring(start,space+1) + unit[form],
+        text.substring(maxOf(0,start-32),start))
+}
+
 internal fun phraseSuggestion(text: String): Correction? {
     val end = if (text.endsWith(' ')) text.length-1 else text.length
     if (end < 5 || !text[end-1].isLetter()) return null
     var space = end-1
     while (space > 0 && end-space <= 13 && text[space] != ' ') space--
-    if (space <= 0 || end-space !in 3..13) return null
+    if (space <= 0 || end-space !in 3..13 || text[space] != ' ') return null
+    if (text[space-1] in '0'..'9') return durationOffer(text,space,end)
     var start = space
     while (start > 0 && space-start <= 10 && text[start-1].isLetter()) start--
     if (space-start !in 2..10 || start > 0 && !text[start-1].isWhitespace() && text[start-1] !in "«“(") return null
