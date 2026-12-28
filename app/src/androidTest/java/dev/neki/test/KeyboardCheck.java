@@ -741,6 +741,9 @@ public final class KeyboardCheck extends Instrumentation {
 
     @SuppressWarnings("deprecation")
     private void checkMemoryPressure() {
+        // Start with a known cursor and text regardless of the previous gesture test.
+        openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0,"Привет ");
+        boardControl("English");
         InputMethodService[] ime = new InputMethodService[1];
         runOnMainSync(() -> {
             for (View root : WindowInspector.getGlobalWindowViews()) {
