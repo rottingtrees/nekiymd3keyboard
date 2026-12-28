@@ -4,6 +4,42 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SmartInputTest {
+    @Test fun fourWordPredictionsRequireRepetitionAndRespectBoundaries() {
+        val ru = Language.RU
+        val context = LearningContext("сегодня").advance("я").advance("иду").advance("на")
+        val first = learnLongPhrase(emptySet(),ru,context,"Танцы")
+        assertTrue(nextWords(first,ru).isEmpty())
+        val twice = learnLongPhrase(first,ru,context,"танцы")
+        assertEquals(mapOf("я иду на" to listOf("танцы")),nextWords(twice,ru))
+        assertTrue(nextWords(twice,Language.EN).isEmpty())
+        assertSame(twice,learnLongPhrase(twice,ru,context,"secret"))
+        assertSame(twice,learnLongPhrase(twice,ru,LearningContext("на","иду"),"танцы"))
+        val d = LocalDictionary(WordIndex(listOf("танк","точка"),LetterLayout(ru)))
+        d.learnedNext = nextWords(twice,ru) + mapOf("иду на" to listOf("тренировку"))
+        assertEquals(listOf("танцы","тренировку"),d.suggest("Я иду на ").words.take(2))
+        assertEquals("танцы",d.suggest("я иду на та").words.first())
+        assertEquals("тренировку",d.suggest("Я, иду на ").words.first())
+        assertFalse("танцы" in d.suggest("Я. Иду на ").words)
+        assertFalse("танцы" in d.builtIn.suggest("Я иду на ").words)
+        assertTrue(d.suggest("Я иду на ",predict = false).words.isEmpty())
+        assertNull(d.automaticCorrection("танц",1,"Я иду на танц"))
+    }
+
+    @Test fun conversationalContextOnlyChangesPredictions() {
+        val d = LocalDictionary(WordIndex(listOf("пожалуйста","спасибо","сейчас"),LetterLayout(Language.RU)))
+        for ((key,expected) in mapOf("пжлст" to "пожалуйста","Пасиб" to "Спасибо","крч" to "короче",
+                "кста" to "кстати","мб" to "может быть","ждууу" to "жду","хочууу" to "хочу","крааасиво" to "красиво","красивоо" to "красиво")) {
+            assertEquals(key,expected,d.suggest(key,autoCorrect = true).words.first())
+            for (level in 0..2) assertNull(key,d.automaticCorrection(key,level))
+        }
+        assertEquals("помощь",d.suggest("Спс за ").words.first())
+        assertEquals("работе",d.suggest("Я щас на ").words.first())
+        assertEquals("встретимся",d.suggest("Давааай завтра ").words.first())
+        assertEquals("дома",d.suggest("Я уже почти ").words.first())
+        assertEquals("morning",LocalDictionary(WordIndex(listOf("night"),LetterLayout(Language.EN)))
+            .suggest("see you tomorrow ").words.first())
+    }
+
     @Test fun renamePersonalWordPreservesOrderAndRejectsStaleEdits() {
         val words = linkedSetOf("неки","Тест")
         assertEquals(listOf("НеКи","Тест"),words.storePersonalWord("неки","НеКи").toList())
@@ -141,7 +177,7 @@ class SmartInputTest {
         assertEquals(twice,learnRejection(twice,ru,"имя@домен","имя"))
     }
 
-    @Test fun phraseMemoryTracksOnlyTheLastTwoCompletedWords() {
+    @Test fun threeWordPatternsKeepTheirExistingFormat() {
         val context = LearningContext("we").advance("are").advance("going")
         val entries = learnPhrase(emptySet(),Language.EN,context,"home")
         assertEquals(setOf("1:en:are going:home"),entries)

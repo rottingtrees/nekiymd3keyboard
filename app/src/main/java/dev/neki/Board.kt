@@ -446,10 +446,14 @@ private fun Toolbar(ime: Keyboard, barHeight: Dp, panel: String, query: String, 
                 }
                 if (offers.isNotEmpty()) {
                     for (offer in offers) {
-                        Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(50))
+                        Box(Modifier.weight(if (offer.punctuation != null) 2f else 1f).fillMaxHeight().clip(RoundedCornerShape(50))
                             .background(c.action).clickable { ime.accept(offer) }.padding(horizontal = 6.dp),
                             contentAlignment = Alignment.Center) {
-                            Text(if (offer.macro == null) "= " + offer.label else offer.macro.command + " · " + offer.label,
+                            Text(when {
+                                offer.punctuation != null -> offer.label
+                                offer.macro != null -> offer.macro.command + " · " + offer.label
+                                else -> "= " + offer.label
+                            },
                                 color = c.symbol,maxLines = 1,overflow = TextOverflow.Ellipsis)
                         }
                     }

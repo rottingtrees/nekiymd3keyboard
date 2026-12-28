@@ -452,7 +452,7 @@ private fun Editor.LearningSettings() {
     val enabled = stored[learningEnabled] == true
     val storedWords = remember(stored) { wordKeys.flatMap { stored[it].orEmpty() }.toSet() }
     val count = remember(storedWords) { learnedEntries(storedWords).size }
-    val patterns = listOf(learnedPairs,learnedPhrases,learnedRejections)
+    val patterns = listOf(learnedPairs,learnedPhrases,learnedRejections,learnedLongPhrases)
     val learnedPatterns = remember(stored) {
         patterns.map { key -> learnedPatternCount(stored[key].orEmpty()) }
     }
@@ -466,11 +466,11 @@ private fun Editor.LearningSettings() {
             Switch(enabled,onCheckedChange = null)
         }
         Text("Выучено слов: $count",style = MaterialTheme.typography.labelLarge)
-        Text("Пар слов: ${learnedPatterns[0]} · Фраз: ${learnedPatterns[1]} · Исключений: ${learnedPatterns[2]}",
+        Text("Пар слов: ${learnedPatterns[0]} · Фраз: ${learnedPatterns[1]+learnedPatterns[3]} · Исключений: ${learnedPatterns[2]}",
             style = MaterialTheme.typography.bodyMedium)
         TextButton({ confirm = true },enabled = storedWords.isNotEmpty() || patterns.any { !stored[it].isNullOrEmpty() }) { Text("Очистить выученное",Modifier.searchAnchor("Очистить выученное")) }
     }
-    Note("Завершайте слова пробелом или выбирайте подсказки. После двух повторов Neki запомнит слово или сочетание из двух или трёх слов. Дважды отмените одну замену в разных сеансах ввода, чтобы она больше не применялась автоматически. Обучение хранится только на устройстве и не входит в резервную копию.")
+    Note("Завершайте слова пробелом или выбирайте подсказки. После двух повторов Neki запомнит слово или сочетание из двух, трёх или четырёх слов. Дважды отмените одну замену в разных сеансах ввода, чтобы она больше не применялась автоматически. Обучение хранится только на устройстве и не входит в резервную копию.")
     if (confirm) {
         AlertDialog(onDismissRequest = { confirm = false },title = { Text("Очистить выученное?") },
             text = { Text("Выученные слова, фразы и исключения автозамены будут удалены. Слова, добавленные вручную, сохранятся.") },

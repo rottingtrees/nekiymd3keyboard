@@ -4,6 +4,32 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TypingTest {
+    @Test fun punctuationOffersPreserveCapitalizationAndTheExactUndoText() {
+        for (text in listOf("Я думаю что","Спасибо что ","Пожалуйста, напиши когда","Подскажи как")) {
+            val result = requireNotNull(commaSuggestion(text))
+            assertEquals(text,result.before + result.original)
+            assertEquals(text.trimEnd()
+                .let { it.substringBeforeLast(" ") + ", " + it.substringAfterLast(" ") } + " ",
+                result.before + result.committed)
+            assertTrue(result.matches(result.before + result.committed))
+        }
+        for (text in listOf(""," ","Что","я думаю, что","я думаю  что","незнаю что",
+                "я думаю что  ","@думаю что","считаю что-то","ты знаешь что","я думаю\nчто")) {
+            assertNull(text,commaSuggestion(text))
+        }
+    }
+
+    @Test fun abbreviationsAndWebPrefixesDoNotBreakTyping() {
+        for (text in listOf("То есть т. е. ","т.к. ","См. рис. ","e.g. ","На стр. "))
+            assertFalse(text,sentenceStart(text))
+        for (text in listOf("Сюрприз. ","Я купил рис. ","Финал. ","Подходит. ","Встреча в ТЦ. ","рис.\n"))
+            assertTrue(text,sentenceStart(text))
+        assertEquals(":",punctuationText("Открой https",':',true))
+        assertEquals(":",punctuationText("HTTP",':',true))
+        assertEquals(".",punctuationText("WWW",'.',true))
+        assertEquals(": ",punctuationText("неhttps",':',true))
+    }
+
     @Test fun displayedCompletionFollowsTheLettersAppendedDuringLookup() {
         val b = EditorBuffer()
         b.reset(1,"H")

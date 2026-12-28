@@ -2,6 +2,17 @@ package dev.neki
 
 internal const val closingMarks = "»”’›)]}"
 
+private val abbreviations = listOf("т. е.","т.е.","т. к.","т.к.","т. н.","т.н.","напр.","см. рис.","на рис.","стр.","e.g.","i.e.")
+
+private fun continuesAfterPeriod(text: String,end: Int): Boolean {
+    for (suffix in abbreviations) {
+        val start = end + 1 - suffix.length
+        if (start >= 0 && (start == 0 || !text[start-1].isLetterOrDigit()) &&
+            text.regionMatches(start,suffix,0,suffix.length,true)) return true
+    }
+    return false
+}
+
 fun sentenceStart(before: String): Boolean {
     if (before.isEmpty()) return true
     if (!before.last().isWhitespace()) return false
@@ -11,6 +22,7 @@ fun sentenceStart(before: String): Boolean {
         end--
     }
     if (end < 0) return true
+    if (before[end] == '.' && continuesAfterPeriod(before,end)) return false
     while (end >= 0 && before[end] in closingMarks) end--
     return end >= 0 && before[end] in ".!?…"
 }
@@ -36,7 +48,10 @@ fun punctuationText(before: String?, mark: Char, enabled: Boolean): String {
         start--
         if (before[start] == '@' || before[start] == ':' && before.startsWith("://",start)) return mark.toString()
     }
-    if (before.startsWith("www.",start,true)) return mark.toString()
+    if (before.startsWith("www.",start,true) ||
+        mark == '.' && before.length-start == 3 && before.startsWith("www",start,true) ||
+        mark == ':' && (before.length-start == 5 && before.startsWith("https",start,true) ||
+            before.length-start == 4 && before.startsWith("http",start,true))) return mark.toString()
     return "$mark "
 }
 
@@ -108,6 +123,25 @@ data class Correction(val original: String, val replacement: String, val before:
                       val separator: String = " ", val manuallyTyped: Boolean = false) {
     val committed get() = replacement + separator
     fun matches(context: String) = context.endsWith(before + committed)
+}
+
+// A punctuation offer is applied only by a tap on the suggestion strip.
+private val commaPairs = setOf("думаю что","считаю что","знаю что","кажется что","надеюсь что",
+    "понял что","поняла что","уверен что","уверена что","жаль что","рад что","рада что",
+    "спасибо что","скажи когда","напиши когда","позвони когда","подскажи как","расскажи как")
+
+internal fun commaSuggestion(text: String): Correction? {
+    val end = if (text.endsWith(' ')) text.length-1 else text.length
+    if (end < 7 || !text[end-1].isLetter()) return null
+    var space = end-1
+    while (space > 0 && end-space <= 6 && text[space] != ' ') space--
+    if (space <= 0 || end-space !in 4..6) return null
+    var start = space
+    while (start > 0 && space-start <= 10 && text[start-1].isLetter()) start--
+    if (start > 0 && !text[start-1].isWhitespace() && text[start-1] !in "«“(") return null
+    if (space-start !in 3..10 || text.substring(start,end).lowercase() !in commaPairs) return null
+    val corrected = text.substring(start,space) + "," + text.substring(space,end)
+    return Correction(text.substring(start),corrected,text.substring(maxOf(0,start-32),start))
 }
 
 // No unbounded wait for a previous finger. A second press settles the earlier

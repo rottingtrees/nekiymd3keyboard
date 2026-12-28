@@ -59,8 +59,17 @@ internal fun nextWords(entries: Set<String>, language: Language): Map<String,Lis
 
 // Context is constructed only from words completed by the user in this session.
 // Never reconstruct it from pasted text or the editor's surrounding text.
-internal data class LearningContext(val last: String, val previous: String? = null) {
-    fun advance(word: String) = LearningContext(word,last)
+internal data class LearningContext(val last: String, val previous: String? = null, val third: String? = null) {
+    fun advance(word: String) = LearningContext(word,last,previous)
+}
+
+internal fun learnLongPhrase(entries: Set<String>,language: Language,context: LearningContext,
+                             word: String): Set<String> {
+    val first = context.third ?: return entries
+    val second = context.previous ?: return entries
+    val parts = listOf(first,second,context.last,word)
+    if (parts.any { it.length !in 1..32 || !language.accepts(it) }) return entries
+    return increment(entries,"${language.code}:${first.lowercase()} ${second.lowercase()} ${context.last.lowercase()}:${word.lowercase()}")
 }
 
 internal fun learnPhrase(entries: Set<String>, language: Language, context: LearningContext,

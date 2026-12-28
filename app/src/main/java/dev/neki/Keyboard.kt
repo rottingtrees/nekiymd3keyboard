@@ -129,7 +129,8 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
             val (words,pairs) = withContext(Dispatchers.Default) {
                 val words = learnedEntries(state[lang.countsKey()].orEmpty()).filterTo(linkedSetOf(),lang::accepts)
                 val pairs = nextWords(state[learnedPairs].orEmpty(),lang) +
-                    nextWords(state[learnedPhrases].orEmpty(),lang)
+                    nextWords(state[learnedPhrases].orEmpty(),lang) +
+                    nextWords(state[learnedLongPhrases].orEmpty(),lang)
                 if (words.toList() == target.learned.toList() && pairs == target.learnedNext) null else words to pairs
             } ?: return@launch
             if (target !== dictionary || !learning) return@launch
@@ -679,8 +680,12 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         lookup = lifecycleScope.launch {
             val math = mathCandidate(text)
             val dictionaryEnabled = prefs?.enabled(12) == true
+            val commas = dictionaryEnabled && layout.language == Language.RU && !skipCorrection
             val (answer,result) = withContext(Dispatchers.Default) {
-                val answer = if (math) calculation(text) else null
+                val calculation = if (math) calculation(text) else null
+                val answer = calculation ?: if (commas) commaSuggestion(text)?.let {
+                    InlineOffer(it.original,it.replacement,tail = it.separator,punctuation = it)
+                } else null
                 answer to if (dictionaryEnabled && (answer == null || answer.tail.isNotEmpty())) words.suggest(text,predict,autoCorrect,level) else Hints()
             }
             if (version == buffer.version && active && policy.suggestions) {
@@ -1012,6 +1017,10 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         offer.macro?.let { return expandMacro(it,offer.suffix) }
         if (!replaceSuffix(offer.suffix,offer.label + offer.tail)) return false
         resetEdits()
+        offer.punctuation?.let {
+            pending = it
+            autoSpacePending = true
+        }
         return true
     }
 
@@ -1101,6 +1110,9 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
                 state[learnedPairs] = learnPair(state[learnedPairs].orEmpty(),lang,left.last,word)
                 if (left.previous != null) {
                     state[learnedPhrases] = learnPhrase(state[learnedPhrases].orEmpty(),lang,left,word)
+                    if (left.third != null) {
+                        state[learnedLongPhrases] = learnLongPhrase(state[learnedLongPhrases].orEmpty(),lang,left,word)
+                    }
                 }
             }
         }

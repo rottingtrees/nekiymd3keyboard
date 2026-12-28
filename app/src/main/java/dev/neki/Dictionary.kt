@@ -226,6 +226,13 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
                 i++
             }
         }
+        // Preserve the usual typo repair for a single doubled vowel in
+        // the middle of a longer word, e.g. краасиво. A longer run or
+        // emphasis on the final letter remains a deliberate spelling.
+        if (base in longerChatWords) {
+            return base.takeIf { key.last() == key[key.lastIndex-1] ||
+                (2 until key.length).any { i -> key[i] == key[i-1] && key[i] == key[i-2] } }
+        }
         if (base == "клас") return "класс".takeUnless { key == it }
         return base.takeIf { it in chatWords }
     }
@@ -670,6 +677,18 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         if (last < 1 && learned.isEmpty()) return Continuations(single,personal = chat.orEmpty())
         val pair = if (last >= 1) "${words[last-1]} $previous" else ""
         val triple = if (last >= 2) "${words[last-2]} ${words[last-1]} ${words[last]}" else ""
+        // Expand chat spellings only for predictions, never for automatic edits.
+        val conversational = if (language == Language.RU && last >= 1 && context.endsWith(pair) &&
+            triple !in predictions && pair !in predictions) {
+            val left = words[last-1]
+            val a = chatBase(left)
+            val b = chatBase(previous)
+            if (a == null && b == null) null else {
+                val normalized = "${a ?: left} ${b ?: previous}"
+                (if (last >= 2 && context.endsWith(triple)) predictions["${words[last-2]} $normalized"] else null)
+                    ?: predictions[normalized]
+            }
+        } else null
         val result = LinkedHashSet<String>()
         fun repeated(pairMatch: Boolean) {
             for (i in last-1 downTo 0) {
@@ -688,8 +707,15 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         val options = result.toList()
         // A habitual completion may outrank a stock phrase in the strip, but
         // it must not introduce another automatic spelling correction.
-        val personal = if (last >= 1 && context.endsWith(pair)) learnedNext[pair] else null
-        val priority = personal ?: if (options.isEmpty()) chat.orEmpty() else emptyList()
+        val history = learnedNext
+        val longer = if (last >= 2 && context.endsWith(triple)) history[triple] else null
+        val shorter = if (last >= 1 && context.endsWith(pair)) history[pair] else null
+        val priority = when {
+            longer != null && shorter != null -> (longer + shorter).distinct()
+            longer != null -> longer
+            shorter != null -> shorter
+            else -> conversational ?: if (options.isEmpty()) chat.orEmpty() else emptyList()
+        }
         return Continuations(options,specific?.size ?: 0,priority)
     }
 
@@ -700,9 +726,15 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
 
     private companion object {
         val chatExpansions = mapOf("прив" to "привет","щас" to "сейчас","спс" to "спасибо",
-            "пж" to "пожалуйста","пжл" to "пожалуйста","норм" to "нормально")
+            "пж" to "пожалуйста","пжл" to "пожалуйста","норм" to "нормально",
+            "пжлст" to "пожалуйста","крч" to "короче",
+            "кст" to "кстати","кста" to "кстати","мб" to "может быть","сори" to "извини",
+            "пасиб" to "спасибо","спасиб" to "спасибо")
         val chatWords = setOf("ну","да","нет","ага","угу","ой","ах","ох","эх","ура","вау","ау",
-            "привет","пока","спасибо","давай","круто","супер","точно","ладно","хорошо","люблю")
+            "привет","пока","спасибо","давай","круто","супер","точно","ладно","хорошо","люблю",
+            "жду","хочу","как","дела")
+        val longerChatWords = setOf("извини","отлично","реально","конечно","красиво","здорово",
+            "пожалуйста","скучаю","домой","завтра","сейчас")
         val shortTargets = ("привет спасибо сегодня завтра сейчас хорошо пожалуйста почему когда " +
             "работа работает нормально просто правильно сделать можно нужно будет время всегда " +
             "потом потому вообще очень давай ничего конечно дякую привіт " +
@@ -808,6 +840,22 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         }
 
         val phrases = """
+            я уже почти:дома приехал закончила
+            я буду дома:через вечером скоро
+            я скоро буду:дома там готов
+            я сейчас буду:дома там рядом
+            давай завтра:встретимся созвонимся утром
+            давай сегодня:вечером встретимся созвонимся
+            когда будешь:дома свободен свободна
+            напиши мне когда:приедешь сможешь освободишься
+            у меня сегодня:выходной встреча много
+            что у тебя:нового случилось сегодня
+            как прошёл:день вечер экзамен
+            как прошел:день вечер экзамен
+            я думаю что:это можно нам
+            пожалуйста:напиши пришли скажи
+            кстати:ты я как
+            see you tomorrow:morning afternoon evening
             спасибо за быстрый:ответ отклик
             спасибо за помощь:мне вам тебе
             до конца:недели дня месяца
