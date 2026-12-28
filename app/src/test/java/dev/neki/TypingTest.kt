@@ -587,4 +587,23 @@ class TypingTest {
             assertEquals(text.length,buffer.cursor)
         }
     }
+
+    @Test fun dialogueAndQuotedSentences() {
+        for (text in listOf("«","— ","Вопрос? — ","Готово. (","Ответ: «","Hi! \"","\"Yes!\" ","строка\n  — «"))
+            assertTrue(text,sentenceStart(text))
+        for (text in listOf("В слове «","поезд — ","слово (","стр. «","План: ","\"слово\" ","почта@example.com"))
+            assertFalse(text,sentenceStart(text))
+    }
+
+    @Test fun uriColonDoesNotAddSpace() {
+        for (text in listOf("(FTP","Ссылка tg","mailto","tel","SMS"))
+            assertEquals(":",punctuationText(text,':',true))
+        assertEquals(": ",punctuationText("hotel",':',true))
+    }
+
+    @Test fun thumbRollAtFarEdge() {
+        assertFalse(crossesGlideThreshold(2f,20f,31f,20f,30f,48f,.7f))
+        assertFalse(crossesGlideThreshold(29f,20f,-1f,20f,30f,48f,.7f))
+        assertTrue(crossesGlideThreshold(2f,20f,35f,20f,30f,48f,.7f))
+    }
 }

@@ -59,19 +59,6 @@ private suspend fun History.filterClips(rows: List<ClipPreview>,kind: ClipKind,f
     return ClipResults(folders,visible)
 }
 
-@Composable
-private fun ClipboardCat() {
-    val replies = listOf("Мяу! Я скопировал кота. Теперь их двое.",
-        "Кот скопирован ещё раз. Кто будет кормить четверых?",
-        "Буфер переполнен котами. Нужна коробка побольше.",
-        "Ctrl + Мяу. Все коты свернулись клубочком.")
-    var index by remember { mutableIntStateOf(0) }
-    Surface(onClick = { index = (index+1)%replies.size },shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.tertiaryContainer,modifier = Modifier.fillMaxWidth()) {
-        Text("🐈  " + replies[index],Modifier.padding(12.dp))
-    }
-}
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun Clips(ime: Keyboard, area: Dp, query: String, filters: ClipFilters, search: () -> Unit, reset: () -> Unit) {

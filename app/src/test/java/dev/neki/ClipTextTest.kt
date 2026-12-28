@@ -4,6 +4,25 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ClipTextTest {
+    @Test fun catCopiesKeepTheirPlacesUntilFound() {
+        var game = CatRound()
+        for (count in 3..5) {
+            assertEquals(count,game.count)
+            assertFalse(game.won)
+            val target = game.original
+            assertTrue(target in 0 until count)
+            val copy = (target+1)%count
+            game = game.tap(copy)
+            assertEquals(copy,game.last)
+            assertEquals(target,game.original)
+            game = game.tap(target)
+            assertEquals(-1,game.last)
+        }
+        assertTrue(game.won)
+        assertEquals(3,game.misses)
+        assertSame(game,game.tap(0))
+    }
+
     @Test fun codesAreNotHistoryAndOnlyUniqueDigitsCanBeOffered() {
         for ((text,code) in mapOf(" 0123 " to "0123","123 456" to "123456","Код подтверждения: 031-829" to "031829",
             "Ваш код для входа — 123456. Никому его не сообщайте." to "123456",

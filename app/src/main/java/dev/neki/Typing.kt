@@ -2,6 +2,8 @@ package dev.neki
 
 internal const val closingMarks = "»”’›)]}"
 
+private val uriSchemes = listOf("https","http","ftp","ftps","mailto","tel","sms","tg")
+
 private val abbreviations = listOf("т. е.","т.е.","т. к.","т.к.","т. н.","т.н.","напр.","см. рис.","на рис.","стр.","руб.","коп.","табл.","гл.","e.g.","i.e.")
 
 private fun continuesAfterPeriod(text: String,end: Int): Boolean {
@@ -15,14 +17,22 @@ private fun continuesAfterPeriod(text: String,end: Int): Boolean {
 
 fun sentenceStart(before: String): Boolean {
     if (before.isEmpty()) return true
-    if (!before.last().isWhitespace()) return false
     var end = before.lastIndex
-    while (end >= 0 && before[end].isWhitespace()) {
-        if (before[end] == '\n') return true
+    var opening = false
+    while (end >= 0) {
+        val c = before[end]
+        when {
+            c == '\n' -> return true
+            c in "«“„‘‹([{\"" -> opening = true
+            c == '—' && (end == 0 || before[end-1].isWhitespace()) -> Unit
+            !c.isWhitespace() -> break
+        }
         end--
     }
+    if (end == before.lastIndex) return false
+    if (opening && end >= 0 && before[end] == ':') return true
     if (end < 0) return true
-    while (end >= 0 && before[end] in closingMarks) end--
+    while (end >= 0 && (before[end] in closingMarks || before[end] == '"')) end--
     if (end >= 0 && before[end] == '.' && continuesAfterPeriod(before,end)) return false
     return end >= 0 && before[end] in ".!?…"
 }
@@ -51,8 +61,7 @@ fun punctuationText(before: String?, mark: Char, enabled: Boolean): String {
     while (start < before.length && before[start] in "([{«“\"") start++
     if (before.startsWith("www.",start,true) ||
         mark == '.' && before.length-start == 3 && before.startsWith("www",start,true) ||
-        mark == ':' && (before.length-start == 5 && before.startsWith("https",start,true) ||
-            before.length-start == 4 && before.startsWith("http",start,true))) return mark.toString()
+        mark == ':' && uriSchemes.any { it.length == before.length-start && before.startsWith(it,start,true) }) return mark.toString()
     return "$mark "
 }
 
@@ -485,7 +494,10 @@ internal fun isUpGesture(dx: Float,dy: Float,threshold: Float) =
 // Measure drift in key widths and heights so narrow and landscape keys behave alike.
 internal fun crossesGlideThreshold(x0: Float,y0: Float,x: Float,y: Float,
                                    width: Float,height: Float,threshold: Float): Boolean {
-    if (width <= 0f || height <= 0f || (x >= 0f && x < width && y >= 0f && y < height)) return false
+    if (width <= 0f || height <= 0f) return false
+    // A thumb rolling off the far edge can cross the distance threshold within one key.
+    val margin = minOf(width,height) * .08f
+    if (x >= -margin && x < width+margin && y >= -margin && y < height+margin) return false
     val dx = (x-x0)/width
     val dy = (y-y0)/height
     return dx*dx + dy*dy >= threshold*threshold
