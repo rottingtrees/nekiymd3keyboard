@@ -91,7 +91,7 @@ class ThemeFilesTest {
     @Test fun effectsAndActionShapesMixIndependently() {
         val source = mutablePreferencesOf(touchIntensity to 80,touchTime to 900,touchRadius to 40)
         source.applyLook(Look.FIREWORKS)
-        val target = mutablePreferencesOf()
+        val target = mutablePreferencesOf(personalWords to emptySet<String>())
         target.applyLook(Look.SONAR)
         target.borrow(source,ThemeSection.SHAPE)
         assertEquals(2,target[actionShapeKey])
