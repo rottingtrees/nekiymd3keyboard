@@ -4,6 +4,42 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TypingTest {
+    @Test fun editorWordUsesUtf16OffsetsAndKeepsInternalJoiners() {
+        for (word in listOf("кто-нибудь","из-за","по‑русски","don't","l’été","е\u0301лка","𐐀test","тест42")) {
+            val before = "🙂 «"
+            for (i in 0..word.length) {
+                val result = requireNotNull(wordAtCursor(before+word.take(i),word.drop(i)+"», ещё",300+before.length+i))
+                assertEquals(300+before.length,result.start)
+                assertEquals(300+before.length+word.length,result.end)
+            }
+        }
+        assertNull(wordAtCursor("текст "," 🙂",6))
+        assertNull(wordAtCursor("а".repeat(160),"",170))
+        assertNull(wordAtCursor("","б".repeat(160),0))
+        assertNull(wordAtCursor("слово","",-1))
+        assertEquals(0,wordAtCursor("","Тест!",0)?.start)
+    }
+
+    @Test fun undoWordDeletionRequiresBothSidesAndOriginalCaret() {
+        val text = "До  🙂 кто-нибудь  "
+        val edit = WordDeletion(text,"после",text.length,wordEraseLength(text,2))
+        assertEquals("🙂 кто-нибудь  ",edit.removed)
+        assertTrue(edit.matches("До  ","после",4))
+        assertFalse(edit.matches("До  ","после",3))
+        assertFalse(edit.matches("До  ","другое",4))
+        assertFalse(edit.matches("От  ","после",4))
+        assertTrue(WordDeletion("Всё","",3,3).matches("","",0))
+    }
+
+    @Test fun truncatedDeletionNeverLeavesHalfOfALongWordOrEmoji() {
+        val long = "а".repeat(4096)
+        assertTrue(incompleteErase(long,5000,4096,4096))
+        assertTrue(incompleteErase(long,-1,4096,4096))
+        assertFalse(incompleteErase(long,4096,4096,4096))
+        assertFalse(incompleteErase("два слова",200,5,160))
+        assertTrue(incompleteErase("🙂".takeLast(1),1,1,160))
+    }
+
     @Test fun coalescedAcknowledgementsWrapAndResetWithoutStaleOffsets() {
         val buffer = EditorBuffer()
         buffer.reset(500,"текст")

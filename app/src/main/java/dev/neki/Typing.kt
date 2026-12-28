@@ -408,6 +408,45 @@ internal fun wordEraseLength(before: String, words: Int): Int {
     return before.length-end
 }
 
+// Use UTF-16 offsets throughout, just like InputConnection. Keep internal
+// hyphens and apostrophes, but leave quotes, punctuation and emoji outside.
+private val editorWord = Regex("""[\p{L}\p{N}][\p{L}\p{M}\p{N}]*+(?:[-‐‑'’][\p{L}\p{N}][\p{L}\p{M}\p{N}]*+)*+""")
+
+internal class WordRange(val start: Int,val end: Int)
+
+internal fun wordAtCursor(left: String,right: String,position: Int): WordRange? {
+    if (position < left.length) return null
+    val text = left + right
+    val caret = left.length
+    for (match in editorWord.findAll(text)) {
+        val start = match.range.first
+        val end = match.range.last + 1
+        if (start > caret) break
+        if (end < caret) continue
+        // An editor may return only part of a long token.
+        if (start == 0 && position > caret || end == text.length && right.length >= EditorBuffer.LIMIT) return null
+        val offset = position - caret
+        return WordRange(offset + start,offset + end)
+    }
+    return null
+}
+
+internal const val ERASE_ANCHOR = 24
+
+// One short-lived edit tied to the current field, never written to history.
+internal class WordDeletion(left: String,private val right: String,position: Int,count: Int) {
+    private val anchor = left.dropLast(count).takeLast(ERASE_ANCHOR)
+    private val cursor = position - count
+    val removed = left.takeLast(count)
+
+    fun matches(before: String,after: String,at: Int) =
+        at == cursor && before.endsWith(anchor) && after == right
+}
+
+internal fun incompleteErase(left: String,position: Int,count: Int,limit: Int) =
+    count == left.length && (position > count || position < 0 && count >= limit ||
+        left.firstOrNull()?.isLowSurrogate() == true)
+
 // Split rows keep a common central gap, even when one side has an extra letter.
 // Scale both halves back to their original layout before matching swipe paths.
 internal class SplitRow(count: Int,side: Float = 0f) {

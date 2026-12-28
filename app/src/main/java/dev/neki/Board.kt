@@ -423,6 +423,22 @@ private fun Toolbar(ime: Keyboard, barHeight: Dp, panel: String, query: String, 
         }
         return
     }
+    if (panel.isEmpty() && ime.canRestoreWords) {
+        Row(Modifier.fillMaxWidth().height(barHeight).padding(horizontal = 5.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            FilledTonalIconButton({ select("tools") },Modifier.size(38.dp)) {
+                KeyLabel("⋯",LocalContentColor.current)
+            }
+            Surface(onClick = ime::restoreWords, modifier = Modifier.weight(1f).fillMaxHeight().padding(vertical = 3.dp),
+                shape = RoundedCornerShape(50),color = c.action,contentColor = c.symbol) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text("Вернуть удалённое",maxLines = 1,overflow = TextOverflow.Ellipsis)
+                }
+            }
+            IconButton(ime::dismissDeletion) { KeyLabel("✕",ink) }
+        }
+        return
+    }
     // Hidden tools do not subscribe to changes of the suggestion strip.
     val offers = if (panel.isEmpty()) ime.offers else emptyList()
     val clip = if (panel.isEmpty() && offers.isEmpty()) ime.pastePreview else ""

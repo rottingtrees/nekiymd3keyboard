@@ -156,9 +156,11 @@ internal fun TextTools(ime: Keyboard,area: Dp,close: () -> Unit) {
     }
     Column(Modifier.height(area).padding(4.dp),verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.weight(1f),horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            item("↶") { selecting = false; ime.editorAction(android.R.id.undo) }
             item("В начало") { ime.navigate(KeyEvent.KEYCODE_MOVE_HOME,selecting) }
             item("↑") { ime.navigate(KeyEvent.KEYCODE_DPAD_UP,selecting) }
             item("В конец") { ime.navigate(KeyEvent.KEYCODE_MOVE_END,selecting) }
+            item("↷") { selecting = false; ime.editorAction(android.R.id.redo) }
         }
         Row(Modifier.weight(1f),horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             item("‹ слово") { ime.navigate(KeyEvent.KEYCODE_DPAD_LEFT,selecting,byWord = true) }
@@ -169,15 +171,15 @@ internal fun TextTools(ime: Keyboard,area: Dp,close: () -> Unit) {
         }
         Row(Modifier.weight(1f),horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             item("Выделять",selecting) { selecting = !selecting }
+            if (ime.allowsTypingAssistance) item("Слово") { selecting = false; ime.selectWord() }
             item("Выбрать всё") { selecting = false; ime.editorAction(android.R.id.selectAll) }
             item("К буквам",true,close)
         }
         Row(Modifier.weight(1f),horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            item("↶") { ime.editorAction(android.R.id.undo) }
             item("Копировать") { selecting = false; ime.editorAction(android.R.id.copy) }
             item("Вырезать") { selecting = false; ime.editorAction(android.R.id.cut) }
             item("Вставить") { selecting = false; ime.editorAction(android.R.id.paste) }
-            item("↷") { ime.editorAction(android.R.id.redo) }
+            item("Без стиля") { selecting = false; ime.editorAction(android.R.id.pasteAsPlainText) }
         }
     }
 }

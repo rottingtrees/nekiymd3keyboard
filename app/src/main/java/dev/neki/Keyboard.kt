@@ -52,6 +52,9 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     private var prefs by mutableStateOf<Preferences?>(null)
     private var profile = Profile.NORMAL
     private val handler = Handler(Looper.getMainLooper())
+    private var deletion by mutableStateOf<WordDeletion?>(null)
+    internal val canRestoreWords get() = deletion != null
+    private val expireDeletion = DeferredWork(handler) { deletion = null }
     private val readContext = DeferredWork(handler) { reconcile() }
     private val startLookup = DeferredWork(handler) { lookupWords() }
     private var recordedAt = 0L
@@ -446,9 +449,32 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         }
     }
 
+    private fun InputConnection.currentWord(): WordRange? {
+        val around = slice(EditorBuffer.LIMIT,EditorBuffer.LIMIT) ?: return null
+        if (buffer.cursor >= 0 && buffer.cursor != around.position) return null
+        return wordAtCursor(around.left,around.right,around.position)
+    }
+
+    internal fun selectWord() {
+        if (!allowsTypingAssistance) return
+        val ic = currentInputConnection ?: return
+        val word = ic.currentWord() ?: return
+        resetEdits()
+        ic.setSelection(word.start,word.end)
+    }
+
     internal fun navigate(code: Int,selecting: Boolean,byWord: Boolean = false) {
         val ic = currentInputConnection ?: return
         resetEdits()
+        // For compound words use the same boundaries as the selection button.
+        // Leave extending an existing selection and gaps to the editor.
+        if (byWord && !selecting && policy.typing && buffer.cursor >= 0) {
+            val word = ic.currentWord()
+            if (word != null) {
+                val target = if (code == KeyEvent.KEYCODE_DPAD_LEFT) word.start else word.end
+                if (target != buffer.cursor && ic.setSelection(target,target)) return
+            }
+        }
         if (!selecting && !byWord) sendDownUpKeyEvents(code) else {
             val now = SystemClock.uptimeMillis()
             fun key(action: Int,key: Int,meta: Int) {
@@ -717,7 +743,21 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         syncContext()
     }
 
+    internal fun dismissDeletion() {
+        deletion = null
+        expireDeletion.cancel()
+    }
+
+    internal fun restoreWords() {
+        val edit = deletion ?: return
+        dismissDeletion()
+        if (!allowHistory) return
+        val around = currentInputConnection?.slice(ERASE_ANCHOR,ERASE_ANCHOR) ?: return
+        if (edit.matches(around.left,around.right,around.position)) send(edit.removed)
+    }
+
     fun resetEdits() {
+        if (deletion != null) dismissDeletion()
         livePreview?.close()
         livePreview = null
         autoSpacePending = false
@@ -1184,22 +1224,37 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         value.commitParts { ic.commitText(it,1) }
 
     fun eraseWord(words: Int) {
+        if (words <= 0 || !active) return
         resetEdits()
         val ic = currentInputConnection ?: return
-        if (words <= 0) return
         if (!policy.typing) return backspace()
-        // One short surrounding-text read handles a typical swipe on Android 12+.
-        // Request a longer prefix only if the word reaches the start of the window.
-        val (before,_,position) = ic.slice(EditorBuffer.LIMIT,0) ?: return backspace()
-        var count = wordEraseLength(before,words)
-        if (count > 0 && count == before.length && (position > count || position < 0 && count == EditorBuffer.LIMIT)) {
-            val longer = ic.slice(4096,0) ?: return
-            if (longer.position != position || !longer.left.endsWith(before)) return
-            count = wordEraseLength(longer.left,words)
-            if (count == longer.left.length && longer.left.first().isLowSurrogate()) count--
+        val right = if (allowHistory) ERASE_ANCHOR else 0
+        var around = ic.slice(EditorBuffer.LIMIT,right)
+        if (around == null) {
+            // A failed context read is not permission to delete a single character.
+            if (!ic.getSelectedText(0).isNullOrEmpty()) sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+            return
         }
-        if (count > 0) selections.writing {
-            if (ic.deleteSurroundingText(count,0)) edited(count,"")
+        var count = wordEraseLength(around.left,words)
+        if (incompleteErase(around.left,around.position,count,EditorBuffer.LIMIT)) {
+            val longer = ic.slice(4096,right) ?: return
+            if (longer.position != around.position || !longer.left.endsWith(around.left) ||
+                longer.right != around.right) return
+            around = longer
+            count = wordEraseLength(around.left,words)
+            if (incompleteErase(around.left,around.position,count,4096)) return
+        }
+        if (count == 0) return
+        val undo = if (allowHistory && around.position >= around.left.length)
+            WordDeletion(around.left,around.right,around.position,count) else null
+        selections.writing {
+            if (ic.deleteSurroundingText(count,0)) {
+                edited(count,"")
+                if (undo != null) {
+                    deletion = undo
+                    expireDeletion.schedule(10_000L)
+                }
+            }
         }
     }
 

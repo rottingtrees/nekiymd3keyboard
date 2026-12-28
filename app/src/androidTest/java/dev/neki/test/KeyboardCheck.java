@@ -125,6 +125,7 @@ public final class KeyboardCheck extends Instrumentation {
             checkStudio();
             checkSymbols();
             checkBoardModes();
+            checkWordTools();
             checkPads();
             checkThemeLibrary();
             launch();
@@ -981,6 +982,40 @@ public final class KeyboardCheck extends Instrumentation {
         sendStatus(0,status);
     }
 
+    private void checkWordTools() {
+        String prefix = "Тут ";
+        String value = prefix + "кто-нибудь";
+        openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0,value);
+        tap(boardControl("Инструменты"));
+        tap(boardControl("Правка текста"));
+        tap(boardControl("‹ слово"));
+        waitFor("compound start",() -> {
+            refreshNodes();
+            AccessibilityNodeInfo node = field();
+            return node != null && node.getTextSelectionStart() == prefix.length()
+                    && node.getTextSelectionEnd() == prefix.length() ? node : null;
+        });
+        tap(boardControl("Слово"));
+        waitFor("compound selection",() -> {
+            refreshNodes();
+            AccessibilityNodeInfo node = field();
+            return node != null && node.getTextSelectionStart() == prefix.length()
+                    && node.getTextSelectionEnd() == value.length() ? node : null;
+        });
+        runOnMainSync(() -> {
+            android.text.SpannableString span = new android.text.SpannableString("я");
+            span.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),0,1,
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            getTargetContext().getSystemService(android.content.ClipboardManager.class)
+                    .setPrimaryClip(android.content.ClipData.newPlainText("Neki",span));
+        });
+        tap(boardControl("Без стиля"));
+        expectEditor(prefix + "я");
+        runOnMainSync(() -> require(typedInput.getText().getSpans(0,typedInput.length(),
+                android.text.style.StyleSpan.class).length == 0,"Style retained after plain paste"));
+        tap(boardControl("К буквам"));
+    }
+
     private void checkBoardModes() {
         launch();
         openEditor("tool grid");
@@ -1465,6 +1500,16 @@ public final class KeyboardCheck extends Instrumentation {
             return node != null && "Привет ".equals(String.valueOf(node.getText())) ? node : null;
         });
         Bundle data = new Bundle();
+        tap(boardControl("Вернуть удалённое"));
+        expectEditor("Привет hello");
+        dragKey("Удалить",-48);
+        expectEditor("Привет ");
+        boardControl("Вернуть удалённое");
+        tap(boardControl("a"));
+        expectEditor("Привет a");
+        refreshNodes();
+        require(find(keyboard(),n -> "Вернуть удалённое".equals(String.valueOf(n.getText()))) == null,
+                "Stale deletion remained after typing");
         data.putString("stream","Neki: Russian and English swipe input verified\n");
         sendStatus(0,data);
     }
@@ -1724,7 +1769,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("2.2.6");
+        clickText("2.2.7");
         waitFor("change log",() -> text("Что нового"));
         clickText("Проверить подпись APK");
         waitFor("installed certificate",() -> {
