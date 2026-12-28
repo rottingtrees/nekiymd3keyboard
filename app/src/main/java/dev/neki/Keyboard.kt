@@ -869,7 +869,8 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         if (swipe != null && eraseLastGlide(swipe)) return@writing
         if (undo != null && undo.matches(before.orEmpty()) &&
             replaceSuffix(undo.committed,undo.original)) {
-            if (undo.original.all(Char::isLetter)) {
+            // A rejected hyphen belongs to this editor session only.
+            if (undo.original.all(Char::isLetter) || undo.original.replace(' ','-') == undo.replacement) {
                 rejected[undo.original.lowercase()] = undo.replacement.lowercase()
                 if (rejected.size > 32) rejected.remove(rejected.keys.first())
                 if (undo.manuallyTyped) saveLearning { state,lang ->
@@ -917,6 +918,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         val base = RussianParticles.separated(prefix,part) ?: return false
         val original = "$base $part"
         val joined = "$base-$part"
+        if (declined(original,joined)) return false
         val expected = if (swipe) "$base " else original
         if (!replaceSuffix(expected,joined + separator)) return false
         resetEdits()

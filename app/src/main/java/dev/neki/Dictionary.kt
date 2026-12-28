@@ -11,10 +11,19 @@ internal object RussianParticles {
     private val bases = ("кто кого кому кем что чего чему чем чём где куда откуда когда " +
         "как почему зачем отчего сколько скольких скольким сколькими " +
         "какой какая какое какие какого какому каким каком какую каких какими " +
-        "чей чья чьё чьи чьего чьей чьему чьим чьём чью чьих чьими").split(' ')
+        "чей чья чьё чье чьи чьего чьей чьему чьим чьём чьем чью чьих чьими").split(' ')
     private val particles = listOf("то","либо","нибудь")
     val spellings = buildMap {
         for (base in bases) for (part in particles) put(base + part,"$base-$part")
+    }
+
+    // A swipe on е cannot distinguish е and ё. Prefer чьё and чьём,
+    // but keep the instrumental чем as the default without a preposition.
+    val swipe = buildMap {
+        for ((path,word) in spellings) if ('ё' !in path) put(path,word)
+        for (base in listOf("чьё","чьём")) for (part in particles) {
+            put(base.replace('ё','е') + part,"$base-$part")
+        }
     }
 
     fun separated(before: String, part: String): String? {
@@ -53,15 +62,23 @@ class WordIndex(words: List<String>,val layout: LetterLayout? = null,
         val extra = if (layout?.language == Language.RU) buildList {
             for (word in words) {
                 if (word.length < 5 || !word.endsWith("ть") || word[word.length-3] !in "аяе") continue
-                val stem = word.dropLast(2)
-                if (stem + "ет" !in rank) continue
+                // Only selected -овать families have a predictable -уй.
+                val stem = when {
+                    word.endsWith("рисовать") || word.endsWith("пробовать") ||
+                        word.endsWith("использовать") -> word.dropLast(5) + "у"
+                    word.endsWith("ывать") || word.endsWith("ивать") ||
+                        word.endsWith("минать") -> word.dropLast(2)
+                    else -> word.dropLast(2).takeIf { it + "ет" in rank } ?: continue
+                }
                 for (ending in listOf("й","йте")) {
                     val form = stem + ending
                     if (form !in rank) add(form)
                 }
             }
-            for ((path,spelling) in RussianParticles.spellings) {
-                if (path !in rank && spelling.substringBefore('-') in rank) add(path)
+            for (path in RussianParticles.swipe.keys) {
+                // The curated stem list includes rare cases missing from the
+                // frequency list. Keep one swipe candidate per е/ё path.
+                if (path !in rank) add(path)
             }
         }.groupBy { it.first() } else emptyMap()
         byInitial.mapValues { (initial,original) ->
@@ -114,7 +131,7 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         Glide.decode(trace,ru,index,emptySet()).firstOrNull()?.let { swipeSpelling(it) }
 
     private fun swipeSpelling(word: String) = if (language == Language.RU)
-        RussianParticles.spellings[word] ?: word else word
+        RussianParticles.swipe[word] ?: word else word
 
     fun glide(trace: List<Knot>, ru: Boolean, before: String): List<String> {
         val context = before.substringAfterLast('\n').trimEnd()

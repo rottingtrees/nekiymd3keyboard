@@ -11,7 +11,8 @@ class LexiconTest {
         val raw = JSONObject(assets.resolve("words.json").readText())
         val layout = LetterLayout(Language.RU)
         val dict = LocalDictionary(WordIndex(commonWords(Language.RU,raw.getString("ru")),layout))
-        for (word in listOf("приступай","приступайте","запускай","выпускай","кто-то","кто-нибудь","что-либо","как-нибудь","где-то","что-то")) {
+        for (word in listOf("приступай","приступайте","запоминайте","нарисуй","нарисуйте",
+            "скольким-нибудь","сколькими-то","чьими-либо","чьему-то","чем-то","запускай","выпускай","кто-то","кто-нибудь","что-либо","как-нибудь","где-то","что-то")) {
             val path = word.replace("-","")
             for (input in if (word == "приступай") listOf(path,"приступацй") else listOf(path)) {
                 val points = input.map { layout.center(it)!! }
@@ -24,6 +25,17 @@ class LexiconTest {
                 assertEquals(word.substringBefore('-'),RussianParticles.separated("Вот " + word.substringBefore('-') + " ",word.substringAfter('-')))
             }
         }
+        for (word in listOf("чьё-то","чьём-нибудь")) {
+            val plain = word.replace('ё','е')
+            val path = plain.replace("-","")
+            assertEquals(plain,dict.automaticCorrection(path))
+            assertEquals(word,dict.publicGlide(path.map { layout.center(it)!! },true))
+        }
+        val ambiguous = "какимито".map { layout.center(it)!! }
+        assertTrue(dict.glide(ambiguous,true,"").containsAll(listOf("каким-то","какими-то")))
+        dict.personal = setOf("ЧьемуТо")
+        assertNull(dict.automaticCorrection("чьемуто"))
+        assertEquals("ЧьемуТо",dict.glide("чьемуто".map { layout.center(it)!! },true,"").first())
         assertEquals("Кто-нибудь",dict.automaticCorrection("Ктонибудь"))
         assertNull(dict.automaticCorrection("ктото",0))
         assertNull(RussianParticles.separated("если придёт, ","то"))

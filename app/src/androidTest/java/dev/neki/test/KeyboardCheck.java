@@ -1277,6 +1277,8 @@ public final class KeyboardCheck extends Instrumentation {
         expectEditor("Кто то");
         tap(boardControl("Русский"));
         expectEditor("Кто то ");
+        for (String key : new String[]{"к","т","о","Русский","т","о","Русский"}) tap(boardControl(key));
+        expectEditor("Кто то кто то ");
         openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
         for (String key : new String[]{"н","к","Русский"}) tap(boardControl(key));
         expectEditor("Ну ");
@@ -1676,7 +1678,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("2.1.0");
+        clickText("2.1.1");
         waitFor("change log",() -> text("Что нового"));
         clickText("Проверить подпись APK");
         waitFor("installed certificate",() -> {
