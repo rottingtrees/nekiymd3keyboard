@@ -519,16 +519,30 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
     override fun complete(prefix: String) = suggest(prefix, predict = false).words
 
     fun suggest(before: String, predict: Boolean = true, autoCorrect: Boolean = false, level: Int = 1): Hints {
-        val main = singleLanguage(before,predict,autoCorrect,level)
-        val alternative = paired ?: return main
         val prefix = before.takeLastWhile(Char::isLetter)
-        if (prefix.length > 64 || prefix.length == 1 && language?.accepts(prefix) == true) return main
+        if (prefix.length > 64) return Hints()
+        val end = before.length - prefix.length
+        val predictHere = predict && end > 0 && before[end-1] == ' '
+        // Both dictionaries use the same boundaries. Only language selection
+        // may look across a newline, never next-word prediction.
+        var stop = end
+        var sameLine = true
+        if (predictHere || paired != null) {
+            while (stop > 0 && before[stop-1].isWhitespace()) {
+                if (before[--stop] == '\n') sameLine = false
+            }
+        }
+        var start = stop
+        if (stop < end) while (start > 0 && before[start-1].isLetter()) start--
+        val previous = if (start == stop) "" else before.substring(start,stop).lowercase()
+        val contextWord = if (predictHere && sameLine) previous else ""
+        val main = singleLanguage(before,prefix,contextWord,stop,predict,autoCorrect,level)
+        val alternative = paired ?: return main
+        if (prefix.length == 1 && language?.accepts(prefix) == true) return main
         if (prefix.isNotEmpty() && alternative.language?.accepts(prefix) != true) return main
-        val stem = before.dropLast(prefix.length).trimEnd()
-        val previous = stem.takeLastWhile(Char::isLetter).lowercase()
         val foreign = previous.isNotEmpty() && previous !in rank && previous in alternative.rank
         if (prefix.isEmpty() && (!predict || previous.isEmpty())) return main
-        val second = alternative.singleLanguage(before,predict,false,0)
+        val second = alternative.singleLanguage(before,prefix,contextWord,stop,predict,false,0)
         val completions = second.words.filter { it.startsWith(prefix,true) }
         if (completions.isEmpty()) return main
         val lead = foreign || (prefix.isNotEmpty() && language?.accepts(prefix) == false)
@@ -539,13 +553,10 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         return Hints(result,prefix.isEmpty(),main.correction)
     }
 
-    private fun singleLanguage(before: String,predict: Boolean,autoCorrect: Boolean,level: Int): Hints {
-        val prefix = before.takeLastWhile(Char::isLetter)
-        if (prefix.length > 64) return Hints()
+    private fun singleLanguage(before: String,prefix: String,previous: String,end: Int,
+                               predict: Boolean,autoCorrect: Boolean,level: Int): Hints {
         val key = prefix.lowercase()
-        val stem = before.dropLast(prefix.length)
-        val previous = if (predict && stem.endsWith(' ')) stem.substringAfterLast('\n').trimEnd().takeLastWhile(Char::isLetter).lowercase() else ""
-        val context = if (previous.isEmpty()) noContext else continuations(previous, stem)
+        val context = if (previous.isEmpty()) noContext else continuations(previous,before,end)
         val next = context.predictions
         // Statistical and generic fallbacks only affect suggestions, never correction.
         val related = index.predictions[previous].orEmpty()
@@ -588,7 +599,7 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         val edits = if (fuzzy && key !in fixes) collectEdits(key) else null
         val alternative = if (fuzzy) personalAlternative(key,entries) else null
         val automatic = if (autoCorrect && alternative == null) automaticCorrection(prefix,level,before,
-            context.takeIf { predict && stem.endsWith(' ') },edits) else null
+            context.takeIf { predict && before.getOrNull(before.length-prefix.length-1) == ' ' },edits) else null
         val correction = automatic ?: if (edits == null) correct(prefix) else manualHint(prefix,key,edits)
         local[key]?.takeIf { it != prefix && it.any(Char::isUpperCase) }?.let { result.add(it) }
         preferredEdit(key,prefix,before)?.let { add(it) }
@@ -683,10 +694,16 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
     }
     private val noContext = Continuations(emptyList())
 
-    private fun continuations(previous: String, stem: String): Continuations {
-        val context = stem.trimEnd().lowercase()
+    private fun continuations(previous: String, stem: String, limit: Int = stem.length): Continuations {
+        var end = limit
+        while (end > 0 && stem[end-1].isWhitespace()) end--
+        var startOfSentence = end
+        while (startOfSentence > 0 && stem[startOfSentence-1] !in ".!?…\n") startOfSentence--
+        // Preserve the delimiter for canCorrect when a word immediately follows punctuation.
+        val offset = (startOfSentence-1).coerceAtLeast(0)
+        val context = stem.substring(offset,end).lowercase()
         val words = ArrayList<String>()
-        var pos = context.indexOfLast { it in ".!?…\n" } + 1
+        var pos = startOfSentence-offset
         // Skip separators directly instead of creating a regex MatchResult for each word.
         while (pos < context.length) {
             val code = context.codePointAt(pos)

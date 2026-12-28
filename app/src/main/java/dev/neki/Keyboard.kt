@@ -572,6 +572,10 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info,restarting)
+        // A restart can arrive without onFinishInputView. Never display the
+        // previous field's suggestions while waiting for a fresh lookup.
+        hints = Hints()
+        hintVersion = -1L
         rejected.clear()
         selections.discardPending()
         lifecycle.currentState = Lifecycle.State.RESUMED
@@ -616,6 +620,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         offers = emptyList()
         policy = FieldPolicy.RAW
         pastePreview = ""
+        previewImage = ""
         previewExpiry?.cancel()
         resetEdits()
         readContext.cancel()

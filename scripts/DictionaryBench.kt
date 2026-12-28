@@ -75,6 +75,8 @@ fun main() {
         val phrases = words.mapIndexed { i, word -> stem + if (i % 2 == 0) word.dropLast(1) else word.removeRange(2,3) }
         measure("$lang index",1) { WordIndex(source,layout).rank.size }
         measure("$lang hints",3000) { dictionary.suggest(phrases[it % phrases.size],true,true,1).hashCode() }
+        val fullContext = phrases.map { (stem.repeat(6) + it).takeLast(EditorBuffer.LIMIT) }
+        measure("$lang full context",3000) { dictionary.suggest(fullContext[it % fullContext.size],true,true,1).hashCode() }
         measure("$lang dense",dense.size) { dictionary.glide(dense[it],!lang.latin,"").hashCode() }
         measure("$lang glide",paths.size) { dictionary.glide(paths[it],!lang.latin,"").hashCode() }
     }

@@ -4,6 +4,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ParticlePoolTest {
+    @Test fun growthPreservesWrappedBirthOrder() {
+        var made = 0
+        val pool = ParticlePool(64,70) { ++made }
+        repeat(64) { pool.acquire(it.toLong()) }
+        repeat(7) { pool.acquire(70L) }
+        repeat(6) { assertNotNull(pool.acquire(70L)) }
+        assertNull(pool.acquire(70L))
+        assertEquals((8..64).toList() + (1..7).toList() + (65..70).toList(),(0 until 70).map { pool[it] })
+        pool.expire(128L)
+        assertEquals(13,pool.count)
+        assertEquals(1,pool[0])
+    }
+
     @Test fun repeatedBurstsAllocateOnlyPeakLiveCount() {
         var created = 0
         val pool = ParticlePool(620,800) { ++created }

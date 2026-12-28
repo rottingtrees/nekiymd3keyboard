@@ -1,9 +1,9 @@
 package dev.neki
 
 // All particles in a burst share a lifetime. The oldest always expires first.
-internal class ParticlePool<T : Any>(private val lifetime: Long, capacity: Int, private val create: () -> T) {
-    private val slots = arrayOfNulls<Any>(capacity)
-    private val starts = LongArray(capacity)
+internal class ParticlePool<T : Any>(private val lifetime: Long, private val capacity: Int, private val create: () -> T) {
+    private var slots = arrayOfNulls<Any>(minOf(capacity,64))
+    private var starts = LongArray(slots.size)
     private var head = 0
     private var allocated = 0
     var count = 0
@@ -24,7 +24,22 @@ internal class ParticlePool<T : Any>(private val lifetime: Long, capacity: Int, 
 
     fun acquire(now: Long): T? {
         expire(now)
-        if (count == slots.size) return null
+        if (count == capacity) return null
+        if (count == slots.size) {
+            // Grow only when every slot is live. Unwrap in birth order so
+            // expiry and reuse remain chronological after a dense burst.
+            val size = minOf(capacity, count * 2)
+            val more = arrayOfNulls<Any>(size)
+            val times = LongArray(size)
+            for (i in 0 until count) {
+                val source = (head + i) % count
+                more[i] = slots[source]
+                times[i] = starts[source]
+            }
+            slots = more
+            starts = times
+            head = 0
+        }
         val index = (head + count++) % slots.size
         starts[index] = now
         @Suppress("UNCHECKED_CAST")

@@ -38,7 +38,7 @@ class SmartInputTest {
             "Были на вс" to "встрече","Поеду в ма" to "магазин","Был в ма" to "магазине")) {
             assertEquals(stem,word,d.suggest(stem).words.first())
         }
-        for (stem in listOf("иду, на ","иду. на ","иду\nна ","@иду на ","иду  на ")) {
+        for (stem in listOf("иду, на ","иду. на ","иду\nна ","Да.иду на ","иду\n   на ","@иду на ","иду  на ")) {
             assertFalse(stem,"работу" in d.suggest(stem).words)
         }
         assertTrue(d.suggest("Иду на ",predict = false).words.isEmpty())

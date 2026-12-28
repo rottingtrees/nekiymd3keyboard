@@ -21,6 +21,10 @@ import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.*
 import androidx.datastore.preferences.core.*
+import androidx.compose.ui.platform.LocalView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.findViewTreeLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlin.math.*
@@ -185,9 +189,15 @@ internal class Burst(val prefs: Preferences) {
                 if (i in shapes && i !in 1..3) particlePath(i) else null
             }
         }
-        LaunchedEffect(this) {
-            for (signal in wake) {
-                do { withFrameNanos { clock = SystemClock.uptimeMillis() } } while (clock < until)
+        val owner = LocalView.current.findViewTreeLifecycleOwner()
+        LaunchedEffect(this,owner) {
+            owner?.lifecycle?.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                // A pause may have interrupted a burst after consuming its wake signal.
+                clock = SystemClock.uptimeMillis()
+                while (isActive) {
+                    while (clock < until) withFrameNanos { clock = SystemClock.uptimeMillis() }
+                    wake.receive()
+                }
             }
         }
         Canvas(modifier.clipToBounds().graphicsLayer()) {
