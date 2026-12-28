@@ -40,6 +40,7 @@ fun Board(ime: Keyboard, p: Preferences) {
 @Composable
 private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: Int) {
     var panel by remember(ime.session) { mutableStateOf("") }
+    val clipFilters = remember(ime.session) { ClipFilters() }
     var query by remember(ime.session) { mutableStateOf("") }
     val floating = mode == 3
     val hand = mode.takeIf { it == 1 || it == 2 } ?: 0
@@ -284,7 +285,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                             }
                         }
                         "clips" -> Surface(shape = RoundedCornerShape(18.dp)) {
-                            Clips(ime,area,query,::startSearch,{ query = "" })
+                            Clips(ime,area,query,clipFilters,::startSearch,{ query = "" })
                         }
                         "unicode","emoji" -> key(panel) {
                             Surface(shape = RoundedCornerShape(18.dp)) {

@@ -54,6 +54,11 @@ class ClipEditor : ComponentActivity() {
                                 val value = if (writing) text else null
                                 val name = folder.trim()
                                 scope.launch {
+                                    if (value != null && withContext(Dispatchers.Default) { clipboardCode(value) != null }) {
+                                        busy = false
+                                        android.widget.Toast.makeText(this@ClipEditor,"Похоже на код подтверждения. Запись не сохранена",android.widget.Toast.LENGTH_SHORT).show()
+                                        return@launch
+                                    }
                                     if (!dao.replace(id,value,name)) {
                                         android.widget.Toast.makeText(this@ClipEditor,"Запись удалена",android.widget.Toast.LENGTH_SHORT).show()
                                     }
@@ -108,6 +113,7 @@ internal fun Editor.ClipboardSettings() {
         }
         if (p.enabled(7)) {
             Toggle(10)
+            Note("Коды подтверждения и отдельные числа из 4–8 цифр не сохраняются в истории. Если включена подсказка вставки, нажмите «Вставить код», чтобы ввести только цифры.")
             if (p.enabled(10)) Slide("Мини-превью",clipPreviewSeconds,1,1..15,"с")
             Toggle("Сохранять скопированные фото",clipImages,false)
             val enabled = allowed && p[screenshotsSince] != null

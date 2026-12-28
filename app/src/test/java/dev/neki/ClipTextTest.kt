@@ -4,6 +4,33 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ClipTextTest {
+    @Test fun codesAreNotHistoryAndOnlyUniqueDigitsCanBeOffered() {
+        for ((text,code) in mapOf(" 0123 " to "0123","123 456" to "123456","Код подтверждения: 031-829" to "031829",
+            "Ваш код для входа — 123456. Никому его не сообщайте." to "123456",
+            "Your verification code is 009821" to "009821","7290 is your OTP" to "7290",
+            "PIN: 5894" to "5894","Код 1234 или 5678" to "","00000000" to "00000000")) {
+            assertEquals(text,code,clipboardCode(text))
+        }
+        for (text in listOf("заказ 123456", "В 2025 году", "123","123456789",
+            "+7 (999) 123-45-67","https://example.org/123456","кодировка 1234","Код не пришёл"))
+            assertNull(text,clipboardCode(text))
+    }
+
+    @Test fun clipboardKindsRecognizeMixedTextAndFormattedPhoneNumbers() {
+        val value = "Почта User+test@example.org, сайт https://пример.рф/a?q=1, тел. +7 (912) 345-67-89"
+        for (kind in listOf(ClipKind.EMAIL,ClipKind.PHONE,ClipKind.LINKS)) assertTrue(kind.recognizes(value))
+        assertTrue(ClipKind.LINKS.recognizes("WWW.example.org"))
+        assertFalse(ClipKind.LINKS.recognizes("a@www.example.org"))
+        assertFalse(ClipKind.EMAIL.recognizes("a@b"))
+        assertFalse(ClipKind.PHONE.recognizes("2026-05-13"))
+        assertFalse(ClipKind.PHONE.recognizes("1234567890123456"))
+        assertTrue(matchesClipQuery(value,"79123456789"))
+        assertTrue(matchesClipQuery(value,"345678"))
+        assertTrue(matchesClipQuery(value,"ПРИМЕР"))
+        assertFalse(matchesClipQuery(value,"111333"))
+        assertTrue(matchesClipQuery("я".repeat(32000)+"🦊 Найди меня","найди МЕНЯ"))
+    }
+
     @Test fun everyLayerPreservesSupplementaryCharacters() {
         val input = "а".repeat(31999) + "🦊" + "x".repeat(31997) + "🌱" + "е́\n".repeat(40000)
         for (limit in listOf(2,2000,32000,Int.MAX_VALUE)) {

@@ -81,8 +81,40 @@ abstract class History {
     abstract suspend fun move(id: Long,folder: String): Int
     @Query("DELETE FROM Part WHERE owner = :id")
     abstract suspend fun dropParts(id: Long)
+    // Compare bytes before loading whole clips. A matching first chunk
+    // alone is not enough for multi-part entries.
+    @Query("""SELECT Clip.id FROM Clip JOIN Part ON Clip.id = Part.owner
+        WHERE Part.position = 0 AND Part.bytes = :first AND Clip.image = ''
+        ORDER BY Clip.pinned DESC, Clip.favorite DESC, Clip.created DESC, Clip.id DESC""")
+    abstract suspend fun matchingFirstPart(first: ByteArray): List<Long>
+
+    // Only ordinary text outside folders is eligible for explicit cleanup.
+    // Group by the first part, then compare all parts inside a transaction.
+    @Query("""SELECT MIN(Clip.id) FROM Clip JOIN Part ON Clip.id = Part.owner
+        WHERE Part.position = 0 AND pinned = 0 AND favorite = 0 AND folder = '' AND image = ''
+        GROUP BY Part.bytes HAVING COUNT(*) > 1""")
+    abstract suspend fun repeatedGroups(): List<Long>
+
     @Transaction
-    @Query("SELECT * FROM Clip ORDER BY id DESC LIMIT 1") abstract suspend fun latest(): Entry?
+    open suspend fun removeDuplicates(): Int {
+        var removed = 0
+        for (sample in repeatedGroups()) {
+            val first = read(sample)?.parts?.firstOrNull { it.position == 0 } ?: continue
+            val seen = HashSet<String>()
+            for (id in matchingFirstPart(first.bytes)) {
+                val entry = read(id) ?: continue
+                if (entry.clip.pinned || entry.clip.favorite || entry.clip.folder.isNotEmpty()) continue
+                if (!seen.add(entry.content())) {
+                    delete(id)
+                    removed++
+                }
+            }
+        }
+        return removed
+    }
+
+    @Query("UPDATE Clip SET created = :time WHERE id = :id")
+    abstract suspend fun touch(id: Long,time: Long)
 
     @Query("SELECT * FROM Clip WHERE id = :id OR (:id = 0 AND pinned = 0 AND favorite = 0 AND created < :before)")
     abstract suspend fun candidates(id: Long,before: Long): List<Clip>
@@ -97,6 +129,7 @@ abstract class History {
 
     @Transaction
     open suspend fun replace(id: Long,text: String?,folder: String): Boolean {
+        if (text != null && clipboardCode(text) != null) return false
         if (move(id,folder) == 0) return false
         if (text != null) {
             require(text.isNotEmpty())
@@ -109,8 +142,14 @@ abstract class History {
     @Transaction
     open suspend fun save(text: String): Long {
         require(text.isNotEmpty())
-        val last = latest()
-        if (last != null && last.content() == text) return last.clip.id
+        if (clipboardCode(text) != null) return 0L
+        val first = text.substring(0,text.chunkEnd(0)).toByteArray()
+        for (existing in matchingFirstPart(first)) {
+            if (read(existing)?.content() == text) {
+                touch(existing,System.currentTimeMillis())
+                return existing
+            }
+        }
         val id = insert(Clip())
         writeText(id,text)
         return id

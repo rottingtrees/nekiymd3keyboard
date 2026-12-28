@@ -23,32 +23,70 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flowOn
 import org.json.JSONObject
 
-@Composable
-fun Clips(ime: Keyboard, area: Dp, query: String, search: () -> Unit, reset: () -> Unit) {
-    val dao = ime.history
-    val entries by remember(dao,query) {
-        dao.observe().map { list ->
-            if (query.isBlank()) list else list.filter {
-                it.preview.contains(query,true) || dao.read(it.clip.id)?.content()?.contains(query,true) == true
-            }
-        }.flowOn(Dispatchers.Default)
-    }.collectAsState(initial = emptyList())
-    var filter by remember { mutableIntStateOf(0) }
-    var folder by remember { mutableStateOf("") }
-    var confirm by remember { mutableStateOf(false) }
-    val folders = remember(entries) { entries.map { it.clip.folder }.filter(String::isNotEmpty).distinct() }
-    val visible = remember(entries,filter,folder) {
-        entries.filter { (c,_) ->
-            (folder !in folders || c.folder == folder) && when (filter) {
-                1 -> c.image.isEmpty()
-                2 -> c.image.isNotEmpty() && !c.screenshot
-                3 -> c.screenshot
-                4 -> c.favorite
-                5 -> c.pinned
-                else -> true
-            }
+internal class ClipFilters {
+    var kind by mutableStateOf(ClipKind.ALL)
+    var folder by mutableStateOf("")
+}
+
+private data class ClipResults(val folders: List<String>,val visible: List<ClipPreview>)
+
+private suspend fun History.filterClips(rows: List<ClipPreview>,kind: ClipKind,folder: String,query: String): ClipResults {
+    val folders = rows.map { it.clip.folder }.filter(String::isNotEmpty).distinct()
+    val inFolder = folder.isNotEmpty() && folder in folders
+    val recognize = kind == ClipKind.LINKS || kind == ClipKind.EMAIL || kind == ClipKind.PHONE
+    val visible = rows.filter { (clip,preview) ->
+        if (inFolder && folder != clip.folder) return@filter false
+        val photo = clip.image.isNotEmpty()
+        val include = when (kind) {
+            ClipKind.ALL -> true
+            ClipKind.PINNED -> clip.pinned
+            ClipKind.FAVORITE -> clip.favorite
+            ClipKind.PHOTO -> photo && !clip.screenshot
+            ClipKind.SHOT -> clip.screenshot
+            else -> !photo
         }
+        if (!include) return@filter false
+        val metadata = query.isBlank() || clip.folder.contains(query,true) ||
+            photo && ((if (clip.screenshot) "Снимок экрана" else "Фото").contains(query,true) ||
+                clip.image.substringAfterLast('.').contains(query,true))
+        if (photo || metadata && !recognize) return@filter metadata
+        // Short records are already in the Room projection. Fetch full content
+        // only for a possible match past the preview, including split numbers.
+        if (!recognize && matchesClipQuery(preview,query)) return@filter true
+        val content = if (preview.length < 180) preview else read(clip.id)?.content() ?: return@filter false
+        (metadata || matchesClipQuery(content,query)) && (!recognize || kind.recognizes(content))
     }
+    return ClipResults(folders,visible)
+}
+
+@Composable
+private fun ClipboardCat() {
+    val replies = listOf("Мяу! Я скопировал кота. Теперь их двое.",
+        "Кот скопирован ещё раз. Кто будет кормить четверых?",
+        "Буфер переполнен котами. Нужна коробка побольше.",
+        "Ctrl + Мяу. Все коты свернулись клубочком.")
+    var index by remember { mutableIntStateOf(0) }
+    Surface(onClick = { index = (index+1)%replies.size },shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.tertiaryContainer,modifier = Modifier.fillMaxWidth()) {
+        Text("🐈  " + replies[index],Modifier.padding(12.dp))
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun Clips(ime: Keyboard, area: Dp, query: String, filters: ClipFilters, search: () -> Unit, reset: () -> Unit) {
+    val dao = ime.history
+    val kind = filters.kind
+    val folder = filters.folder
+    val result by key(dao,query,kind,folder) {
+        remember {
+            dao.observe().map { dao.filterClips(it,kind,folder,query.trim()) }.flowOn(Dispatchers.Default)
+        }.collectAsState(initial = ClipResults(emptyList(),emptyList()))
+    }
+    val folders = result.folders
+    val visible = result.visible
+    var confirm by remember { mutableStateOf(false) }
+    var duplicates by remember { mutableStateOf(false) }
     var expanded by remember { mutableLongStateOf(-1L) }
     val scope = rememberCoroutineScope()
     fun insert(id: Long) {
@@ -74,12 +112,16 @@ fun Clips(ime: Keyboard, area: Dp, query: String, search: () -> Unit, reset: () 
     Column(Modifier.fillMaxWidth().height(area)) {
         if (confirm) {
             Column(Modifier.padding(12.dp)) {
-                Text("Удалить из всех папок всё, кроме избранного и закреплённого?")
+                Text(if (duplicates) "Оставить только свежие копии одинаковых текстов? Папки, фото, избранное и закреплённое сохранятся."
+                    else "Удалить из всех папок всё, кроме избранного и закреплённого?")
                 Row {
                     TextButton({ confirm = false }) { Text("Отмена") }
                     TextButton({
                         confirm = false
-                        ime.lifecycleScope.launch { ime.removeClips() }
+                        if (duplicates) ime.lifecycleScope.launch {
+                            val count = dao.removeDuplicates()
+                            android.widget.Toast.makeText(ime,"Удалено повторов: $count",android.widget.Toast.LENGTH_SHORT).show()
+                        } else ime.lifecycleScope.launch { ime.removeClips() }
                     }) { Text("Удалить") }
                 }
             }
@@ -88,20 +130,24 @@ fun Clips(ime: Keyboard, area: Dp, query: String, search: () -> Unit, reset: () 
         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TextButton(search) { Text("Поиск " + query.take(12)) }
             if (query.isNotEmpty()) TextButton(reset) { Text("Сброс") }
-            listOf("Все","Текст","Фото","Снимки","Избранное","Закреплено").forEachIndexed { i,label ->
-                FilterChip(filter == i && folder !in folders,{
-                    filter = i
-                    folder = ""
-                },{ Text(label) })
+            ClipKind.entries.forEach { option ->
+                FilterChip(kind == option && (option != ClipKind.ALL || folder !in folders),{
+                    filters.kind = option
+                    if (option == ClipKind.ALL) filters.folder = ""
+                },{ Text(option.title) })
             }
             folders.forEach { name ->
-                FilterChip(folder == name,{ folder = name; filter = 0 },{ Text("▸ $name") })
+                FilterChip(folder == name,{ filters.folder = if (folder == name) "" else name },{ Text("▸ $name") })
             }
-            TextButton({ confirm = true }) { Text("Очистить") }
+            TextButton({ duplicates = true; confirm = true }) { Text("Убрать повторы") }
+            TextButton({ duplicates = false; confirm = true }) { Text("Очистить") }
         }
-        if (visible.isEmpty()) Text(if (query.isEmpty() && entries.isEmpty()) "Буфер пуст" else "Совпадений нет",
-            Modifier.padding(16.dp))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (query.trim().lowercase() in listOf("мяу","meow")) item { ClipboardCat() }
+            else if (visible.isEmpty()) item {
+                Text(if (query.isBlank() && kind == ClipKind.ALL && folder !in folders) "Буфер пуст" else "Совпадений нет",
+                    Modifier.padding(16.dp))
+            }
             visible.forEach { (clip,preview) ->
                 val open = expanded == clip.id
                 val photo = clip.image.isNotEmpty()
@@ -109,7 +155,9 @@ fun Clips(ime: Keyboard, area: Dp, query: String, search: () -> Unit, reset: () 
                 item(key = clip.id) {
                     Card(shape = RoundedCornerShape(20.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Row(Modifier.weight(1f).clickable(onClick = paste).padding(10.dp),
+                            Row(Modifier.weight(1f).combinedClickable(onClick = paste,
+                                onLongClickLabel = if (clip.pinned) "Открепить" else "Закрепить",
+                                onLongClick = { ime.lifecycleScope.launch { dao.pin(clip.id) } }).padding(10.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
                                 if (photo) ClipPhoto(clip.image,Modifier.size(48.dp))
                                 Column(Modifier.padding(start = 4.dp)) {
@@ -133,6 +181,19 @@ fun Clips(ime: Keyboard, area: Dp, query: String, search: () -> Unit, reset: () 
                                 Text(if (open) "▲" else "▼")
                             }
                         }
+                        if (open && photo) {
+                            val info by rememberLoaded("",clip.image) {
+                                withContext(Dispatchers.IO) {
+                                    val file = ime.clipFile(clip.image)
+                                    val size = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                                    android.graphics.BitmapFactory.decodeFile(file.path,size)
+                                    if (size.outWidth <= 0) "Файл недоступен" else
+                                        "${file.extension.uppercase()} · ${size.outWidth} × ${size.outHeight} · " +
+                                            android.text.format.Formatter.formatShortFileSize(ime,file.length())
+                                }
+                            }
+                            Text(info,Modifier.padding(horizontal = 14.dp),style = MaterialTheme.typography.labelMedium)
+                        }
                         if (open) Row(Modifier.horizontalScroll(rememberScrollState())) {
                             TextButton({
                                 ime.startActivity(Intent(ime,ClipEditor::class.java).putExtra("id",clip.id)
@@ -140,6 +201,9 @@ fun Clips(ime: Keyboard, area: Dp, query: String, search: () -> Unit, reset: () 
                             }) { Text(if (photo) "Папка" else "Изменить") }
                             TextButton({ ime.lifecycleScope.launch { dao.pin(clip.id) } }) {
                                 Text(if (clip.pinned) "Открепить" else "Закрепить")
+                            }
+                            folders.filter { it != clip.folder }.forEach { name ->
+                                TextButton({ ime.lifecycleScope.launch { dao.move(clip.id,name) } }) { Text("В папку «$name»") }
                             }
                             TextButton({ ime.lifecycleScope.launch { ime.removeClips(clip.id) } }) { Text("Удалить") }
                         }

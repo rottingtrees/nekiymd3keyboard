@@ -107,6 +107,7 @@ public final class KeyboardCheck extends Instrumentation {
             checkGlide();
             checkMemoryPressure();
             checkPrivateChat();
+            checkSmartClipboard();
             checkProtectedClipboard();
             openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
             tap(boardControl("?123"));
@@ -224,9 +225,47 @@ public final class KeyboardCheck extends Instrumentation {
                 .setPrimaryClip(android.content.ClipData.newPlainText("Neki",value)));
     }
 
+    private void checkSmartClipboard() {
+        openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
+        String message = "Код подтверждения Neki: 031-829";
+        setClipboard(message);
+        tap(boardControl("Вставить код"));
+        expectEditor("031829");
+        String link = "https://example.org/neki-test";
+        String note = "Neki ordinary note";
+        setClipboard(link);
+        waitFor("link stored",() -> hasRoomClip(link) ? Boolean.TRUE : null);
+        setClipboard(note);
+        waitFor("note stored",() -> hasRoomClip(note) ? Boolean.TRUE : null);
+        setClipboard(link);
+        SystemClock.sleep(1500);
+        require(hasRoomClip(note,java.util.Arrays.asList(message,"031829")),"Missing control");
+        java.io.File file = getTargetContext().getDatabasePath("history.db");
+        try (android.database.sqlite.SQLiteDatabase db = android.database.sqlite.SQLiteDatabase.openDatabase(
+                file.getPath(),null,android.database.sqlite.SQLiteDatabase.OPEN_READONLY);
+                android.database.Cursor rows = db.rawQuery("SELECT count(*),max(Clip.created) FROM Clip " +
+                "JOIN Part ON Clip.id=Part.owner WHERE CAST(Part.bytes AS TEXT)=?",new String[]{link})) {
+            require(rows.moveToFirst() && rows.getInt(0) == 1,"Non-adjacent clipboard duplicate");
+            require(rows.getLong(1) == android.database.DatabaseUtils.longForQuery(db,
+                    "SELECT max(created) FROM Clip",null),"Repeated text did not move to the top");
+        }
+        tap(boardControl("Буфер обмена"));
+        boardControl(note);
+        tap(boardControl("Ссылки"));
+        boardControl(link);
+        refreshNodes();
+        require(find(keyboard(),n -> note.equals(String.valueOf(n.getText()))) == null,"Note in link category");
+        tap(boardControl(link));
+        expectEditor("031829" + link);
+    }
+
     private void checkProtectedClipboard() {
         int text = android.text.InputType.TYPE_CLASS_TEXT;
         openTypedField(text,0);
+        setClipboard("Ваш код входа 091563");
+        SystemClock.sleep(500);
+        setClipboard("007421");
+        SystemClock.sleep(500);
         setClipboard("Neki public control");
         SystemClock.sleep(1400);
         openTypedField(text,android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
@@ -256,7 +295,7 @@ public final class KeyboardCheck extends Instrumentation {
         boardControl("Neki public control");
         refreshNodes();
         List<String> protectedItems = java.util.Arrays.asList("Neki private example","Neki sensitive example",
-                "Neki password example","Neki silent example");
+                "Neki password example","Neki silent example","Ваш код входа 091563","007421");
         require(find(keyboard(),n -> protectedItems.contains(String.valueOf(n.getText()))) == null,
                 "Unexpected protected clipboard item");
         // A hidden or offscreen row is still a privacy failure.
@@ -1772,7 +1811,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("2.2.7");
+        clickText("2.2.8");
         waitFor("change log",() -> text("Что нового"));
         clickText("Проверить подпись APK");
         waitFor("installed certificate",() -> {

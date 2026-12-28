@@ -31,6 +31,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     private val stamps by lazy { getSharedPreferences("clipboard-state",MODE_PRIVATE) }
     private var pendingShot: Pair<Clip,Long>? = null
     private var showingShot = false
+    private var showingCode = false
     private val shots by lazy {
         ScreenshotWatcher(this,lifecycleScope) { clip,time ->
             pendingShot = clip to time
@@ -310,6 +311,26 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         val data = safeClip() ?: return
         val timestamp = data.description.timestamp
         val text = clipText(data)
+        // Classify before scheduling any history write, including for clips with attachments.
+        if (text.length > 4096) {
+            lifecycleScope.launch {
+                val sensitive = withContext(Dispatchers.Default) { clipboardCode(text) != null }
+                if (!sensitive && recording && safeClip()?.description?.timestamp == timestamp)
+                    captureContent(data,text,timestamp)
+            }
+            return
+        }
+        val code = clipboardCode(text)
+        if (code != null) {
+            recordedAt = timestamp
+            copiedImage = ""
+            if (code.isNotEmpty()) offerClip(timestamp,"Вставить код","",code = true)
+            return
+        }
+        captureContent(data,text,timestamp)
+    }
+
+    private fun captureContent(data: ClipData,text: String,timestamp: Long) {
         val images = if (prefs?.get(clipImages) == true && data.description.hasMimeType("image/*"))
             (0 until data.itemCount).mapNotNull { data.getItemAt(it).uri }.distinct() else emptyList()
         if (timestamp != recordedAt || timestamp == 0L) {
@@ -321,8 +342,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
                         var stored = false
                         if (text.isNotEmpty()) {
                             try {
-                                withContext(Dispatchers.IO) { history.save(text) }
-                                stored = true
+                                stored = withContext(Dispatchers.IO) { history.save(text) != 0L }
                             } catch (_: android.database.sqlite.SQLiteException) {
                                 if (active) android.widget.Toast.makeText(this@Keyboard,
                                     "Не удалось сохранить текст в истории",android.widget.Toast.LENGTH_SHORT).show()
@@ -357,10 +377,11 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         offerClip(time,"Снимок экрана",clip.image,true)
     }
 
-    private fun offerClip(timestamp: Long,label: String,image: String,shot: Boolean = false) {
+    private fun offerClip(timestamp: Long,label: String,image: String,shot: Boolean = false,code: Boolean = false) {
         if (!active || !policy.history || !recording || prefs?.enabled(10) != true) return
         if (System.currentTimeMillis() - timestamp !in 0L..119999L || (!shot && timestamp == dismissedTimestamp)) return
         showingShot = shot
+        showingCode = code
         previewTimestamp = timestamp
         previewImage = image
         pastePreview = label
@@ -382,6 +403,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     fun paste() {
         val image = previewImage
         val shot = showingShot
+        val code = showingCode
         dismissPaste()
         if (!policy.history || !recording) return
         if (shot) {
@@ -390,7 +412,12 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         }
         val data = safeClip() ?: return
         if (data.description.timestamp != previewTimestamp) return
-        if (image.isNotEmpty()) insertImage(image) else send(clipText(data))
+        if (image.isNotEmpty()) insertImage(image)
+        else {
+            val text = clipText(data)
+            if (code) clipboardCode(text)?.takeIf { it.isNotEmpty() }?.let { send(it) }
+            else if (text.isNotEmpty()) send(text)
+        }
     }
 
     override fun onCreateInputView(): View {
