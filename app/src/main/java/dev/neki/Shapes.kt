@@ -19,7 +19,21 @@ internal val cornerDefaults = listOf(42,12,30,4)
 // Each entry maps a destination corner to its old position, clockwise from top left.
 internal enum class CornerTransform(val source: List<Int>) {
     CLOCKWISE(listOf(3,0,1,2)),
-    MIRROR(listOf(1,0,3,2))
+    MIRROR(listOf(1,0,3,2)),
+    FLIP_VERTICAL(listOf(3,2,1,0))
+}
+
+// Templates expand to ordinary corner values so old theme files stay compatible.
+internal enum class CornerTemplate(val title: String, val sizes: List<Int>, val cuts: Int) {
+    PILLOW("Подушечка",listOf(35,35,35,35),0),
+    DIAGONAL("Диагональ",listOf(42,12,42,12),5),
+    TAG("Ярлык",listOf(10,32,32,10),6)
+}
+
+internal fun MutablePreferences.applyCorners(template: CornerTemplate) {
+    corners.forEachIndexed { i,key -> this[key] = template.sizes[i] }
+    this[cutCorners] = template.cuts
+    this[cornerType] = if (template.cuts == 0) 0 else 2
 }
 
 internal fun MutablePreferences.transformCorners(transform: CornerTransform) {

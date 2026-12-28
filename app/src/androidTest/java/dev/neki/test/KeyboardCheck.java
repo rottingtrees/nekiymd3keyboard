@@ -1676,7 +1676,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("2.1");
+        clickText("2.1.0");
         waitFor("change log",() -> text("Что нового"));
         clickText("Проверить подпись APK");
         waitFor("installed certificate",() -> {
@@ -1712,6 +1712,10 @@ public final class KeyboardCheck extends Instrumentation {
         waitFor("selected theme indicator",() -> described("Текущая тема"));
         clickText("Конструктор тем");
         waitFor("interactive paint preview",() -> text("Выберите клавишу или фон"));
+        tap(center(waitFor("type in preview",() -> described("Пробный набор"))));
+        waitFor("typing mode",() -> text("Нажмите любую букву"));
+        tap(center(waitFor("return to color picker",() -> described("Выбирать цвета"))));
+        waitFor("color mode",() -> text("Выберите клавишу или фон"));
         clickText("Микс");
         waitFor("style gallery",() -> described("Готовые стили"));
         // New looks are prepended. Compose only exposes visible cards to accessibility.

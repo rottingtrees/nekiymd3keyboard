@@ -48,6 +48,12 @@ class ThemeFilesTest {
             val data = mutablePreferencesOf(shapeKey to CUSTOM_SHAPE,cornerType to 2,cutCorners to mask)
             val values = listOf(0,8,24,50)
             corners.forEachIndexed { i,key -> data[key] = values[i] }
+            data.transformCorners(CornerTransform.FLIP_VERTICAL)
+            assertEquals(values.reversed(),corners.map { data[it] })
+            assertEquals(Integer.reverse(mask) ushr 28,data[cutCorners])
+            data.transformCorners(CornerTransform.FLIP_VERTICAL)
+            assertEquals(values,corners.map { data[it] })
+            assertEquals(mask,data[cutCorners])
             data.transformCorners(CornerTransform.CLOCKWISE)
             assertEquals(listOf(50,0,8,24),corners.map { data[it] })
             assertEquals(((mask shl 1) and 15) or (mask shr 3),data[cutCorners])
@@ -66,6 +72,20 @@ class ThemeFilesTest {
         defaults.transformCorners(CornerTransform.CLOCKWISE)
         assertEquals(listOf(4,42,12,30),corners.map { defaults[it] })
         assertEquals(10,defaults[cutCorners])
+    }
+
+    @Test fun templatesRemainEditableAndPortable() {
+        val data = mutablePreferencesOf(shapeKey to CUSTOM_SHAPE, radius to 27)
+        for (template in CornerTemplate.entries) {
+            data.applyCorners(template)
+            assertEquals(template.sizes,corners.map { data[it] })
+            assertEquals(template.cuts,data[cutCorners])
+            assertEquals(if (template.cuts == 0) 0 else 2,data[cornerType])
+            data[corners[0]] = 17
+            val copy = ThemeFiles.decode(ThemeFiles.encode(data))
+            assertEquals(data,copy)
+            assertEquals(27,copy[radius])
+        }
     }
 
     @Test fun presetShapesAndThemesRemainValid() {

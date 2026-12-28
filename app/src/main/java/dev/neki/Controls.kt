@@ -40,11 +40,12 @@ private fun PreviewBoard(p: androidx.datastore.preferences.core.Preferences,pick
     var upper by remember { mutableStateOf(false) }
     val langs = remember(p[languageOrder]) { Language.enabled(p[languageOrder]) }
     var index by remember(langs) { mutableIntStateOf(0) }
-    val layout = remember(p,index) { p.layoutFor(langs[index]) }
+    val lang = langs[index]
+    val layout = remember(lang,p[rowKeys.getValue(lang)]) { p.layoutFor(lang) }
     val latin = layout.language.latin
     var layer by remember { mutableIntStateOf(0) }
     val numbers = layer != 0
-    val rows = if (numbers) symbolRows(layer,layout.language) else layout.rows
+    val rows = remember(layer,layout) { if (numbers) symbolRows(layer,lang) else layout.rows }
     val size = (p[height] ?: DEFAULT_ROW_HEIGHT).dp
     fun type(value: String) {
         if (pick != null) { pick(PaintPart.KEY); return }
@@ -134,6 +135,7 @@ fun Editor.KeyEditor() {
             if (chosen == CUSTOM_SHAPE) {
                 TextButton({ change { transformCorners(CornerTransform.CLOCKWISE) } }) { Text("Повернуть на 90°") }
                 TextButton({ change { transformCorners(CornerTransform.MIRROR) } }) { Text("Отразить по горизонтали") }
+                TextButton({ change { transformCorners(CornerTransform.FLIP_VERTICAL) } }) { Text("Отразить по вертикали") }
             }
         }
         if (chosen == CUSTOM_SHAPE) {
@@ -146,6 +148,17 @@ fun Editor.KeyEditor() {
                     Options(listOf("Дуга","Срез"),if (mask and bit == 0) 0 else 1) { choice ->
                         save(cutCorners,if (choice == 0) mask and bit.inv() else mask or bit)
                     }
+                }
+            }
+            Text("Шаблоны углов",style = MaterialTheme.typography.titleSmall)
+            Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                CornerTemplate.entries.forEach { template ->
+                    val outline = remember(template) {
+                        val values = androidx.datastore.preferences.core.mutablePreferencesOf().apply { applyCorners(template) }
+                        keyOutline(CUSTOM_SHAPE,0,values)
+                    }
+                    AssistChip(onClick = { change { applyCorners(template) } },label = { Text(template.title) },
+                        leadingIcon = { Box(Modifier.size(18.dp).background(c.primary,outline)) })
                 }
             }
             TextButton({ change { corners.forEach { remove(it) }; remove(cornerType); remove(cutCorners) } }) { Text("Сбросить углы") }

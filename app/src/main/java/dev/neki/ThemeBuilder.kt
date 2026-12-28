@@ -62,8 +62,11 @@ internal fun ThemeBuilder(active: Editor,reveal: ThemeReveal,close: () -> Unit) 
             history.record(history.current.toMutablePreferences().apply(block))
         }
     }
+    val tabs = remember { listOf("Цвет","Микс","Клавиши","Фон","Шрифты","Частицы","Нажатия") }
+    val positions = List(tabs.size) { rememberScrollState() }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var part by rememberSaveable { mutableStateOf(PaintPart.KEY) }
+    var typing by rememberSaveable { mutableStateOf(false) }
     var before by remember { mutableStateOf(false) }
     var discard by rememberSaveable { mutableStateOf(false) }
     val dirty = original != current
@@ -91,10 +94,15 @@ internal fun ThemeBuilder(active: Editor,reveal: ThemeReveal,close: () -> Unit) 
                 }
                 val look = if (before) active.p else editor.draft
                 NekiTheme(look) {
-                    LivePreview(look,previewHeight,if (tab == 0 && !before) ({ selected -> part = selected }) else null)
+                    LivePreview(look,previewHeight,if (tab == 0 && !before && !typing) ({ selected -> part = selected }) else null)
                 }
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),verticalAlignment = Alignment.CenterVertically) {
                     FilterChip(before,{ before = !before },{ Text(if (before) "До · вернуть эскиз" else "Сравнить") })
+                    if (tab == 0 && !before) {
+                        IconToggleButton(checked = typing,onCheckedChange = { typing = it }) {
+                            Glyph(R.drawable.ic_keyboard,if (typing) "Выбирать цвета" else "Пробный набор")
+                        }
+                    }
                     Spacer(Modifier.weight(1f))
                     Button({
                         active.applyTheme { ThemeFiles.apply(this,current) }
@@ -104,9 +112,9 @@ internal fun ThemeBuilder(active: Editor,reveal: ThemeReveal,close: () -> Unit) 
                 if (before) {
                     Note("Сейчас показана действующая тема. Черновик сохранён до выхода из конструктора.")
                 } else {
-                    Options(listOf("Цвет","Микс","Клавиши","Фон","Шрифты","Частицы","Нажатия"),tab) { tab = it }
+                    Options(tabs,tab) { tab = it }
                     key(tab) {
-                        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
+                        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(positions[tab])
                             .padding(horizontal = 16.dp,vertical = 8.dp),verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             with(editor) {
                                 when (tab) {
