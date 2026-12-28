@@ -4,6 +4,64 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SmartInputTest {
+    @Test fun directionAndLocationChangeOnlyPredictions() {
+        val d = LocalDictionary(WordIndex(listOf("работа","работу","работе"),LetterLayout(Language.RU)))
+        for ((stem,word) in mapOf("Я иду на " to "работу","Она была на " to "работе",
+            "Мы едем в " to "школу","Я сижу в " to "школе","Идём на вс" to "встречу",
+            "Были на вс" to "встрече","Поеду в ма" to "магазин","Был в ма" to "магазине")) {
+            assertEquals(stem,word,d.suggest(stem).words.first())
+        }
+        for (stem in listOf("иду, на ","иду. на ","иду\nна ","@иду на ","иду  на ")) {
+            assertFalse(stem,"работу" in d.suggest(stem).words)
+        }
+        assertTrue(d.suggest("Иду на ",predict = false).words.isEmpty())
+        assertNull(d.suggest("Иду на работе",autoCorrect = true).correction)
+        d.learnedNext = mapOf("иду на" to listOf("танцы"))
+        assertEquals("танцы",d.suggest("Иду на ").words.first())
+    }
+
+    @Test fun pluralAndNegatedVerbsAreOptionalAndUndoable() {
+        for ((source,result) in mapOf("Они учиться" to "Они учатся","Они вернуться " to "Они вернутся",
+            "Они не бояться" to "Они не боятся","Он не стараться" to "Он не старается",
+            "Можно не торопится" to "Можно не торопиться","Хотят встретятся" to "Хотят встретиться")) {
+            val offer = requireNotNull(phraseSuggestion(source)) { source }
+            assertEquals(source,offer.before + offer.original)
+            assertEquals(result + " ",offer.before + offer.committed)
+        }
+        for (text in listOf("Они учатся","Они не вернутся","Они будут учиться","@они не учиться",
+            "Они, не учиться","Не торопиться","Он\nне учиться","Могу не торопиться")) {
+            assertNull(text,phraseSuggestion(text))
+        }
+    }
+
+    @Test fun typedCorrectionsNeedTwoExplicitChoicesAndStayOutOfPrivateFields() {
+        val en = Language.EN
+        val d = LocalDictionary(WordIndex(listOf("painting","planting","thank","tank"),LetterLayout(en)))
+        assertTrue(d.typedEdit("Panting","Planting"))
+        for (prefix in listOf("plan","planti","planting","PLantng","текст","")) {
+            assertFalse(prefix,d.typedEdit(prefix,"planting"))
+        }
+        val first = learnChoice(emptySet(),en,"Panting","Planting")
+        assertTrue(nextWords(first,en).isEmpty())
+        val twice = learnChoice(first,en,"panting","planting")
+        assertTrue(nextWords(twice,Language.RU).isEmpty())
+        d.typedChoices = nextWords(twice,en)
+        assertEquals("Planting",d.suggest("Panting").words.first())
+        assertNull(d.automaticCorrection("panting"))
+        assertTrue(d.builtIn.typedChoices.isEmpty())
+        assertFalse("panting" in nextWords(learnChoice(twice,en,"planting","panting"),en))
+        assertTrue(d.typedEdit("tahnk","tank"))
+        assertEquals("thank",d.automaticCorrection("tahnk"))
+        d.typedChoices = mapOf("tahnk" to listOf("tank"))
+        val hints = d.suggest("Tahnk",autoCorrect = true)
+        assertEquals("Tank",hints.words.first())
+        assertNull(hints.correction)
+        assertNull(d.automaticCorrection("Tahnk"))
+        assertEquals("thank",d.builtIn.automaticCorrection("tahnk"))
+        d.typedChoices = emptyMap()
+        assertEquals("thank",d.automaticCorrection("tahnk"))
+    }
+
     @Test fun fourWordPredictionsRequireRepetitionAndRespectBoundaries() {
         val ru = Language.RU
         val context = LearningContext("сегодня").advance("я").advance("иду").advance("на")

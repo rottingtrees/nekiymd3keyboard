@@ -170,6 +170,7 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
     private val language = index.layout?.language
     @Volatile var conversion: LayoutConversion? = null
     @Volatile var swipeChoices: Map<String,List<String>> = emptyMap()
+    @Volatile var typedChoices: Map<String,List<String>> = emptyMap()
     @Volatile var learnedNext: Map<String,List<String>> = emptyMap()
     private fun neighbour(a: Char,b: Char) = index.layout?.near(a,b) ?: (b in adjacent[a].orEmpty())
     private val rank get() = index.rank
@@ -272,6 +273,14 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         else automaticCorrection(word,level,before,null)
 
     private fun automaticCorrection(word: String, level: Int, before: String, next: Continuations?,
+                                    edits: List<Pair<String,Edit>>? = null): String? {
+        val fix = automaticCandidate(word,level,before,next,edits) ?: return null
+        if (typedChoices.isEmpty()) return fix
+        val preferred = preferredEdit(word.lowercase(),word,before)
+        return fix.takeIf { preferred == null || preferred.equals(it,true) }
+    }
+
+    private fun automaticCandidate(word: String, level: Int, before: String, next: Continuations?,
                                     edits: List<Pair<String,Edit>>? = null): String? {
         if (word.length !in 2..24 || word.drop(1).any(Char::isUpperCase)) return null
         val key = word.lowercase()
@@ -471,6 +480,20 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         }
     }
 
+    // A completion of a prefix is not an edit. Only learn close alternatives
+    // explicitly picked for a word typed in full in this editor.
+    internal fun typedEdit(from: String,to: String): Boolean =
+        from.length in 4..18 && to.length in 4..18 && from.drop(1).none(Char::isUpperCase) &&
+            language?.accepts(from) == true && language.accepts(to) &&
+            contextMatch(from.lowercase(),to.lowercase())
+
+    private fun preferredEdit(key: String,prefix: String,before: String): String? {
+        val choice = typedChoices[key]?.firstOrNull() ?: return null
+        if (key in personalIndex || key in learned || !canCorrect(before,prefix) ||
+            prefix.drop(1).any(Char::isUpperCase)) return null
+        return choice
+    }
+
     override fun correct(word: String) = correction(word,allowNeighbour = true)
 
     private fun correction(word: String, allowNeighbour: Boolean): String? {
@@ -564,6 +587,7 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
             context.takeIf { predict && stem.endsWith(' ') },edits) else null
         val correction = automatic ?: if (edits == null) correct(prefix) else manualHint(prefix,key,edits)
         local[key]?.takeIf { it != prefix && it.any(Char::isUpperCase) }?.let { result.add(it) }
+        preferredEdit(key,prefix,before)?.let { add(it) }
         alternative?.let { add(it) }
         automatic?.let { add(it) }
         if (key !in local && key !in learned) chatBase(key)?.let { add(it) }
@@ -714,13 +738,25 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         val history = learnedNext
         val longer = if (last >= 2 && context.endsWith(triple)) history[triple] else null
         val shorter = if (last >= 1 && context.endsWith(pair)) history[pair] else null
+        // Case after в/на depends on movement versus location. Only rank
+        // suggestions, and never bridge punctuation or an address boundary.
+        val places = if (language == Language.RU && last >= 1 && previous in placeForms &&
+            context.endsWith(pair) && canCorrect(context,pair)) {
+            val verb = words[last-1]
+            when (verb) {
+                in motion -> placeForms.getValue(previous).first
+                in location -> placeForms.getValue(previous).second
+                else -> emptyList()
+            }
+        } else emptyList()
         val priority = when {
             longer != null && shorter != null -> (longer + shorter).distinct()
             longer != null -> longer
             shorter != null -> shorter
             else -> conversational ?: if (options.isEmpty()) chat.orEmpty() else emptyList()
         }
-        return Continuations(options,specific?.size ?: 0,priority)
+        return Continuations(options,specific?.size ?: 0,
+            if (places.isEmpty()) priority else (priority + places).distinct())
     }
 
     private fun sameAlphabet(first: String, second: String): Boolean =
@@ -842,6 +878,13 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
                 }
             }
         }
+
+        private val motion = setOf("иду","идёшь","идешь","идёт","идет","идём","идем","идут",
+            "еду","едешь","едет","едем","едут","поеду","поедем","пойду","пойдём","пойдем")
+        private val location = setOf("был","была","были","нахожусь","находится","находимся","сижу","сидим")
+        private val placeForms = mapOf(
+            "на" to (listOf("работу","встречу","учёбу") to listOf("работе","встрече","учёбе")),
+            "в" to (listOf("школу","магазин","офис") to listOf("школе","магазине","офисе")))
 
         val phrases = """
             я уже почти:дома приехал закончила

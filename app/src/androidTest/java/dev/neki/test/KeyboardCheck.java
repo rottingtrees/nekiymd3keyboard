@@ -1134,8 +1134,15 @@ public final class KeyboardCheck extends Instrumentation {
         openTypedField(textType,android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         for (String key : new String[]{"н","к","Русский"}) tap(boardControl(key));
         expectEditor("Ну ");
+        for (int repeat = 0; repeat < 2; repeat++) {
+            openTypedField(textType,0);
+            for (String key : new String[]{"п","р","и","в","т","е"}) tap(boardControl(key));
+            tap(boardControl("Привет"));
+            expectEditor("Привет ");
+        }
         openLearningSettings();
-        waitFor("one learned word",() -> text("Выучено слов: 1"));
+        waitFor("two learned words",() -> text("Выучено слов: 2"));
+        waitFor("typed correction",() -> text("При наборе: 1"));
         waitFor("learned phrase and rejection",() -> text("Фраз: 1 · Исключений: 1"));
         clickText("Очистить выученное");
         AccessibilityNodeInfo confirm = waitFor("clear dialog button",() -> {
@@ -1147,6 +1154,7 @@ public final class KeyboardCheck extends Instrumentation {
         });
         require(confirm.performAction(AccessibilityNodeInfo.ACTION_CLICK),"Clear was not confirmed");
         waitFor("no learned words",() -> text("Выучено слов: 0"));
+        waitFor("cleared typed corrections",() -> text("При наборе: 0"));
         waitFor("cleared personalization",() -> text("Фраз: 0 · Исключений: 0"));
         clickText(toggle);
         Bundle data = new Bundle();
@@ -1278,6 +1286,15 @@ public final class KeyboardCheck extends Instrumentation {
         expectEditor("Нужно учиться ");
         tap(boardControl("Удалить"));
         expectEditor("Нужно учится");
+        openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0,"Они не бояться");
+        tap(boardControl("не боятся"));
+        expectEditor("Они не боятся ");
+        tap(boardControl("Удалить"));
+        expectEditor("Они не бояться");
+        openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0,"Я иду на ");
+        boardControl("работу");
+        openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0,"Я был на ");
+        boardControl("работе");
         openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0,"Из за");
         tap(boardControl("Из-за"));
         expectEditor("Из-за ");
@@ -1700,7 +1717,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("2.2.3");
+        clickText("2.2.4");
         waitFor("change log",() -> text("Что нового"));
         clickText("Проверить подпись APK");
         waitFor("installed certificate",() -> {

@@ -141,13 +141,20 @@ private val finiteForms = mapOf(
     "вернуться" to "вернётся","встретиться" to "встретится","остаться" to "останется",
     "готовиться" to "готовится","торопиться" to "торопится","бояться" to "боится",
     "надеяться" to "надеется","начаться" to "начнётся","закончиться" to "закончится")
+private val pluralForms = mapOf(
+    "учиться" to "учатся","нравиться" to "нравятся","получиться" to "получатся",
+    "заниматься" to "занимаются","стараться" to "стараются","смеяться" to "смеются",
+    "вернуться" to "вернутся","встретиться" to "встретятся","остаться" to "останутся",
+    "готовиться" to "готовятся","торопиться" to "торопятся","бояться" to "боятся",
+    "надеяться" to "надеются","начаться" to "начнутся","закончиться" to "закончатся")
 private val infinitives = buildMap {
+    for ((infinitive,plural) in pluralForms) put(plural,infinitive)
     for ((infinitive,finite) in finiteForms) {
         put(finite,infinitive)
         put(finite.replace('ё','е'),infinitive)
     }
 }
-private val modalWords = setOf("нужно","надо","можно","нельзя","пора","хочу","хочет","хотим",
+private val modalWords = setOf("нужно","надо","можно","нельзя","пора","хочу","хочет","хотим","хотят","хочешь","хотите","будешь","будете","можешь","можем","можете",
     "должен","должна","должны","буду","будет","будем","будут","может","могу","могут")
 
 internal fun phraseSuggestion(text: String): Correction? {
@@ -166,7 +173,15 @@ internal fun phraseSuggestion(text: String): Correction? {
         pair.drop(1).any(Char::isUpperCase) -> return null
         key in spacedCompounds -> pair.first() + spacedCompounds.getValue(key).drop(1)
         else -> {
-            val forms = when (key.substringBefore(' ')) {
+            var subject = key.substringBefore(' ')
+            if (subject == "не" && start >= 2 && text[start-1] == ' ') {
+                val stem = text.substring(maxOf(0,start-12),start-1)
+                subject = stem.takeLastWhile(Char::isLetter)
+                if (!canCorrect(stem,subject)) return null
+                subject = subject.lowercase()
+            }
+            val forms = when (subject) {
+                "они" -> pluralForms
                 "он","она","оно" -> finiteForms
                 in modalWords -> infinitives
                 else -> return null

@@ -452,7 +452,7 @@ private fun Editor.LearningSettings() {
     val enabled = stored[learningEnabled] == true
     val storedWords = remember(stored) { wordKeys.flatMap { stored[it].orEmpty() }.toSet() }
     val count = remember(storedWords) { learnedEntries(storedWords).size }
-    val patterns = listOf(learnedPairs,learnedPhrases,learnedRejections,learnedLongPhrases,learnedSwipeChoices)
+    val patterns = listOf(learnedPairs,learnedPhrases,learnedRejections,learnedLongPhrases,learnedSwipeChoices,learnedTypedChoices)
     val learnedPatterns = remember(stored) {
         patterns.map { key -> learnedPatternCount(stored[key].orEmpty()) }
     }
@@ -468,10 +468,10 @@ private fun Editor.LearningSettings() {
         Text("Выучено слов: $count",style = MaterialTheme.typography.labelLarge)
         Text("Пар слов: ${learnedPatterns[0]} · Фраз: ${learnedPatterns[1]+learnedPatterns[3]} · Исключений: ${learnedPatterns[2]}",
             style = MaterialTheme.typography.bodyMedium)
-        Text("Предпочтений свайпа: ${learnedPatterns[4]}",style = MaterialTheme.typography.bodyMedium)
+        Text("Предпочтений свайпа: ${learnedPatterns[4]} · При наборе: ${learnedPatterns[5]}",style = MaterialTheme.typography.bodyMedium)
         TextButton({ confirm = true },enabled = storedWords.isNotEmpty() || patterns.any { !stored[it].isNullOrEmpty() }) { Text("Очистить выученное",Modifier.searchAnchor("Очистить выученное")) }
     }
-    Note("Завершайте слова пробелом или выбирайте подсказки. После двух повторов Neki запомнит слово или сочетание из двух, трёх или четырёх слов. Дважды отмените одну замену в разных сеансах ввода, чтобы она больше не применялась автоматически. Если дважды выбрать одно и то же исправление свайпа, оно получит приоритет при близких вариантах. Траектории не сохраняются. Обучение хранится только на устройстве и не входит в резервную копию.")
+    Note("Завершайте слова пробелом или выбирайте подсказки. После двух повторов Neki запомнит слово или сочетание из двух, трёх или четырёх слов. Дважды отмените одну замену в разных сеансах ввода, чтобы она больше не применялась автоматически. Если дважды выбрать одно и то же исправление свайпа, оно получит приоритет при близких вариантах. При обычном наборе дважды выберите одно исправление опечатки, чтобы видеть его первым в подсказках. Траектории не сохраняются. Обучение хранится только на устройстве и не входит в резервную копию.")
     if (confirm) {
         AlertDialog(onDismissRequest = { confirm = false },title = { Text("Очистить выученное?") },
             text = { Text("Выученные слова, фразы и исключения автозамены будут удалены. Слова, добавленные вручную, сохранятся.") },

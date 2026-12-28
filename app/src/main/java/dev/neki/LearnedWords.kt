@@ -52,7 +52,7 @@ internal fun learnPair(entries: Set<String>, language: Language, left: String, r
 
 // Learn only a pair of competing spellings after a successful manual
 // replacement. Reversing the choice removes the old preference immediately.
-internal fun learnSwipeChoice(entries: Set<String>,language: Language,from: String,to: String): Set<String> {
+internal fun learnChoice(entries: Set<String>,language: Language,from: String,to: String): Set<String> {
     if (from.length !in 2..24 || to.length !in 2..24 || from.equals(to,true) ||
         !language.accepts(from) || !language.accepts(to)) return entries
     val reverse = ":${language.code}:${to.lowercase()}:${from.lowercase()}"

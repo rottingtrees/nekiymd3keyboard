@@ -51,18 +51,18 @@ class GlideTest {
         val layout = LetterLayout(lang)
         val d = LocalDictionary(WordIndex(listOf("to","too","two","today"),layout))
         val trace = "to".map { layout.center(it)!! }
-        val first = learnSwipeChoice(emptySet(),lang,"To","Too")
+        val first = learnChoice(emptySet(),lang,"To","Too")
         assertTrue(nextWords(first,lang).isEmpty())
-        val repeated = learnSwipeChoice(first,lang,"to","too")
+        val repeated = learnChoice(first,lang,"to","too")
         assertTrue(nextWords(repeated,Language.RU).isEmpty())
         d.swipeChoices = nextWords(repeated,lang)
         assertEquals("too",d.glide(trace,false,"").first())
         assertEquals("to",d.builtIn.glide(trace,false,"").first())
         assertEquals("to",d.publicGlide(trace,false))
         assertEquals("today",d.glide("today".map { layout.center(it)!! },false,"").first())
-        assertSame(repeated,learnSwipeChoice(repeated,lang,"a@b","abc"))
-        assertSame(repeated,learnSwipeChoice(repeated,lang,"to","TO"))
-        assertTrue(nextWords(learnSwipeChoice(repeated,lang,"too","to"),lang).isEmpty())
+        assertSame(repeated,learnChoice(repeated,lang,"a@b","abc"))
+        assertSame(repeated,learnChoice(repeated,lang,"to","TO"))
+        assertTrue(nextWords(learnChoice(repeated,lang,"too","to"),lang).isEmpty())
     }
 
     @Test fun compactingLongGesturesKeepsSparseReversals() {
