@@ -307,7 +307,7 @@ fun Editor.InputPage() {
             }
         }
     }
-    Note("Ведите по буквам и отпустите палец. Автопробел перед запятой или точкой убирается сам. Чтобы кнопка удаления стирала только пробел, отключите удаление свайп-слова одним нажатием. Если точного совпадения нет, Neki подберёт похожее слово или введёт буквы по траектории. Для выбора другого варианта включите подсказки. При свайп-вводе обычная буква подтверждается при отпускании или следующем касании.")
+    Note("Ведите по буквам и отпустите палец. Для двойной буквы можно сделать маленький круг на клавише. Автопробел перед запятой или точкой убирается сам. Чтобы кнопка удаления стирала только пробел, отключите удаление свайп-слова одним нажатием. Если точного совпадения нет, Neki подберёт похожее слово или введёт буквы по траектории. Для выбора другого варианта включите подсказки. При свайп-вводе обычная буква подтверждается при отпускании или следующем касании.")
     SectionTitle("Печать")
     Group {
         Toggle(8)
@@ -452,7 +452,7 @@ private fun Editor.LearningSettings() {
     val enabled = stored[learningEnabled] == true
     val storedWords = remember(stored) { wordKeys.flatMap { stored[it].orEmpty() }.toSet() }
     val count = remember(storedWords) { learnedEntries(storedWords).size }
-    val patterns = listOf(learnedPairs,learnedPhrases,learnedRejections,learnedLongPhrases)
+    val patterns = listOf(learnedPairs,learnedPhrases,learnedRejections,learnedLongPhrases,learnedSwipeChoices)
     val learnedPatterns = remember(stored) {
         patterns.map { key -> learnedPatternCount(stored[key].orEmpty()) }
     }
@@ -468,9 +468,10 @@ private fun Editor.LearningSettings() {
         Text("Выучено слов: $count",style = MaterialTheme.typography.labelLarge)
         Text("Пар слов: ${learnedPatterns[0]} · Фраз: ${learnedPatterns[1]+learnedPatterns[3]} · Исключений: ${learnedPatterns[2]}",
             style = MaterialTheme.typography.bodyMedium)
+        Text("Предпочтений свайпа: ${learnedPatterns[4]}",style = MaterialTheme.typography.bodyMedium)
         TextButton({ confirm = true },enabled = storedWords.isNotEmpty() || patterns.any { !stored[it].isNullOrEmpty() }) { Text("Очистить выученное",Modifier.searchAnchor("Очистить выученное")) }
     }
-    Note("Завершайте слова пробелом или выбирайте подсказки. После двух повторов Neki запомнит слово или сочетание из двух, трёх или четырёх слов. Дважды отмените одну замену в разных сеансах ввода, чтобы она больше не применялась автоматически. Обучение хранится только на устройстве и не входит в резервную копию.")
+    Note("Завершайте слова пробелом или выбирайте подсказки. После двух повторов Neki запомнит слово или сочетание из двух, трёх или четырёх слов. Дважды отмените одну замену в разных сеансах ввода, чтобы она больше не применялась автоматически. Если дважды выбрать одно и то же исправление свайпа, оно получит приоритет при близких вариантах. Траектории не сохраняются. Обучение хранится только на устройстве и не входит в резервную копию.")
     if (confirm) {
         AlertDialog(onDismissRequest = { confirm = false },title = { Text("Очистить выученное?") },
             text = { Text("Выученные слова, фразы и исключения автозамены будут удалены. Слова, добавленные вручную, сохранятся.") },

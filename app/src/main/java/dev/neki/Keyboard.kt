@@ -119,6 +119,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         if (!learning) {
             target.learned = emptySet()
             target.learnedNext = emptyMap()
+            target.swipeChoices = emptyMap()
             hints = Hints()
             updateHints()
             return
@@ -126,16 +127,19 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         val lang = layout.language
         val state = learningState
         learnedJob = lifecycleScope.launch {
-            val (words,pairs) = withContext(Dispatchers.Default) {
+            val (words,pairs,choices) = withContext(Dispatchers.Default) {
                 val words = learnedEntries(state[lang.countsKey()].orEmpty()).filterTo(linkedSetOf(),lang::accepts)
                 val pairs = nextWords(state[learnedPairs].orEmpty(),lang) +
                     nextWords(state[learnedPhrases].orEmpty(),lang) +
                     nextWords(state[learnedLongPhrases].orEmpty(),lang)
-                if (words.toList() == target.learned.toList() && pairs == target.learnedNext) null else words to pairs
+                val choices = nextWords(state[learnedSwipeChoices].orEmpty(),lang)
+                if (words.toList() == target.learned.toList() && pairs == target.learnedNext &&
+                    choices == target.swipeChoices) null else Triple(words,pairs,choices)
             } ?: return@launch
             if (target !== dictionary || !learning) return@launch
             target.learned = words
             target.learnedNext = pairs
+            target.swipeChoices = choices
             updateHints()
         }
     }
@@ -852,7 +856,11 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
             autoSpacePending = replacement.endsWith(' ')
             lastGlide = swipe?.alternative(prefix,replacement)
             if (lastGlide != null) glideVersion = buffer.version
-            if (chosen && autoSpacePending) rememberCompletion(left,word)
+            val original = swipe?.replacementSuffix?.trimEnd()
+            if (chosen && autoSpacePending) rememberCompletion(left,word,original)
+            else if (original != null) saveLearning { state,lang ->
+                state[learnedSwipeChoices] = learnSwipeChoice(state[learnedSwipeChoices].orEmpty(),lang,original,word)
+            }
         }
     }
 
@@ -1100,10 +1108,13 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         lastSpace = now
     }
 
-    private fun rememberCompletion(left: LearningContext?, word: String) {
+    private fun rememberCompletion(left: LearningContext?, word: String, swipeOriginal: String? = null) {
         if (!learning || !allowHistory || word.length !in 1..32 || !layout.language.accepts(word)) return
         previousTyped = left?.advance(word) ?: LearningContext(word)
         saveLearning { state,lang ->
+            if (swipeOriginal != null) {
+                state[learnedSwipeChoices] = learnSwipeChoice(state[learnedSwipeChoices].orEmpty(),lang,swipeOriginal,word)
+            }
             val key = lang.countsKey()
             state[key] = learnWord(state[key].orEmpty(),word)
             if (left != null) {

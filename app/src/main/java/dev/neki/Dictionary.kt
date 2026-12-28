@@ -166,6 +166,7 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
     constructor(words: List<String>): this(WordIndex(words))
     private val language = index.layout?.language
     @Volatile var conversion: LayoutConversion? = null
+    @Volatile var swipeChoices: Map<String,List<String>> = emptyMap()
     @Volatile var learnedNext: Map<String,List<String>> = emptyMap()
     private fun neighbour(a: Char,b: Char) = index.layout?.near(a,b) ?: (b in adjacent[a].orEmpty())
     private val rank get() = index.rank
@@ -194,7 +195,7 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         val next = if (previous.isEmpty()) emptyList() else continuations(previous,context).predictions
         val local = personalIndex
         val known = learned
-        val result = Glide.decode(trace,ru,index,local.keys,known,next,index.predictions[previous].orEmpty())
+        val result = Glide.decode(trace,ru,index,local.keys,known,next,index.predictions[previous].orEmpty(),swipeChoices)
         if (local.isEmpty() && (language != Language.RU || result.none { it in RussianParticles.spellings })) return result
         return result.map { local[it] ?: if (it in known) it else swipeSpelling(it) }
     }

@@ -90,15 +90,15 @@ object Glide {
 
     // Sample once for the finger trace. Compare each candidate as it is sampled,
     // stopping as soon as its partial squared error cannot make the top three.
-    private inline fun sample(count: Int, length: Float, point: (Int) -> Knot,
+    private inline fun sample(count: Int, length: Float, point: (Int) -> Knot, samples: Int = 24,
                               visit: (Int,Float,Float) -> Unit) {
         var edge = 1
         var a = point(0)
         var b = point(1)
         var start = 0f
         var segment = a.distance(b)
-        for (i in 0 until 24) {
-            val target = length*i/23
+        for (i in 0 until samples) {
+            val target = length*i/(samples-1)
             while (edge < count-1 && (start+segment < target || segment == 0f)) {
                 start += segment
                 a = b
@@ -112,13 +112,15 @@ object Glide {
 
     fun decode(trace: List<Knot>, ru: Boolean, index: WordIndex, personal: Set<String>,
                learned: Set<String> = emptySet(), context: List<String> = emptyList(),
-               related: List<String> = emptyList()): List<String> {
+               related: List<String> = emptyList(),
+               preferences: Map<String,List<String>> = emptyMap()): List<String> {
         val layout = index.layout
         fun center(c: Char) = if (layout == null) Glide.center(c) else layout.center(c)
         fun accepts(c: Char) = if (layout == null) (c in 'a'..'z') != ru else layout.center(c) != null
         if (trace.size < 2) return emptyList()
         val raw = FloatArray(48)
-        val path = filtered(trace)
+        val loop = if (layout != null && trace.size >= 9) findLoop(trace,layout) else null
+        val path = filtered(loop?.path ?: trace)
         var length = 0f
         for (i in 1 until path.size) length += path[i].distance(path[i-1])
         if (!length.isFinite()) return emptyList()
@@ -127,7 +129,7 @@ object Glide {
         // A periodic gesture deliberately revisits the same turns. Crossed keys
         // between turns must not inflate the repeated unit on fast swipes.
         if (layout != null && trace.size >= 4) {
-            val literal = traceLetters(trace,layout,turnsOnly = true)
+            val literal = traceLetters(loop?.path ?: trace,layout,turnsOnly = true)
             if (literal != null && literal.length >= 4 && literal.length < 64) {
                 for (period in 2..literal.length / 2) {
                     if ((period until literal.length).all { literal[it] == literal[it-period] }) {
@@ -144,7 +146,7 @@ object Glide {
         }
         // A looser shape match is only used when the normal shortlist is empty.
         val limit = if (layout == null) 2.25f else 3.25f
-        val origin = trace.first()
+        val origin = path.first()
         val destination = path.last()
         // Preserve phrase order when two spellings have identical paths
         // (e.g. to/too). Corpus pairs are weaker than explicit continuations.
@@ -233,12 +235,114 @@ object Glide {
             return (best.take(2).map { it.first } + listOfNotNull(letters)).distinct()
         }
         while (best.last().second > 2.25f) best.removeAt(best.lastIndex)
-        return resolveEndings(best,path,layout)
+        val top = best.first()
+        if (best.size == 1 || top.second == -1f) return best.map { it.first }
+        // Keep the original cost scale for the dedicated reflexive ending check.
+        val reflexive = layout.language == Language.RU && best.any { (word,_) ->
+            word.endsWith("лось") || word.endsWith("лись") || word.endsWith("лась")
+        }
+        if (!reflexive && length >= 8f && top.second >= 0f &&
+            (layout.language == Language.RU || layout.language == Language.EN)) {
+            align(best,path,length,layout)
+        }
+        val result = resolveEndings(best,path,layout)
+        // A small loop over a doubled key is stronger evidence than frequency.
+        if (loop != null) {
+            val i = result.indexOfFirst { loop.double in it }
+            if (i > 0) result.add(0,result.removeAt(i))
+            if (i >= 0) return result
+        }
+        // Apply explicit choices only to close alternatives. Keep a strong
+        // contextual match or a resolved grammatical ending in first place.
+        if (preferences.isNotEmpty() && result.first() == best.first().first && result.first() !in context) {
+            val choices = preferences[result.first()] ?: return result
+            for (choice in choices) {
+                val i = result.indexOf(choice)
+                if (i > 0 && best[i].second-best[0].second <= .09f) {
+                    result.add(0,result.removeAt(i))
+                    break
+                }
+            }
+        }
+        return result
+    }
+
+    private class Loop(val path: List<Knot>,val double: String)
+
+    // Collapse a small closed turn before comparing word paths. Otherwise
+    // the extra distance distorts the entire trace, especially on short words.
+    private fun findLoop(trace: List<Knot>,layout: LetterLayout): Loop? {
+        for (start in 0 until trace.size-7) {
+            val origin = trace[start]
+            var left = origin.x
+            var right = left
+            var top = origin.y
+            var bottom = top
+            var area = 0f
+            for (end in start+1..minOf(trace.lastIndex,start+32)) {
+                val p = trace[end]
+                left = minOf(left,p.x)
+                right = maxOf(right,p.x)
+                top = minOf(top,p.y)
+                bottom = maxOf(bottom,p.y)
+                val width = right-left
+                val height = (bottom-top)*1.45f
+                if (width > 1.1f || height > 1.1f) break
+                val prev = trace[end-1]
+                area += (prev.x-origin.x)*(p.y-origin.y) - (prev.y-origin.y)*(p.x-origin.x)
+                if (end-start < 7 || width < .50f || height < .50f ||
+                    minOf(width,height) < .64f*maxOf(width,height) ||
+                    abs(area)*1.45f < width*height*1.31f || origin.distance(p) > .23f) continue
+                val center = Knot((left+right)*.5f,(top+bottom)*.5f)
+                val row = layout.rows[(center.y+.5f).toInt().coerceIn(0,layout.rows.lastIndex)]
+                val key = row.minBy { abs(layout.center(it)!!.x-center.x) }
+                val target = layout.center(key)!!
+                if (target.distance(center) > .32f) continue
+                val path = buildList {
+                    for (i in 0 until start) add(trace[i])
+                    add(target)
+                    for (i in end+1 until trace.size) add(trace[i])
+                }
+                if (path.size >= 2) return Loop(path,"$key$key")
+            }
+        }
+        return null
+    }
+
+    // Rounded turns shorten parts of the trace unevenly. Align just the
+    // finalists, allowing small changes in speed without skipping a turn.
+    private fun align(best: ArrayList<Pair<String,Float>>, path: List<Knot>, length: Float, layout: LetterLayout) {
+        val n = 48
+        val trace = FloatArray(n*2)
+        sample(path.size,length,{ path[it] },n) { i,x,y -> trace[i] = x; trace[i+1] = y }
+        val row = FloatArray(n+1)
+        for (k in best.indices) {
+            val (word,score) = best[k]
+            val model = pathLength(word,layout)
+            row.fill(Float.POSITIVE_INFINITY)
+            row[0] = 0f
+            sample(word.length,model,{ layout.center(word[it])!! },n) { i,x,y ->
+                val from = maxOf(0,i/2-5)
+                val to = minOf(n-1,i/2+5)
+                var diagonal = row[from]
+                row[from] = Float.POSITIVE_INFINITY
+                for (j in from..to) {
+                    val dx = trace[2*j]-x
+                    val dy = trace[2*j+1]-y
+                    val above = row[j+1]
+                    row[j+1] = dx*dx + dy*dy + minOf(diagonal,.08f + minOf(above,row[j]))
+                    diagonal = above
+                }
+            }
+            val shortfall = maxOf(0f,length-model)/length
+            best[k] = word to (score*.26f + row[n]/n + shortfall*.75f)
+        }
+        best.sortBy { it.second }
     }
 
     // Global path similarity can hide a short turn at the end of a long verb.
     // Compare the two actual vowel keys in the final part of the gesture.
-    private fun resolveEndings(matches: List<Pair<String,Float>>, path: List<Knot>, layout: LetterLayout): List<String> {
+    private fun resolveEndings(matches: List<Pair<String,Float>>, path: List<Knot>, layout: LetterLayout): MutableList<String> {
         val result = matches.mapTo(ArrayList(3)) { it.first }
         val top = result.first()
         if (layout.language != Language.RU || result.size < 2 || top.length < 6 ||

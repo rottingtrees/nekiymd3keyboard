@@ -50,6 +50,16 @@ internal fun learnPair(entries: Set<String>, language: Language, left: String, r
     return increment(entries,"${language.code}:${left.lowercase()}:${right.lowercase()}")
 }
 
+// Learn only a pair of competing spellings after a successful manual
+// replacement. Reversing the choice removes the old preference immediately.
+internal fun learnSwipeChoice(entries: Set<String>,language: Language,from: String,to: String): Set<String> {
+    if (from.length !in 2..24 || to.length !in 2..24 || from.equals(to,true) ||
+        !language.accepts(from) || !language.accepts(to)) return entries
+    val reverse = ":${language.code}:${to.lowercase()}:${from.lowercase()}"
+    val old = entries.firstOrNull { it.endsWith(reverse) }
+    return learnPair(if (old == null) entries else entries-old,language,from,to)
+}
+
 internal fun nextWords(entries: Set<String>, language: Language): Map<String,List<String>> {
     val prefix = "${language.code}:"
     return ranked(entries).filter { it.startsWith(prefix) }

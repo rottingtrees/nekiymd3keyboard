@@ -4,6 +4,56 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GlideTest {
+    @Test fun smallCircleChoosesDoubleLetterAndStraightPassKeepsDefault() {
+        val assets = listOf(java.io.File("src/main/assets"),java.io.File("app/src/main/assets")).first { it.isDirectory }
+        val raw = org.json.JSONObject(assets.resolve("words.json").readText())
+        for ((language,one,two) in listOf(Triple(Language.EN,"to","too"),Triple(Language.RU,"бал","балл"))) {
+            val layout = LetterLayout(language)
+            val d = LocalDictionary(WordIndex(commonWords(language,raw.getString(language.code)),layout))
+            val path = one.map { layout.center(it)!! }
+            assertEquals(one,d.publicGlide(path,!language.latin))
+            val end = path.last()
+            for (direction in listOf(1,-1)) {
+                val loop = (0..16).map {
+                    val angle = it * Math.PI / 8 * direction
+                    Knot(end.x+.36f*kotlin.math.cos(angle).toFloat(),end.y+.25f*kotlin.math.sin(angle).toFloat())
+                }
+                assertEquals(two,d.publicGlide(path + loop + end,!language.latin))
+            }
+            assertEquals(one,d.publicGlide(path + List(16) { end },!language.latin))
+            val repeated = if (language == Language.EN) listOf("book","still","hello") else listOf("класс","ванна","группа")
+            for (word in repeated) {
+                val keys = word.map { layout.center(it)!! }
+                val index = (1..word.lastIndex).first { word[it] == word[it-1] }
+                val k = keys[index]
+                val circle = (0..16).map {
+                    val angle = it * Math.PI / 8
+                    Knot(k.x+.36f*kotlin.math.cos(angle).toFloat(),k.y+.25f*kotlin.math.sin(angle).toFloat())
+                }
+                assertEquals(word,d.publicGlide(keys.take(index) + circle + keys.drop(index),!language.latin))
+            }
+        }
+    }
+
+    @Test fun onlyConfirmedAlternativesInfluenceAmbiguousSwipes() {
+        val lang = Language.EN
+        val layout = LetterLayout(lang)
+        val d = LocalDictionary(WordIndex(listOf("to","too","two","today"),layout))
+        val trace = "to".map { layout.center(it)!! }
+        val first = learnSwipeChoice(emptySet(),lang,"To","Too")
+        assertTrue(nextWords(first,lang).isEmpty())
+        val repeated = learnSwipeChoice(first,lang,"to","too")
+        assertTrue(nextWords(repeated,Language.RU).isEmpty())
+        d.swipeChoices = nextWords(repeated,lang)
+        assertEquals("too",d.glide(trace,false,"").first())
+        assertEquals("to",d.builtIn.glide(trace,false,"").first())
+        assertEquals("to",d.publicGlide(trace,false))
+        assertEquals("today",d.glide("today".map { layout.center(it)!! },false,"").first())
+        assertSame(repeated,learnSwipeChoice(repeated,lang,"a@b","abc"))
+        assertSame(repeated,learnSwipeChoice(repeated,lang,"to","TO"))
+        assertTrue(nextWords(learnSwipeChoice(repeated,lang,"too","to"),lang).isEmpty())
+    }
+
     @Test fun compactingLongGesturesKeepsSparseReversals() {
         val layout = LetterLayout(Language.RU)
         val start = layout.center('х')!!

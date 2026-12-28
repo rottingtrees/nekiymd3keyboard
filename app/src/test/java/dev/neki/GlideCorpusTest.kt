@@ -37,16 +37,25 @@ class GlideCorpusTest {
         }
     }
 
-    @Test fun roundedTurnsAndImpreciseRelease() {
+    @Test fun roundedTurnsAndImpreciseRelease() = rounded(10000,4..12,812,327,1020,1140)
+
+    @Test fun roundedLongWords() = rounded(50000,10..18,8571,355,1120,1170)
+
+    @Test fun sparseRoundedTurns() = rounded(10000,4..12,5678,5543,1000,1090,4)
+
+    @Test fun sparseLongWords() = rounded(50000,10..18,6127,6145,1040,1110,4)
+
+    private fun rounded(limit: Int,lengths: IntRange,seed: Int,noise: Int,
+                        minimumFirst: Int,minimumThree: Int,stride: Int = 1) {
         val assets = listOf(File("src/main/assets"),File("app/src/main/assets")).first { it.isDirectory }
         val common = JSONObject(assets.resolve("words.json").readText())
         for (lang in listOf(Language.RU,Language.EN)) {
             val layout = LetterLayout(lang)
             val source = commonWords(lang,common.getString(lang.code))
             val dictionary = LocalDictionary(WordIndex(source,layout))
-            val sample = source.take(10000).filter { it.length in 4..12 && lang.accepts(it) }
-                .shuffled(Random(812)).take(1200)
-            val random = Random(327)
+            val sample = source.take(limit).filter { it.length in lengths && lang.accepts(it) }
+                .shuffled(Random(seed)).take(1200)
+            val random = Random(noise)
             var first = 0
             var three = 0
             for (word in sample) {
@@ -62,13 +71,16 @@ class GlideCorpusTest {
                             range.sumOf { path[it].y.toDouble() }.toFloat()/range.count())
                     }
                 }
-                val result = dictionary.glide(rounded,!lang.latin,"")
+                val trace = if (stride == 1) rounded else rounded.filterIndexed { i,_ ->
+                    i % stride == 0 || i == rounded.lastIndex
+                }
+                val result = dictionary.glide(trace,!lang.latin,"")
                 if (word == result.firstOrNull()) first++
                 if (word in result) three++
             }
-            val score = "$lang rounded: $first first, $three in top three of ${sample.size}"
+            val score = "$lang rounded $lengths stride=$stride: $first first, $three in top three of ${sample.size}"
             println(score)
-            assertTrue(score,first >= 1020 && three >= 1140)
+            assertTrue(score,first >= minimumFirst && three >= minimumThree)
         }
     }
 
