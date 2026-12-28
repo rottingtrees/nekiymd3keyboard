@@ -474,7 +474,7 @@ public final class KeyboardCheck extends Instrumentation {
         SystemClock.sleep(400);
         tap(boardControl("Темы"));
         SystemClock.sleep(400);
-        boardControl("Зефир");
+        boardControl("Сепия");
         tap(boardControl("К буквам"));
         Bundle data = new Bundle();
         data.putString("stream","Neki: inline calculator, slash and bare macros, cursor and undo verified\n");

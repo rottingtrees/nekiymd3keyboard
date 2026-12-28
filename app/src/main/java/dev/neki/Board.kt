@@ -45,7 +45,8 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
     val barHeight = if (wide) 36.dp else 46.dp
     fun changeMode(next: Int) = ime.boardSetting(keys.mode,next)
     var style by remember(ime.session) { mutableStateOf<Int?>(null) }
-    val layout = if (style == null) ime.layout else remember { LetterLayout(Language.EN) }
+    val followLanguage = style?.let(::usesCurrentLayout) ?: true
+    val layout = if (followLanguage) ime.layout else remember { LetterLayout(Language.EN) }
     val lang = layout.language
     var layer by remember(ime.session) { mutableIntStateOf(0) }
     val autoCaps = p.enabled(8)
@@ -136,7 +137,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
         suppressAuto = false
     }
     fun language() {
-        if (style == null) ime.nextLanguage() else style = null
+        if (followLanguage) ime.nextLanguage() else style = null
         layer = 0
         shift = 0
     }
@@ -209,7 +210,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                 if (activeStyle != null) {
                     Row(Modifier.fillMaxWidth().height(barHeight).padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        Text(decorate("Abc 123",activeStyle),Modifier.weight(1f),
+                        Text(decorate(writingSample(activeStyle),activeStyle),Modifier.weight(1f),
                             color = LocalKeyColors.current.board.ink(),maxLines = 1)
                         FilledTonalButton({ style = null }) { Text("Обычный") }
                     }
@@ -514,13 +515,13 @@ private fun DecorativePanel(area: Dp, query: String, search: () -> Unit, clear: 
                             insert: (String) -> Unit, select: (Int) -> Unit) {
     Column(Modifier.fillMaxWidth().height(area).verticalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(if (query.isEmpty()) "Латиница и цифры" else "Вставить фразу",Modifier.weight(1f),
+            Text(if (query.isEmpty()) "Стили текста · кириллица ниже" else "Вставить фразу",Modifier.weight(1f),
                 style = MaterialTheme.typography.labelMedium)
             TextButton(search) { Text(if (query.isEmpty()) "Ввести текст" else "Изменить") }
             if (query.isNotEmpty()) IconButton(clear) { Glyph(R.drawable.ic_close,"Сбросить фразу") }
         }
-        listOf("Жирный","Рукописный","Готика","Моно").forEachIndexed { index,title ->
-            val sample = remember(index,query) { decorate(query.ifEmpty { "Abc 123" },index) }
+        writingStyles.forEachIndexed { index,title ->
+            val sample = remember(index,query) { decorate(query.ifEmpty { writingSample(index) },index) }
             Surface(onClick = { if (query.isEmpty()) select(index) else insert(sample) },
                 modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
                 shape = RoundedCornerShape(16.dp),color = MaterialTheme.colorScheme.surfaceContainerHigh) {

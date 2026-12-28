@@ -35,6 +35,7 @@ val motion = booleanPreferencesKey("motion")
 val pressLight = booleanPreferencesKey("pressLight")
 val pressDepth = intPreferencesKey("pressDepth")
 val pressSpeed = intPreferencesKey("pressSpeed")
+val pressTime = intPreferencesKey("pressTime")
 val bounce = intPreferencesKey("bounce")
 val powerMode = intPreferencesKey("powerMode")
 
@@ -137,7 +138,13 @@ val designs = listOf(
     Design("Закат",true,0xffffaa89,0xff231833,0xff463051,0xff873f53,0xffffce8f,26),
     Design("Фонари",true,0xfff5c957,0xff101f28,0xff203947,0xff315b66,0xffffde72,14),
     Design("Матча",false,0xff426632,0xffe6ebcf,0xfffafbe7,0xffbdd591,0xff3b591d,34),
-    Design("Зефир",false,0xff7b4485,0xfff4e5f4,0xfffffaff,0xffe7bbd3,0xff694477,38)
+    Design("Зефир",false,0xff7b4485,0xfff4e5f4,0xfffffaff,0xffe7bbd3,0xff694477,38),
+    Design("Пион",false,0xffA02A54,0xffFFE3E7,0xffFFFAF5,0xffF6A7B9,0xffA02A54,30),
+    Design("Космос",true,0xffFFDA7D,0xff141530,0xff323460,0xff575399,0xffFFDA7D,30),
+    Design("Роса",false,0xff156458,0xffC7EBDE,0xffF5FFF7,0xff94D5B6,0xff156458,30),
+    Design("Вега",true,0xffFFC4EC,0xff271938,0xff51365F,0xff744A82,0xffFFC4EC,30),
+    Design("Ривьера",false,0xff17489C,0xffDAEAFE,0xffF8FCFF,0xff96BFE7,0xff17489C,30),
+    Design("Сепия",true,0xffFFCA89,0xff382521,0xff604038,0xff865441,0xffFFCA89,30)
 )
 
 fun MutablePreferences.applyDesign(design: Design?) {
@@ -175,7 +182,9 @@ val pressPresets = listOf(
     PressPreset("Мягкий",3,35,12),
     PressPreset("Стандартный",5,55,45),
     PressPreset("Выраженный",12,65,30),
-    PressPreset("Пружинный",9,48,85)
+    PressPreset("Пружинный",9,48,85),
+    PressPreset("Щелчок",7,95,8),
+    PressPreset("Желе",14,30,78)
 )
 
 val glideEnabled = booleanPreferencesKey("glide")
@@ -271,7 +280,13 @@ enum class Look(val title: String, val palette: Int, val round: Int, val special
     SUNSET("Закат",39,26,48,92,2,64,26),
     LANTERN("Фонари",40,14,28,100,1,34,27),
     MATCHA("Матча",41,34,50,94,0,42,28),
-    MARSHMALLOW("Зефир",42,38,50,96,1,45,29)
+    MARSHMALLOW("Зефир",42,38,50,96,1,45,29),
+    BLOOM("Пион",43,30,36,100,0,0,34),
+    COSMOS("Космос",44,30,36,100,0,0,35),
+    CLOVER("Роса",45,30,36,100,0,0,36),
+    AURORA("Вега",46,30,36,100,0,0,37),
+    RIVIERA("Ривьера",47,30,36,100,0,0,30),
+    SEPIA("Сепия",48,30,36,100,0,0,32)
 }
 
 fun MutablePreferences.applyLook(look: Look) {

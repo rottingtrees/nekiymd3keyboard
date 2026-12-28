@@ -190,6 +190,26 @@ fun Editor.KeyEditor() {
 @Composable
 fun Editor.MotionEditor() {
     ParticleEditor()
+    PressEditor()
+    Group {
+        Toggle("Переходы между панелями",panelMotion,true)
+        Toggle("Перелистывание раскладок",pageMotion,true)
+        if (p[animations] != false && p[panelMotion] != false)
+            Slide("Длительность перехода",pageTime,160,80..320,"мс",10)
+        Toggle("Раскрытие темы",themeMotion,true)
+    }
+    Note("Общий переключатель приостанавливает движение клавиш, панелей и тем. Выбранные эффекты сохраняются.")
+    Group {
+        Toggle("Подсветка нажатия",pressLight,true)
+        Toggle(11)
+        Toggle(3)
+        if (p.enabled(3)) Slide("Сила вибрации",strength,35,1..100,"%")
+        Toggle(4)
+    }
+}
+
+@Composable
+internal fun Editor.PressEditor(inTheme: Boolean = false) {
     SectionTitle("Характер нажатия")
     val current = pressPresets.indexOfFirst {
         if (it.depth == 0) p[motion] == false
@@ -208,28 +228,18 @@ fun Editor.MotionEditor() {
         }
     }
     Group {
-        Toggle("Анимации",animations,true)
+        if (!inTheme) Toggle("Анимации",animations,true)
         Toggle("Проваливание клавиш",motion,true)
         if (p[motion] != false) {
             Slide("Глубина",pressDepth,5,0..18,"%")
+            if ((p[pressSpeed] ?: 55) != 100) Slide("Время нажатия",pressTime,48,16..160,"мс",4)
             Slide("Скорость возврата",pressSpeed,55,0..100,"%")
             if ((p[pressSpeed] ?: 55) != 100) Slide("Упругость",bounce,45,0..100,"%")
         }
     }
-    Group {
-        Toggle("Переходы между панелями",panelMotion,true)
-        Toggle("Перелистывание раскладок",pageMotion,true)
-        if (p[animations] != false && p[panelMotion] != false)
-            Slide("Длительность перехода",pageTime,160,80..320,"мс",10)
-        Toggle("Раскрытие темы",themeMotion,true)
-    }
-    Note("Общий переключатель приостанавливает движение клавиш, панелей и тем. Выбранные эффекты сохраняются.")
-    Group {
+    if (inTheme) {
         Toggle("Подсветка нажатия",pressLight,true)
-        Toggle(11)
-        Toggle(3)
-        if (p.enabled(3)) Slide("Сила вибрации",strength,35,1..100,"%")
-        Toggle(4)
+        if (p[animations] == false) Note("Включите анимации в разделе «Нажатия», чтобы увидеть движение.")
     }
 }
 

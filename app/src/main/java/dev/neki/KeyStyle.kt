@@ -60,7 +60,7 @@ internal class KeyStyle(p: Preferences, val colors: KeyColors, val face: FontFam
     val depth = if (!p.animateKeys) 0f else (p[pressDepth] ?: 5) / 100f
     private val speed = p[pressSpeed] ?: 55
     val instant = speed == 100
-    val press = androidx.compose.animation.core.tween<Float>(48)
+    val press = androidx.compose.animation.core.tween<Float>(p[pressTime] ?: 48)
     val release = spring<Float>(dampingRatio = 1f - (p[bounce] ?: 45) * .008f,
         stiffness = 240f + speed * 16f, visibilityThreshold = .0025f)
 }

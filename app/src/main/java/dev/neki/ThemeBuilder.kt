@@ -12,6 +12,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.unit.*
 import androidx.datastore.preferences.core.*
@@ -38,7 +40,7 @@ internal fun MutablePreferences.borrow(source: Preferences, section: ThemeSectio
             gradientEnd,gradientMix,gradientAngle,backgroundMotion,backgroundSpeed,backgroundStrength)
         ThemeSection.FX -> listOf(motion,pressLight,pressDepth,pressSpeed,bounce,particles,particleShape,particleSize,
             particleCount,particleMotion,particlePalette,particleImage,particleMix,particleSpeed,particleGravity,
-            particleSpin,particleOpacity)
+            particleSpin,particleOpacity,particleSpread,particleWind,particleFade,pressTime)
     }
     keys.forEach { copy(it) }
 }
@@ -102,7 +104,7 @@ internal fun ThemeBuilder(active: Editor,reveal: ThemeReveal,close: () -> Unit) 
                 if (before) {
                     Note("Сейчас показана действующая тема. Черновик сохранён до выхода из конструктора.")
                 } else {
-                    Options(listOf("Цвет","Микс","Клавиши","Фон","Шрифты","Частицы"),tab) { tab = it }
+                    Options(listOf("Цвет","Микс","Клавиши","Фон","Шрифты","Частицы","Нажатия"),tab) { tab = it }
                     key(tab) {
                         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
                             .padding(horizontal = 16.dp,vertical = 8.dp),verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -114,6 +116,7 @@ internal fun ThemeBuilder(active: Editor,reveal: ThemeReveal,close: () -> Unit) 
                                     3 -> ColorEditor(backgroundOnly = true)
                                     4 -> FontsPage()
                                     5 -> ParticleEditor()
+                                    6 -> PressEditor(inTheme = true)
                                 }
                             }
                             Spacer(Modifier.height(24.dp))
@@ -152,6 +155,21 @@ private fun Editor.PaintControls(part: PaintPart,select: (PaintPart) -> Unit) {
         if (rgb == null) remove(part.key) else this[part.key] = rgb
     }
     val committed = keyboardColors(p,nekiScheme(p)).part(part).toArgb()
+    // Reuse a colour across roles without leaving the draft or copying hex codes.
+    val swatches = PaintPart.entries.map { colors.part(it).toArgb() }.distinct()
+    Row(Modifier.horizontalScroll(rememberScrollState()),verticalAlignment = Alignment.CenterVertically) {
+        Text("Из темы",style = MaterialTheme.typography.labelMedium)
+        for (swatch in swatches) {
+            IconButton({ save(part.key,swatch) },Modifier.semantics {
+                contentDescription = "Цвет #%06X".format(swatch and 0xffffff)
+            }) {
+                Box(Modifier.size(28.dp).background(Color(swatch),CircleShape).border(
+                    if (swatch == committed) 3.dp else 1.dp,
+                    if (swatch == committed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                    CircleShape))
+            }
+        }
+    }
     key(part,committed) {
         var rgb by remember { mutableIntStateOf(committed) }
         listOf("Красный","Зелёный","Синий").forEachIndexed { i,name ->

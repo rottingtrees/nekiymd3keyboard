@@ -36,6 +36,9 @@ internal val particleImage = stringPreferencesKey("particleImage")
 
 internal val particleMix = intPreferencesKey("particleMix")
 internal val particleSpeed = intPreferencesKey("particleSpeed")
+internal val particleSpread = intPreferencesKey("particleSpread")
+internal val particleWind = intPreferencesKey("particleWind")
+internal val particleFade = intPreferencesKey("particleFade")
 internal val particleGravity = intPreferencesKey("particleGravity")
 internal val particleSpin = intPreferencesKey("particleSpin")
 internal val particleOpacity = intPreferencesKey("particleOpacity")
@@ -102,7 +105,8 @@ private fun particlePath(shape: Int) = Path().apply {
 internal fun Preferences.particleSettings() = listOf(
     this[particles],this[animations],this[particleShape],this[particleMix],this[particleImage],
     this[particleSpeed],this[particleCount],this[particleSize],this[particleMotion],
-    this[particleGravity],this[particleSpin],this[particleOpacity],this[particlePalette]
+    this[particleGravity],this[particleSpin],this[particleOpacity],this[particlePalette],
+    this[particleSpread],this[particleWind],this[particleFade]
 )
 
 private class Speck {
@@ -130,6 +134,9 @@ internal class Burst(val prefs: Preferences) {
     private val opacity = (prefs[particleOpacity] ?: 100)/100f
     private val gravity = 1.85f*(prefs[particleGravity] ?: 100)
     private val motion = prefs[particleMotion] ?: 0
+    private val spread = (prefs[particleSpread] ?: 100) / 100f
+    private val wind = (prefs[particleWind] ?: 0).toFloat()
+    private val fade = 100f / (prefs[particleFade] ?: 50)
     private val count = prefs[particleCount] ?: 6
     private val particleDiameter = (prefs[particleSize] ?: 10).dp
 
@@ -193,11 +200,11 @@ internal class Burst(val prefs: Preferences) {
                     val cos = cos(angle)
                     Offset(s.drift.x*cos - s.drift.y*sin,s.drift.x*sin + s.drift.y*cos)
                 } else s.drift
-                val x = particleAxis(s.origin.x,drift.x*density*t,size.width,radius)
-                val y = particleAxis(s.origin.y,(drift.y + if (motion == 0) gravity*t else 0f)*density*t,
+                val x = particleAxis(s.origin.x,(drift.x*spread + wind*t)*density*t,size.width,radius)
+                val y = particleAxis(s.origin.y,(drift.y*spread + if (motion == 0) gravity*t else 0f)*density*t,
                     size.height,radius)
                 val width = radius*2f*(1f-.28f*t)
-                val alpha = opacity * min(1f,(1f-t)*2f)
+                val alpha = opacity * ((1f-t)*fade).coerceIn(0f,1f)
                 val tint = colors[s.color%colors.size].copy(alpha = alpha)
                 // Circular shapes are invariant under rotation. Other shapes share one canvas save.
                 if (s.shape == 1 || s.shape == 3) {
@@ -292,6 +299,10 @@ internal fun Editor.ParticleEditor() {
             Options(listOf("Падение","Всплеск","Вверх","Вихрь"),p[particleMotion] ?: 0) { save(particleMotion,it) }
             if (selected != listOf(4)) Options(listOf("Цвета темы","Радуга","Контраст"),p[particlePalette] ?: 0) { save(particlePalette,it) }
             Slide("Скорость",particleSpeed,100,25..250,"%")
+            Slide("Разлёт",particleSpread,100,0..200,"%")
+            Slide("Ветер",particleWind,0,-100..100,"dp")
+            Slide("Затухание",particleFade,50,5..100,"%")
+            Note("Отрицательный ветер сносит частицы влево. Затухание задаёт долю полёта, на которой они исчезают.")
             if ((p[particleMotion] ?: 0) == 0) Slide("Гравитация",particleGravity,100,0..200,"%")
             Slide("Вращение",particleSpin,100,0..300,"%")
             Slide("Непрозрачность",particleOpacity,100,0..100,"%")

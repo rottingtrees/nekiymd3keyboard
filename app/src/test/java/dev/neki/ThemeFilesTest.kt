@@ -71,6 +71,9 @@ class ThemeFilesTest {
     @Test fun presetShapesAndThemesRemainValid() {
         assertEquals(23,CUSTOM_SHAPE)
         assertEquals("Бант",shapeNames[29])
+        assertEquals("Цветок",shapeNames[Look.BLOOM.form])
+        assertEquals("Звезда",shapeNames[Look.COSMOS.form])
+        for (look in Look.entries.takeLast(6)) assertEquals(look.title,designs[look.palette].name)
         for (id in shapeNames.indices) {
             val data = mutablePreferencesOf(shapeKey to id)
             assertEquals(data,ThemeFiles.decode(ThemeFiles.encode(data)))
@@ -177,6 +180,10 @@ class ThemeFilesTest {
         reject(height.name,0)
         reject(pressDepth.name,-1)
         reject(pressSpeed.name,101)
+        reject(pressTime.name,15)
+        reject(particleWind.name,-101)
+        reject(particleSpread.name,201)
+        reject(particleFade.name,0)
         reject(bounce.name,500)
         reject(picture.name,"../private")
         reject(picture.name,"manrope")

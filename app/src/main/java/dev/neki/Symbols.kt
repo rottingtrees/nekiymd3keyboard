@@ -23,20 +23,6 @@ val symbolHistory = stringPreferencesKey("symbolHistory")
 val toneKey = intPreferencesKey("emojiTone")
 val supportedOnly = booleanPreferencesKey("supportedOnly")
 
-fun decorate(text: String, style: Int) = buildString {
-    val offsets = when (style) {
-        0 -> intArrayOf(0x1d400,0x1d41a,0x1d7ce)
-        1 -> intArrayOf(0x1d4d0,0x1d4ea,0x1d7ce)
-        2 -> intArrayOf(0x1d56c,0x1d586,0x1d7d8)
-        else -> intArrayOf(0x1d670,0x1d68a,0x1d7f6)
-    }
-    for (c in text) when (c) {
-        in 'A'..'Z' -> appendCodePoint(offsets[0]+(c-'A'))
-        in 'a'..'z' -> appendCodePoint(offsets[1]+(c-'a'))
-        in '0'..'9' -> appendCodePoint(offsets[2]+(c-'0'))
-        else -> append(c)
-    }
-}
 fun codeLabel(value: String) = value.codePoints().toArray().joinToString(" ") { "U+%04X".format(it) }
 
 private val faces = listOf("(づ｡◕‿‿◕｡)づ","(◕‿◕)","¯\\_(ツ)_/¯","(╯°□°）╯︵ ┻━┻","(ಥ﹏ಥ)","(≧▽≦)","(¬‿¬)","ʕ•ᴥ•ʔ","(•̀ᴗ•́)و","(｡♥‿♥｡)","(づ￣ ³￣)づ","(ᵔᴥᵔ)","(ง'̀-'́)ง","(✿◠‿◠)","(・_・;)","(⌐■_■)","♪(๑ᴖ◡ᴖ๑)♪","(￣▽￣)ノ")

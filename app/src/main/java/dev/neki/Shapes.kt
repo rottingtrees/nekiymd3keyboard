@@ -9,7 +9,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 internal val shapeNames = listOf("Радиус","Прямые","Овал","Без фона","Лепесток","Соты","Срез",
     "Лист","Арка","Чаша","Капля","Скоба","Парус","Бирка","Билет","Щит","Кристалл",
     "Ромб","Трапеция","Наклон","Катушка","Волна","Подушка","Своя форма",
-    "Галька","Грань","Крыло","Фонарь","Веер","Бант","Купол","Шеврон","Марка","Свиток")
+    "Галька","Грань","Крыло","Фонарь","Веер","Бант","Купол","Шеврон","Марка","Свиток","Цветок","Звезда","Клевер","Искра")
 internal const val CUSTOM_SHAPE = 23
 internal val cutCorners = intPreferencesKey("cutCorners")
 internal val cornerType = intPreferencesKey("cornerType")
@@ -38,6 +38,40 @@ private fun polygon(vararg xy: Float) = GenericShape { size,_ ->
     for (i in 2 until xy.size step 2) lineTo(size.width * xy[i],size.height * xy[i+1])
     close()
 }
+
+// Normalize the contour once per shape, outside the per-key draw path.
+private fun radial(tips: Int,inner: Float,round: Boolean): Shape {
+    val count = tips*2
+    val xs = FloatArray(count)
+    val ys = FloatArray(count)
+    for (i in 0 until count) {
+        val angle = kotlin.math.PI*(i.toDouble()/tips - .5)
+        val r = if (i%2 == 0) .5f else .5f*inner
+        xs[i] = .5f + r*kotlin.math.cos(angle).toFloat()
+        ys[i] = .5f + r*kotlin.math.sin(angle).toFloat()
+    }
+    return GenericShape { s,_ ->
+        fun x(i: Int) = xs[i%count]*s.width
+        fun y(i: Int) = ys[i%count]*s.height
+        moveTo(x(1),y(1))
+        for (i in 2..count step 2) {
+            if (round) {
+                val dx = (x(i+1)-x(i-1))*.42f
+                val dy = (y(i+1)-y(i-1))*.42f
+                cubicTo(x(i)-dx,y(i)-dy,x(i)+dx,y(i)+dy,x(i+1),y(i+1))
+            } else {
+                lineTo(x(i),y(i))
+                lineTo(x(i+1),y(i+1))
+            }
+        }
+        close()
+    }
+}
+
+private val flower by lazy { radial(8,.72f,true) }
+private val star by lazy { radial(5,.61f,false) }
+private val clover by lazy { radial(4,.66f,true) }
+private val sparkle by lazy { radial(8,.70f,false) }
 
 internal fun keyOutline(form: Int, radius: Int, p: Preferences? = null): Shape = when (form) {
     4 -> RoundedCornerShape(44,9,44,9)
@@ -152,6 +186,10 @@ internal fun keyOutline(form: Int, radius: Int, p: Preferences? = null): Shape =
         cubicTo(w*.15f,h*.67f,w*.15f,h*.33f,0f,0f)
         close()
     }
+    34 -> flower
+    35 -> star
+    36 -> clover
+    37 -> sparkle
     CUSTOM_SHAPE -> {
         val (a,b,c,d) = corners.mapIndexed { i,k -> p?.get(k) ?: cornerDefaults[i] }
         when (p?.get(cornerType)) {

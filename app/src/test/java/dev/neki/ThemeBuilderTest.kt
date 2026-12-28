@@ -5,6 +5,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ThemeBuilderTest {
+    @Test fun newEffectsRoundTripAndStayInTheirSection() {
+        val fx = mutablePreferencesOf(pressTime to 96,particleWind to -74,
+            particleFade to 35,particleSpread to 165)
+        val restored = Backup.decode(Backup.encode(fx))
+        val draft = mutablePreferencesOf(shapeKey to 35)
+        draft.borrow(restored,ThemeSection.FX)
+        assertEquals(35,draft[shapeKey])
+        fx.asMap().forEach { (key,value) -> assertEquals(value,draft.asMap()[key]) }
+        draft.borrow(emptyPreferences(),ThemeSection.FX)
+        assertEquals(mutablePreferencesOf(shapeKey to 35),draft)
+    }
+
     @Test fun mixingKeepsOtherSectionsAndPrivateSettings() {
         val look = mutablePreferencesOf(picture to "a".repeat(64),shapeKey to 5,mainFace to "rubik",
             powerMode to 2,personalWords to setOf("личное"))
