@@ -1204,6 +1204,9 @@ public final class KeyboardCheck extends Instrumentation {
         tap(delete);
         tap(space);
         expectEditor("ыяю ");
+        slideTap(new PointF(a.x+.47f*(b.x-a.x),a.y-.12f*height),
+                new PointF(a.x+.61f*(b.x-a.x),a.y+.14f*height));
+        expectEditor("ыяю ф");
         Bundle data = new Bundle();
         data.putString("stream","Neki: overlapping Shift and letter, Shift, delete, space edges verified\n");
         sendStatus(0,data);
@@ -1697,7 +1700,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("2.2.2");
+        clickText("2.2.3");
         waitFor("change log",() -> text("Что нового"));
         clickText("Проверить подпись APK");
         waitFor("installed certificate",() -> {

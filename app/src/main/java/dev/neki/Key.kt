@@ -389,7 +389,7 @@ internal fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                                     if (!finalPoint && (at - previous).getDistanceSquared() <= minSample*minSample) return
                                     val y = origin.y + at.y/h-.5f
                                     val point = Knot(splitTrace?.x(at.x,y) ?: (origin.x + (at.x/w-.5f)*pitch),y)
-                                    Glide.append(samples,point)
+                                    Glide.append(samples,point,release = finalPoint)
                                     if (host.tracing === owner) {
                                         val mid = (previous + at) * .5f + position
                                         host.trail.quadraticTo(position.x + previous.x,position.y + previous.y,mid.x,mid.y)

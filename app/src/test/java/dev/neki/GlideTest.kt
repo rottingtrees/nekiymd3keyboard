@@ -4,6 +4,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GlideTest {
+    @Test fun liftingOnTheLastSampleDoesNotAddAnExtraTurn() {
+        val layout = LetterLayout(Language.RU)
+        val trace = "хахахаха".map { layout.center(it)!! }.toMutableList()
+        val end = trace.last()
+        Glide.append(trace,Knot(end.x+.02f,end.y),release = true)
+        assertEquals(8,trace.size)
+        assertEquals("хахахаха",Glide.traceLetters(trace,layout,turnsOnly = true))
+        Glide.append(trace,layout.center('х')!!,release = true)
+        assertEquals(9,trace.size)
+    }
+
     @Test fun smallCircleChoosesDoubleLetterAndStraightPassKeepsDefault() {
         val assets = listOf(java.io.File("src/main/assets"),java.io.File("app/src/main/assets")).first { it.isDirectory }
         val raw = org.json.JSONObject(assets.resolve("words.json").readText())

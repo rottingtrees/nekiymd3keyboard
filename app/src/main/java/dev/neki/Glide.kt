@@ -38,7 +38,10 @@ object Glide {
     fun pitch(c: Char) = pitches.getOrNull(c.lowercaseChar().code)?.takeIf { it > 0f } ?: 1f
 
     // Decimate old samples instead of dropping every subsequent bend on high-rate screens.
-    internal fun append(samples: MutableList<Knot>, point: Knot) {
+    internal fun append(samples: MutableList<Knot>, point: Knot, release: Boolean = false) {
+        // ACTION_UP can repeat the last move with subpixel drift. A duplicate
+        // endpoint hides the lift-off flick from filtered() and changes smoothing.
+        if (release && samples.size >= 2 && samples.last().distance(point) < .04f) return
         if (samples.size == 384) {
             // Prefer a turn over its straight neighbour. Keep both endpoints,
             // including the last sample just before the new finger position.

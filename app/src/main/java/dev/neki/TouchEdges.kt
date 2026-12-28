@@ -16,7 +16,7 @@ private class HorizontalEdge(
         (left != null && x * width <= .14f || right != null && (1f-x)*width <= .14f)
 
     override fun letter(x0: Float, y0: Float, x: Float, y: Float): Char? {
-        if (!near(x0,y0) || y !in .08f..0.92f || abs(y-y0) > .30f) return null
+        if (!near(x0,y0) || y !in .08f..0.92f || abs(y-y0) > minOf(.30f,abs(x-x0)*width)) return null
         return when {
             x0 < .5f && -x*width in .08f..0.35f -> left
             x0 > .5f && (x-1f)*width in .08f..0.35f -> right
@@ -46,7 +46,7 @@ private class LetterEdge(
 
     override fun letter(x0: Float, y0: Float, x: Float, y: Float): Char? {
         if (y in 0f..1f) return horizontal.letter(x0,y0,x,y)
-        if (x0 !in .14f..0.86f || abs(x-x0) > .22f) return null
+        if (x0 !in .14f..0.86f || abs(x-x0) > minOf(.22f,abs(y-y0))) return null
         val target = when {
             y0 in 0f..0.10f && -y in .10f..0.32f -> above
             y0 in .90f..1f && y-1f in .10f..0.32f -> below
@@ -62,7 +62,7 @@ private class SpaceEdge(
     override fun near(x: Float, y: Float) = y in 0f..0.12f && x in 0f..1f
 
     override fun letter(x0: Float, y0: Float, x: Float, y: Float): Char? {
-        if (!near(x0,y0) || x !in 0f..1f || -y !in .08f..0.34f || abs(x-x0)*span > .30f) return null
+        if (!near(x0,y0) || x !in 0f..1f || -y !in .08f..0.34f || abs(x-x0)*span > minOf(.30f,abs(y-y0))) return null
         val column = start + x*span
         if (column < 0f || abs(column % 1f - .5f) > .40f) return null
         return row.getOrNull(column.toInt())

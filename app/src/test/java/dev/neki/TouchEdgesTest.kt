@@ -4,6 +4,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TouchEdgesTest {
+    @Test fun glancingAlongAnEdgeKeepsThePressedLetter() {
+        for (split in listOf(false,true)) {
+            val key = TouchEdges(LetterLayout(Language.RU),split).rows[1][1]
+            assertNull(key.letter(.98f,.40f,1.10f,.65f))
+            assertNull(key.letter(.02f,.65f,-.10f,.40f))
+            assertNull(key.letter(.50f,.02f,.70f,-.11f))
+            assertEquals('в',key.letter(.98f,.40f,1.20f,.45f))
+        }
+    }
+
     @Test fun shortVerticalCrossingsMustLandInsideANeighbour() {
         for (split in listOf(false,true)) {
             val rows = TouchEdges(LetterLayout(Language.RU),split).rows

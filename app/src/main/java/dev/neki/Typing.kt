@@ -2,7 +2,7 @@ package dev.neki
 
 internal const val closingMarks = "»”’›)]}"
 
-private val abbreviations = listOf("т. е.","т.е.","т. к.","т.к.","т. н.","т.н.","напр.","см. рис.","на рис.","стр.","e.g.","i.e.")
+private val abbreviations = listOf("т. е.","т.е.","т. к.","т.к.","т. н.","т.н.","напр.","см. рис.","на рис.","стр.","руб.","коп.","табл.","гл.","e.g.","i.e.")
 
 private fun continuesAfterPeriod(text: String,end: Int): Boolean {
     for (suffix in abbreviations) {
@@ -22,8 +22,8 @@ fun sentenceStart(before: String): Boolean {
         end--
     }
     if (end < 0) return true
-    if (before[end] == '.' && continuesAfterPeriod(before,end)) return false
     while (end >= 0 && before[end] in closingMarks) end--
+    if (end >= 0 && before[end] == '.' && continuesAfterPeriod(before,end)) return false
     return end >= 0 && before[end] in ".!?…"
 }
 
@@ -48,6 +48,7 @@ fun punctuationText(before: String?, mark: Char, enabled: Boolean): String {
         start--
         if (before[start] == '@' || before[start] == ':' && before.startsWith("://",start)) return mark.toString()
     }
+    while (start < before.length && before[start] in "([{«“\"") start++
     if (before.startsWith("www.",start,true) ||
         mark == '.' && before.length-start == 3 && before.startsWith("www",start,true) ||
         mark == ':' && (before.length-start == 5 && before.startsWith("https",start,true) ||
@@ -342,9 +343,12 @@ internal const val SWITCH_LANGUAGE = Int.MAX_VALUE
 // Crossing a new boundary still takes exactly one configured step.
 internal fun cursorSteps(dx: Float, step: Float, previous: Int): Int {
     val position = dx / step
-    if (previous > 0 && position >= previous - .2f && position < previous) return previous
-    if (previous < 0 && position <= previous + .2f && position > previous) return previous
-    return position.toInt()
+    val whole = position.toInt()
+    // Apply the same margin at every crossed boundary, even if MotionEvent
+    // skipped several steps. Crossing the origin starts a fresh direction.
+    if (previous > whole && position >= whole + .8f && whole >= 0) return whole + 1
+    if (previous < whole && position <= whole - .8f && whole <= 0) return whole - 1
+    return whole
 }
 
 internal fun spaceTarget(dx: Float, elapsed: Long, released: Boolean, tracking: Boolean,

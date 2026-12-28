@@ -4,6 +4,29 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TypingTest {
+    @Test fun sparseReturnEventsMatchFineGrainedCursorMovement() {
+        for (sign in listOf(-1,1)) {
+            for (end in 0..39) {
+                var fine = 4*sign
+                for (x in 39 downTo end) fine = cursorSteps(x.toFloat()*sign,10f,fine)
+                assertEquals("end=$end",fine,cursorSteps(end.toFloat()*sign,10f,4*sign))
+            }
+            assertEquals(-sign,cursorSteps(-19f*sign,10f,4*sign))
+        }
+        assertEquals(2,eraseSteps(69f,36f,4))
+    }
+
+    @Test fun punctuationUnderstandsBracketsAroundAbbreviationsAndLinks() {
+        for (text in listOf("Сумма (руб.) ","См. (напр.) ","В книге (стр.) ","Цена 15 коп. ","(т. е.) "))
+            assertFalse(text,sentenceStart(text))
+        for (text in listOf("Сруб. ","Сумма (руб.)\n","Она сказала «Да!» ","(Готово.) "))
+            assertTrue(text,sentenceStart(text))
+        assertEquals(":",punctuationText("Ссылка (https",':',true))
+        assertEquals(".",punctuationText("«WWW",'.',true))
+        assertEquals(".",punctuationText("[www.example",'.',true))
+        assertEquals(". ",punctuationText("(готово)",'.',true))
+    }
+
     @Test fun russianPhraseOffersRequireMatchingContextAndKeepUndo() {
         for ((text,expected) in mapOf("Нужно учится" to "Нужно учиться","Она учиться " to "Она учится",
             "Он вернуться" to "Он вернётся","Я хочу вернется" to "Я хочу вернуться",
