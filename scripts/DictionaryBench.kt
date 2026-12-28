@@ -35,6 +35,19 @@ private inline fun measure(label: String, count: Int, block: (Int) -> Int) {
 }
 
 fun main() {
+    // Include incomplete prefixes, optional spaces, Cyrillic and existing rules.
+    val messages = listOf(
+        "Я думаю что это хорошая идея, поговорим вечером",
+        "Напиши когда сможешь, нам нужно встретиться",
+        "Сегодня мы идём на встречу через 21 минуту",
+        "Они не был дома, а мне осталось закончить проект",
+        "Спасибо за помощь, всё получилось с первого раза",
+        "Встретимся у метро и вместе пойдём в магазин",
+        "Проверяю обновление клавиатуры в мессенджере"
+    ).flatMap { line -> (1..line.length).map { line.take(it) } }
+    measure("RU grammar",100_000) { i ->
+        phraseSuggestion(messages[i % messages.size])?.replacement?.hashCode() ?: 0
+    }
     val editor = EditorBuffer()
     val full = "а".repeat(EditorBuffer.LIMIT)
     measure("typing",50_000) { i ->

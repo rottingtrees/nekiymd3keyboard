@@ -123,6 +123,12 @@ internal object RussianGrammar {
         "пойду","пойдём","пойдем","поеду","поедем")
     private val stay = setOf("был","была","были","сижу","сидим","нахожусь","находится","находимся")
 
+    fun addTriggers(keys: MutableSet<Int>) {
+        for (group in listOf(spelling.keys,nouns.keys,verbs.keys,places.keys,phraseEnds))
+            for (word in group) keys.add(word.hashCode())
+        for (forms in verbs.values) for (form in forms) keys.add(form.hashCode())
+    }
+
     fun advisorySpelling(key: String) = key in spelling
 
     fun suggest(text: String,end: Int): Correction? {

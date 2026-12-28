@@ -217,8 +217,28 @@ private fun durationOffer(text: String, space: Int, end: Int): Correction? {
         text.substring(maxOf(0,start-32),start))
 }
 
+// Reject incomplete words without creating substrings. A hash hit only
+// enables a full check, never an edit. Keep the index off the input thread.
+private val phraseTriggers by lazy {
+    val hashes = HashSet<Int>()
+    RussianGrammar.addTriggers(hashes)
+    for (word in commaPairs + spacedCompounds.keys) hashes.add(word.substringAfterLast(' ').hashCode())
+    for (word in finiteForms.keys + pluralForms.keys + infinitives.keys) hashes.add(word.hashCode())
+    for (unit in durations) for (form in unit) hashes.add(form.hashCode())
+    hashes.toIntArray().apply { sort() }
+}
+
 internal fun phraseSuggestion(text: String): Correction? {
     val end = if (text.endsWith(' ')) text.length-1 else text.length
+    if (end < 3) return null
+    var token = end
+    if (text[end-1] == '«') token--
+    else while (token > 0 && text[token-1].isLetter() && end-token < 24) token--
+    if (token == end || token > 0 && !text[token-1].isWhitespace() && text[token-1] !in "«“(\"\n\t") return null
+    var hash = 0
+    for (i in token until end) hash = hash*31 + text[i].lowercaseChar().code
+    RussianContext.suggest(text,end,hash)?.let { return it }
+    if (phraseTriggers.binarySearch(hash) < 0) return null
     RussianGrammar.suggest(text,end)?.let { return it }
     if (end < 5 || !text[end-1].isLetter()) return null
     var space = end-1

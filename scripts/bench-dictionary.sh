@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 temp=$(mktemp -d)
 trap 'rm -rf -- "$temp"' EXIT
 src=app/src/main/java/dev/neki
-kotlinc "$src"/{Dictionary,Glide,Languages,SymbolLayout,Typing,RussianGrammar,LearnedWords,ParticlePool}.kt \
+kotlinc "$src"/{Dictionary,Glide,Languages,SymbolLayout,Typing,RussianGrammar,RussianContext,LearnedWords,ParticlePool}.kt \
     scripts/DictionaryBench.kt -include-runtime -d "$temp/bench.jar"
 python3 - <<'PYTHON' | java -Xmx768m -XX:ActiveProcessorCount=3 -jar "$temp/bench.jar"
 import json
