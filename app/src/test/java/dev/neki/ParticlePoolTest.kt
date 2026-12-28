@@ -23,6 +23,20 @@ class ParticlePoolTest {
         assertEquals(0,pool.count)
     }
 
+    @Test fun particlesStayInBirthOrderAcrossWrapAndPartialBursts() {
+        val pool = ParticlePool(10,5) { LongArray(1) }
+        fun tap(now: Long) {
+            repeat(2) { pool.acquire(now)?.set(0,now) }
+        }
+        tap(0)
+        tap(3)
+        tap(6)
+        tap(10)
+        assertEquals(listOf(3L,3L,6L,10L,10L), (0 until pool.count).map { pool[it][0] })
+        pool.expire(13)
+        assertEquals(listOf(6L,10L,10L), (0 until pool.count).map { pool[it][0] })
+    }
+
     @Test fun trajectoriesStayVisibleWithoutChangingShortFlights() {
         assertEquals(60f,particleAxis(50f,10f,100f,4f),0f)
         for (extent in listOf(1f,48f,320f)) {

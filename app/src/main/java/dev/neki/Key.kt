@@ -107,11 +107,12 @@ fun KeyHost(p: Preferences, session: Int = 0, content: @Composable () -> Unit) {
     val level = p[strength] ?: 35
     val feedback = remember(view,vibration,sound,level) { KeyFeedback(view,vibration,sound,level) }
     LaunchedEffect(feedback) { feedback.consume() }
-    val settings = remember(p) { p.particleSettings() }
-    val burst = remember(settings,session) {
-        if (p[particles] == true && p[animations] != false && (p[particleOpacity] ?: 100) > 0 &&
-            android.animation.ValueAnimator.areAnimatorsEnabled()) Burst(p) else null
-    }
+    val burst = if (p[particles] == true && p[animations] != false && (p[particleOpacity] ?: 100) > 0) {
+        val settings = remember(p) { p.particleSettings() }
+        remember(settings,session) {
+            if (android.animation.ValueAnimator.areAnimatorsEnabled()) Burst(p) else null
+        }
+    } else null
     val host = remember(feedback,p,session,burst) { KeySurface(feedback,p,burst) }
     val weight = p[letterWeight] ?: 500
     val family = p[mainFace] ?: "system"

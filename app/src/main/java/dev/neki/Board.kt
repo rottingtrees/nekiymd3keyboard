@@ -210,7 +210,8 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                 if (activeStyle != null) {
                     Row(Modifier.fillMaxWidth().height(barHeight).padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        Text(decorate(writingSample(activeStyle),activeStyle),Modifier.weight(1f),
+                        val sample = remember(activeStyle) { decorate(writingSample(activeStyle),activeStyle) }
+                        Text(sample,Modifier.weight(1f),
                             color = LocalKeyColors.current.board.ink(),maxLines = 1)
                         FilledTonalButton({ style = null }) { Text("Обычный") }
                     }

@@ -178,7 +178,13 @@ internal class Burst(val prefs: Preferences) {
                 else -> listOf(c.enter,c.ink,c.symbol)
             }
         }
-        val paths = remember { particleNames.indices.map(::particlePath) }
+        // Circles, rings and confetti use primitives. Keep a fallback star for
+        // a custom bitmap while it loads.
+        val paths = remember(shapes) {
+            Array(particleNames.size) { i ->
+                if (i in shapes && i !in 1..3) particlePath(i) else null
+            }
+        }
         LaunchedEffect(this) {
             for (signal in wake) {
                 do { withFrameNanos { clock = SystemClock.uptimeMillis() } } while (clock < until)
@@ -188,23 +194,37 @@ internal class Burst(val prefs: Preferences) {
             val now = clock
             val diameter = particleDiameter.toPx()
             pool.expire(now)
+            // The pool is chronological. All specks emitted together share
+            // these values, even when the circular buffer wraps around.
+            var lastAge = -1L
+            var t = 0f
+            var alpha = 0f
+            var shrink = 0f
+            var sine = 0f
+            var cosine = 1f
             for (i in 0 until pool.count) {
                 val s = pool[i]
                 val age = now - s.born
-                if (age < 0L) continue
-                val t = age.toFloat() / duration
+                if (age < 0L) break
+                if (age != lastAge) {
+                    lastAge = age
+                    t = age.toFloat() / duration
+                    shrink = 1f-.28f*t
+                    alpha = opacity * ((1f-t)*fade).coerceIn(0f,1f)
+                    if (motion == 3) {
+                        val angle = 4.5f*t
+                        sine = sin(angle)
+                        cosine = cos(angle)
+                    }
+                }
                 val radius = diameter*s.scale*.5f
                 val drift = if (motion == 3) {
-                    val angle = 4.5f*t
-                    val sin = sin(angle)
-                    val cos = cos(angle)
-                    Offset(s.drift.x*cos - s.drift.y*sin,s.drift.x*sin + s.drift.y*cos)
+                    Offset(s.drift.x*cosine - s.drift.y*sine,s.drift.x*sine + s.drift.y*cosine)
                 } else s.drift
                 val x = particleAxis(s.origin.x,(drift.x*spread + wind*t)*density*t,size.width,radius)
                 val y = particleAxis(s.origin.y,(drift.y*spread + if (motion == 0) gravity*t else 0f)*density*t,
                     size.height,radius)
-                val width = radius*2f*(1f-.28f*t)
-                val alpha = opacity * ((1f-t)*fade).coerceIn(0f,1f)
+                val width = radius*2f*shrink
                 val tint = colors[s.color%colors.size].copy(alpha = alpha)
                 // Circular shapes are invariant under rotation. Other shapes share one canvas save.
                 if (s.shape == 1 || s.shape == 3) {
@@ -227,7 +247,7 @@ internal class Burst(val prefs: Preferences) {
                         }
                         s.shape == 2 -> drawRect(tint,Offset(-width*.5f,-width*.28f),
                             androidx.compose.ui.geometry.Size(width,width*.56f))
-                        else -> drawPath(paths[s.shape],tint)
+                        else -> drawPath(checkNotNull(paths[s.shape]),tint)
                     }
                 }
             }
