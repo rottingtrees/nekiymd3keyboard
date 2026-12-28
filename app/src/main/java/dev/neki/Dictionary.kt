@@ -13,7 +13,10 @@ internal object RussianParticles {
         "какой какая какое какие какого какому каким каком какую каких какими " +
         "чей чья чьё чье чьи чьего чьей чьему чьим чьём чьем чью чьих чьими").split(' ')
     private val particles = listOf("то","либо","нибудь")
+    val compounds = listOf("из-за","из-под","кое-кто","кое-что","кое-где","кое-как",
+        "кое-кого","кое-кому","кое-чем","по-русски","по-английски","всё-таки","все-таки")
     val spellings = buildMap {
+        for (word in compounds) put(word.replace("-",""),if (word == "все-таки") "всё-таки" else word)
         for (base in bases) for (part in particles) put(base + part,"$base-$part")
     }
 
@@ -274,7 +277,7 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         val key = word.lowercase()
         if (key in personalIndex || key in learned || pairedIndex?.rank?.containsKey(key) == true) return null
         if (language == Language.RU && level > 0) {
-            RussianParticles.spellings[key]?.let { return matchCase(it,word) }
+            RussianParticles.spellings[key]?.let { return if (canCorrect(before,word)) matchCase(it,word) else null }
         }
         if (language == Language.RU && key in chatExpansions) return null
         if (key.length == 2) return shortCorrection(key,word,level,before,next)

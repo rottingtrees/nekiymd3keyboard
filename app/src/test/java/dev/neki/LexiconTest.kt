@@ -41,6 +41,19 @@ class LexiconTest {
                 assertEquals(word.substringBefore('-'),RussianParticles.separated("Вот " + word.substringBefore('-') + " ",word.substringAfter('-')))
             }
         }
+        for (word in RussianParticles.compounds) {
+            val path = word.replace("-","")
+            val expected = word.replace("все-таки","всё-таки")
+            assertEquals(expected,dict.automaticCorrection(path))
+            assertEquals(expected,dict.suggest(path,autoCorrect = true).correction)
+            assertNull(dict.automaticCorrection(path,1,"@$path"))
+            assertNull(dict.suggest("@$path",autoCorrect = true).correction)
+            if ('ё' !in path) assertEquals(path,expected,dict.publicGlide(path.map { layout.center(it)!! },true))
+        }
+        for (phrase in listOf("Нужно учится","Она учиться","Он вернуться","Он должен останется","Из за","Кое кто")) {
+            assertNull(phrase,dict.suggest(phrase,autoCorrect = true).correction)
+            assertNull(phrase,dict.automaticCorrection(phrase.substringAfterLast(' '),1,phrase))
+        }
         for (word in listOf("чьё-то","чьём-нибудь")) {
             val plain = word.replace('ё','е')
             val path = plain.replace("-","")
@@ -310,7 +323,7 @@ class LexiconTest {
             val index = WordIndex(words,layout)
             val dictionary = LocalDictionary(index)
             // These common typos already occur in the frequency list.
-            val exceptions = mapOf("чтото" to "что-то","нк" to "ну","teh" to "the","becuase" to "because","helo" to "hello",
+            val exceptions = mapOf("изза" to "из-за","чтото" to "что-то","нк" to "ну","teh" to "the","becuase" to "because","helo" to "hello",
                 "вобще" to "вообще","recieve" to "receive","definately" to "definitely",
                 "seperate" to "separate","occured" to "occurred")
             for (word in words) assertEquals(word,exceptions[word],dictionary.automaticCorrection(word))

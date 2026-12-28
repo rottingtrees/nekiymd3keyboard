@@ -4,9 +4,25 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TypingTest {
+    @Test fun russianPhraseOffersRequireMatchingContextAndKeepUndo() {
+        for ((text,expected) in mapOf("Нужно учится" to "Нужно учиться","Она учиться " to "Она учится",
+            "Он вернуться" to "Он вернётся","Я хочу вернется" to "Я хочу вернуться",
+            "Он должен останется" to "Он должен остаться",
+            "Из за " to "Из-за","Кое кто" to "Кое-кто","Я из под" to "Я из-под",
+            "Я хочу чтобы" to "Я хочу, чтобы","Объясни как" to "Объясни, как")) {
+            val offer = requireNotNull(phraseSuggestion(text)) { text }
+            assertEquals(text,offer.before + offer.original)
+            assertEquals(expected + " ",offer.before + offer.committed)
+        }
+        for (text in listOf("Они вернутся","Мне нравится","Она учится","надо учиться","Он будет учиться",
+            "что бы","так же","за то","из  за","@из за","из\nза","из За","по русскому","дом.он учиться")) {
+            assertNull(text,phraseSuggestion(text))
+        }
+    }
+
     @Test fun punctuationOffersPreserveCapitalizationAndTheExactUndoText() {
         for (text in listOf("Я думаю что","Спасибо что ","Пожалуйста, напиши когда","Подскажи как")) {
-            val result = requireNotNull(commaSuggestion(text))
+            val result = requireNotNull(phraseSuggestion(text))
             assertEquals(text,result.before + result.original)
             assertEquals(text.trimEnd()
                 .let { it.substringBeforeLast(" ") + ", " + it.substringAfterLast(" ") } + " ",
@@ -15,7 +31,7 @@ class TypingTest {
         }
         for (text in listOf(""," ","Что","я думаю, что","я думаю  что","незнаю что",
                 "я думаю что  ","@думаю что","считаю что-то","ты знаешь что","я думаю\nчто")) {
-            assertNull(text,commaSuggestion(text))
+            assertNull(text,phraseSuggestion(text))
         }
     }
 

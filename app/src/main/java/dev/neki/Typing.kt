@@ -125,22 +125,55 @@ data class Correction(val original: String, val replacement: String, val before:
     fun matches(context: String) = context.endsWith(before + committed)
 }
 
-// A punctuation offer is applied only by a tap on the suggestion strip.
+// A phrase offer is applied only by a tap on the suggestion strip.
 private val commaPairs = setOf("думаю что","считаю что","знаю что","кажется что","надеюсь что",
     "понял что","поняла что","уверен что","уверена что","жаль что","рад что","рада что",
-    "спасибо что","скажи когда","напиши когда","позвони когда","подскажи как","расскажи как")
+    "вижу что","помню что","слышал что","слышала что","понимаю что","хочу чтобы",
+    "нужно чтобы","важно чтобы","скажи где","покажи как","объясни как","спасибо что","скажи когда","напиши когда","позвони когда","подскажи как","расскажи как")
 
-internal fun commaSuggestion(text: String): Correction? {
+private val spacedCompounds = RussianParticles.compounds.associateBy { it.replace('-',' ') }
+
+// Keep the two forms explicit. Removing ь alone would turn «вернуться» into «вернутся».
+private val finiteForms = mapOf(
+    "учиться" to "учится","нравиться" to "нравится","получиться" to "получится",
+    "заниматься" to "занимается","стараться" to "старается","смеяться" to "смеётся",
+    "вернуться" to "вернётся","встретиться" to "встретится","остаться" to "останется",
+    "готовиться" to "готовится","торопиться" to "торопится","бояться" to "боится",
+    "надеяться" to "надеется","начаться" to "начнётся","закончиться" to "закончится")
+private val infinitives = buildMap {
+    for ((infinitive,finite) in finiteForms) {
+        put(finite,infinitive)
+        put(finite.replace('ё','е'),infinitive)
+    }
+}
+private val modalWords = setOf("нужно","надо","можно","нельзя","пора","хочу","хочет","хотим",
+    "должен","должна","должны","буду","будет","будем","будут","может","могу","могут")
+
+internal fun phraseSuggestion(text: String): Correction? {
     val end = if (text.endsWith(' ')) text.length-1 else text.length
-    if (end < 7 || !text[end-1].isLetter()) return null
+    if (end < 5 || !text[end-1].isLetter()) return null
     var space = end-1
-    while (space > 0 && end-space <= 6 && text[space] != ' ') space--
-    if (space <= 0 || end-space !in 4..6) return null
+    while (space > 0 && end-space <= 13 && text[space] != ' ') space--
+    if (space <= 0 || end-space !in 3..13) return null
     var start = space
     while (start > 0 && space-start <= 10 && text[start-1].isLetter()) start--
-    if (start > 0 && !text[start-1].isWhitespace() && text[start-1] !in "«“(") return null
-    if (space-start !in 3..10 || text.substring(start,end).lowercase() !in commaPairs) return null
-    val corrected = text.substring(start,space) + "," + text.substring(space,end)
+    if (space-start !in 2..10 || start > 0 && !text[start-1].isWhitespace() && text[start-1] !in "«“(") return null
+    val pair = text.substring(start,end)
+    val key = pair.lowercase()
+    val corrected = when {
+        key in commaPairs -> text.substring(start,space) + "," + text.substring(space,end)
+        pair.drop(1).any(Char::isUpperCase) -> return null
+        key in spacedCompounds -> pair.first() + spacedCompounds.getValue(key).drop(1)
+        else -> {
+            val forms = when (key.substringBefore(' ')) {
+                "он","она","оно" -> finiteForms
+                in modalWords -> infinitives
+                else -> return null
+            }
+            val form = forms[key.substringAfter(' ')] ?: return null
+            text.substring(start,space+1) + form
+        }
+    }
     return Correction(text.substring(start),corrected,text.substring(maxOf(0,start-32),start))
 }
 

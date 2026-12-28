@@ -684,10 +684,10 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         lookup = lifecycleScope.launch {
             val math = mathCandidate(text)
             val dictionaryEnabled = prefs?.enabled(12) == true
-            val commas = dictionaryEnabled && layout.language == Language.RU && !skipCorrection
+            val phrasesEnabled = dictionaryEnabled && layout.language == Language.RU && !skipCorrection
             val (answer,result) = withContext(Dispatchers.Default) {
                 val calculation = if (math) calculation(text) else null
-                val answer = calculation ?: if (commas) commaSuggestion(text)?.let {
+                val answer = calculation ?: if (phrasesEnabled) phraseSuggestion(text)?.let {
                     InlineOffer(it.original,it.replacement,tail = it.separator,punctuation = it)
                 } else null
                 answer to if (dictionaryEnabled && (answer == null || answer.tail.isNotEmpty())) words.suggest(text,predict,autoCorrect,level) else Hints()
