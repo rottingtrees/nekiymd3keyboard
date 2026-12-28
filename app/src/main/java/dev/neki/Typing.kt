@@ -219,6 +219,7 @@ private fun durationOffer(text: String, space: Int, end: Int): Correction? {
 
 internal fun phraseSuggestion(text: String): Correction? {
     val end = if (text.endsWith(' ')) text.length-1 else text.length
+    RussianGrammar.suggest(text,end)?.let { return it }
     if (end < 5 || !text[end-1].isLetter()) return null
     var space = end-1
     while (space > 0 && end-space <= 13 && text[space] != ' ') space--

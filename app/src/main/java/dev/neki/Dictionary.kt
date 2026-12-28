@@ -295,7 +295,7 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         if (language == Language.RU && level > 0) {
             RussianParticles.spellings[key]?.let { return if (canCorrect(before,word)) matchCase(it,word) else null }
         }
-        if (language == Language.RU && key in chatExpansions) return null
+        if (language == Language.RU && (key in chatExpansions || RussianGrammar.advisorySpelling(key))) return null
         if (key.length == 2) return shortCorrection(key,word,level,before,next)
         if (key in rank && key !in safeTypos) return null
         if (language == Language.RU && key !in rank && (regularVerbForm(key) || chatBase(key) != null)) return null

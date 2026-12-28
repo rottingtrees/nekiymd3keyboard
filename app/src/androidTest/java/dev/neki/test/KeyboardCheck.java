@@ -1454,6 +1454,32 @@ public final class KeyboardCheck extends Instrumentation {
         runOnMainSync(() -> typedInput.setSelection(6));
         tap(boardControl("Привет"));
         expectEditor("Привет всем");
+        openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0,"Новый книга, привет!");
+        runOnMainSync(() -> typedInput.setSelection(9));
+        tap(boardControl("Новая книга"));
+        expectEditor("Новая книга, привет!");
+        tap(boardControl("Удалить"));
+        expectEditor("Новый книга, привет!");
+        openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0,"Стекляный");
+        boardControl("Стеклянный");
+        tap(boardControl("Русский"));
+        expectEditor("Стекляный ");
+        tap(boardControl("Стеклянный"));
+        expectEditor("Стеклянный ");
+        tap(boardControl("Удалить"));
+        expectEditor("Стекляный ");
+        openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0,"Они не был");
+        tap(boardControl("Они не были"));
+        expectEditor("Они не были ");
+        tap(boardControl("Удалить"));
+        expectEditor("Они не был");
+        openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0,"Превет");
+        tap(boardControl("Привет"));
+        expectEditor("Привет ");
+        tap(boardControl("Удалить"));
+        expectEditor("Превет");
+        tap(boardControl("Русский"));
+        expectEditor("Превет ");
         openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0,"Доброеутро");
         boardControl("Доброе утро");
         tap(boardControl("Русский"));
@@ -1838,7 +1864,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("2.3.2");
+        clickText("2.3.3");
         waitFor("change log",() -> text("Что нового"));
         clickText("Проверить подпись APK");
         waitFor("installed certificate",() -> {

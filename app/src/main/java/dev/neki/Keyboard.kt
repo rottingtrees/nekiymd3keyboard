@@ -762,7 +762,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         lookup = lifecycleScope.launch {
             val math = !inside && mathCandidate(text)
             val dictionaryEnabled = prefs?.enabled(12) == true
-            val phrasesEnabled = !inside && dictionaryEnabled && layout.language == Language.RU && !skipCorrection
+            val phrasesEnabled = dictionaryEnabled && layout.language == Language.RU && !skipCorrection
             val (answer,result) = withContext(Dispatchers.Default) {
                 val calculation = if (math) calculation(text) else null
                 val answer = calculation ?: if (phrasesEnabled) phraseSuggestion(text)?.let {
@@ -775,8 +775,11 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
                 if (!inside && dictionaryEnabled && autoCorrect && (answer == null || answer.tail.isNotEmpty())) correctionVersion = version
                 if (answer != null) offers = listOf(answer)
                 val fix = result.correction
-                hints = if (fix != null &&
-                    declined(text.takeLastWhile(Char::isLetter),fix)) result.copy(correction = null) else result
+                val phrase = answer?.punctuation
+                val visible = if (phrase != null && phrase.replacement in result.words)
+                    result.copy(words = result.words - phrase.replacement) else result
+                hints = if (fix != null && (phrase != null ||
+                    declined(text.takeLastWhile(Char::isLetter),fix))) visible.copy(correction = null) else visible
             }
             lookup = null
         }
@@ -967,8 +970,9 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         resetEdits()
         if (writeReplacement(ic,prefix.length,tail.length,replacement)) {
             autoSpacePending = replacement.endsWith(' ')
-            if (swipe == null && !autoSpacePending && (prefix.isNotEmpty() || tail.isNotEmpty()) && prefix + tail != word) {
-                pending = Correction(prefix + tail,word,before.dropLast(prefix.length).takeLast(32),separator = "")
+            if (swipe == null && (prefix.isNotEmpty() || tail.isNotEmpty()) && prefix + tail != word) {
+                pending = Correction(prefix + tail,word,before.dropLast(prefix.length).takeLast(32),
+                    separator = replacement.removePrefix(word))
             }
             lastGlide = swipe?.alternative(prefix,replacement)
             if (lastGlide != null) glideVersion = buffer.version
@@ -1141,12 +1145,24 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     internal fun accept(offer: InlineOffer): Boolean {
         if (!active || !policy.suggestions || offer !in offers) return false
         offer.macro?.let { return expandMacro(it,offer.suffix) }
+        val phrase = offer.punctuation
+        if (phrase != null) {
+            if (hintVersion != buffer.version) return false
+            val ic = currentInputConnection ?: return false
+            val tail = buffer.tail
+            val count = phrase.original.length - tail.length
+            if (count < 0) return false
+            val around = ic.slice(phrase.before.length + count,tail.length+1) ?: return false
+            if (buffer.cursor >= 0 && around.position != buffer.cursor) return false
+            val edit = phrase.atCaret(around.left,around.right,tail) ?: return false
+            if (!writeReplacement(ic,count,tail.length,edit.committed)) return false
+            resetEdits()
+            pending = edit
+            autoSpacePending = edit.separator == " "
+            return true
+        }
         if (!replaceSuffix(offer.suffix,offer.label + offer.tail)) return false
         resetEdits()
-        offer.punctuation?.let {
-            pending = it
-            autoSpacePending = true
-        }
         return true
     }
 
