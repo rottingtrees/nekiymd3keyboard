@@ -71,6 +71,12 @@ object Glide {
     // Smooth dense motion samples without changing the first/last key or sparse turns.
     private fun filtered(path: List<Knot>): List<Knot> {
         if (path.size < 8) return path
+        // On sparse swipes a single sample can be the entire turn. Dense
+        // traces often reverse briefly from jitter, so keep smoothing them.
+        var distance = 0f
+        for (i in 1 until path.size) distance += path[i-1].distance(path[i])
+        val sparse = distance > .54f * path.lastIndex
+        val radius = if (sparse) .40f else .62f
         return List(path.size) { i ->
             val p = path[i]
             if (i == 0) return@List p
@@ -86,7 +92,8 @@ object Glide {
             }
             val a = path[i-1]
             val b = path[i+1]
-            if (a.distance(p) > .62f || p.distance(b) > .62f) p
+            if (a.distance(p) > radius || p.distance(b) > radius ||
+                sparse && (p.x-a.x)*(b.x-p.x) + (p.y-a.y)*(b.y-p.y)*2.1f < 0f) p
             else Knot((a.x + 2*p.x + b.x)*.25f,(a.y + 2*p.y + b.y)*.25f)
         }
     }

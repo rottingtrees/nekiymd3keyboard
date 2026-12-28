@@ -41,9 +41,9 @@ class GlideCorpusTest {
 
     @Test fun roundedLongWords() = rounded(50000,10..18,8571,355,1120,1170)
 
-    @Test fun sparseRoundedTurns() = rounded(10000,4..12,5678,5543,1000,1090,4)
+    @Test fun sparseRoundedTurns() = rounded(10000,4..12,5678,5543,1060,1140,4)
 
-    @Test fun sparseLongWords() = rounded(50000,10..18,6127,6145,1040,1110,4)
+    @Test fun sparseLongWords() = rounded(50000,10..18,6127,6145,1100,1150,4)
 
     private fun rounded(limit: Int,lengths: IntRange,seed: Int,noise: Int,
                         minimumFirst: Int,minimumThree: Int,stride: Int = 1) {
@@ -75,6 +75,7 @@ class GlideCorpusTest {
                     i % stride == 0 || i == rounded.lastIndex
                 }
                 val result = dictionary.glide(trace,!lang.latin,"")
+                assertTrue(result.size <= 3)
                 if (word == result.firstOrNull()) first++
                 if (word in result) three++
             }

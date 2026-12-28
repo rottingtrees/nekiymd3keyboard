@@ -4,6 +4,33 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SmartInputTest {
+    @Test fun chatShortcutsAndEmphasisAreManualEvenWithTheBundledDictionary() {
+        val assets = listOf(java.io.File("src/main/assets"),java.io.File("app/src/main/assets")).first { it.isDirectory }
+        val raw = org.json.JSONObject(assets.resolve("words.json").readText()).getString("ru")
+        val d = LocalDictionary(WordIndex(commonWords(Language.RU,raw),LetterLayout(Language.RU)))
+        for ((word,expected) in mapOf("Сенкс" to "Спасибо","норммм" to "нормально","огоньь" to "огонь",
+            "спссс" to "спасибо","пасиииб" to "спасибо","щааас" to "сейчас","пжжж" to "пожалуйста",
+            "согласнааа" to "согласна","блииин" to "блин","океййй" to "окей","Плиз" to "Пожалуйста",
+            "Нзч" to "Не за что","сёдня" to "сегодня","Сорян" to "Извини")) {
+            for (level in 0..2) {
+                val hints = d.suggest(word,autoCorrect = true,level = level)
+                assertNull(word,hints.correction)
+                assertNull(word,d.automaticCorrection(word,level))
+                assertEquals(word,expected,hints.words.first())
+            }
+        }
+        assertEquals("помощь",d.suggest("Сенкс за ").words.first())
+        assertEquals("работе",d.suggest("Я щааас на ").words.first())
+        assertEquals("завтра",d.automaticCorrection("завтро"))
+        assertEquals("работа",d.automaticCorrection("раббота"))
+        // The bundled dictionary also contains «программам», so keep both candidates manual.
+        val ambiguous = d.suggest("программма",autoCorrect = true)
+        assertNull(ambiguous.correction)
+        assertEquals(listOf("программа","программам"),ambiguous.words.take(2))
+        d.personal = setOf("Сенкс")
+        assertFalse("спасибо" in d.suggest("сенкс").words)
+    }
+
     @Test fun directionAndLocationChangeOnlyPredictions() {
         val d = LocalDictionary(WordIndex(listOf("работа","работу","работе"),LetterLayout(Language.RU)))
         for ((stem,word) in mapOf("Я иду на " to "работу","Она была на " to "работе",
