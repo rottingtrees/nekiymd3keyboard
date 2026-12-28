@@ -129,7 +129,13 @@ fun Editor.KeyEditor() {
         }
     }
     Group {
-        FilterChip(chosen == CUSTOM_SHAPE,{ save(shapeKey,CUSTOM_SHAPE) },{ Text("Своя форма") })
+        Row(Modifier.horizontalScroll(rememberScrollState()),verticalAlignment = Alignment.CenterVertically) {
+            FilterChip(chosen == CUSTOM_SHAPE,{ save(shapeKey,CUSTOM_SHAPE) },{ Text("Своя форма") })
+            if (chosen == CUSTOM_SHAPE) {
+                TextButton({ change { transformCorners(CornerTransform.CLOCKWISE) } }) { Text("Повернуть на 90°") }
+                TextButton({ change { transformCorners(CornerTransform.MIRROR) } }) { Text("Отразить по горизонтали") }
+            }
+        }
         if (chosen == CUSTOM_SHAPE) {
             Options(listOf("Скругление","Срез","Смешать"),p[cornerType] ?: 0) { save(cornerType,it) }
             listOf("Сверху слева","Сверху справа","Снизу справа","Снизу слева").forEachIndexed { i,title ->

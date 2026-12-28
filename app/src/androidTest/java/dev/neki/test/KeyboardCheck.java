@@ -131,6 +131,8 @@ public final class KeyboardCheck extends Instrumentation {
             clickText("Клавиши");
             clickText("Своя форма");
             waitFor("corner editor",() -> text("Сверху слева"));
+            clickText("Повернуть на 90°");
+            waitFor("rotated first corner",() -> text("4 %"));
             launch();
             clickText("Оформление");
             clickText("Фон");
@@ -143,7 +145,10 @@ public final class KeyboardCheck extends Instrumentation {
             launch();
             clickText("Скорость");
             clickText("Измерить задержку");
-            waitFor("latency field",this::field);
+            waitFor("latency field",() -> {
+                refreshNodes();
+                return field();
+            });
             openEditor("latency");
             tap(center(waitFor("test letter",() -> find(keyboard(), n -> "ф".equalsIgnoreCase(String.valueOf(n.getText())) || "q".equalsIgnoreCase(String.valueOf(n.getText()))))));
             waitFor("latency reading",() -> text("Букв 1 ·"));
@@ -1671,7 +1676,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("2.0.20");
+        clickText("2.1");
         waitFor("change log",() -> text("Что нового"));
         clickText("Проверить подпись APK");
         waitFor("installed certificate",() -> {

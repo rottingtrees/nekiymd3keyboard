@@ -7,6 +7,8 @@ class SettingIndexTest {
     @Test fun aliasesLeadToIndividualControls() {
         for ((query,title) in mapOf(
             "автозамена" to "Автоисправление",
+            "отразить" to "Форма",
+            "шеврон" to "Форма",
             "скриншоты" to "Снимки экрана в клавиатуре",
             "запятой" to "Пробел после запятой",
             "КАЛЬКУЛЯТОР  пробел" to "Вычислять по пробелу",

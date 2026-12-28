@@ -2,18 +2,36 @@ package dev.neki
 
 import androidx.compose.foundation.shape.*
 import androidx.compose.ui.graphics.Shape
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.intPreferencesKey
 
 internal val shapeNames = listOf("Радиус","Прямые","Овал","Без фона","Лепесток","Соты","Срез",
     "Лист","Арка","Чаша","Капля","Скоба","Парус","Бирка","Билет","Щит","Кристалл",
     "Ромб","Трапеция","Наклон","Катушка","Волна","Подушка","Своя форма",
-    "Галька","Грань","Крыло","Фонарь","Веер","Бант")
+    "Галька","Грань","Крыло","Фонарь","Веер","Бант","Купол","Шеврон","Марка","Свиток")
 internal const val CUSTOM_SHAPE = 23
 internal val cutCorners = intPreferencesKey("cutCorners")
 internal val cornerType = intPreferencesKey("cornerType")
 internal val corners = List(4) { intPreferencesKey("corner$it") }
 internal val cornerDefaults = listOf(42,12,30,4)
+
+// Each entry maps a destination corner to its old position, clockwise from top left.
+internal enum class CornerTransform(val source: List<Int>) {
+    CLOCKWISE(listOf(3,0,1,2)),
+    MIRROR(listOf(1,0,3,2))
+}
+
+internal fun MutablePreferences.transformCorners(transform: CornerTransform) {
+    val old = corners.mapIndexed { i,key -> this[key] ?: cornerDefaults[i] }
+    val mask = this[cutCorners] ?: 5
+    var updated = 0
+    transform.source.forEachIndexed { dest,src ->
+        this[corners[dest]] = old[src]
+        if (mask and (1 shl src) != 0) updated = updated or (1 shl dest)
+    }
+    this[cutCorners] = updated
+}
 
 private fun polygon(vararg xy: Float) = GenericShape { size,_ ->
     moveTo(size.width * xy[0],size.height * xy[1])
@@ -99,6 +117,39 @@ internal fun keyOutline(form: Int, radius: Int, p: Preferences? = null): Shape =
         cubicTo(0f,-.15f*h,w,.35f*h,w,h*.1f)
         lineTo(w,h*.9f)
         cubicTo(w,h*1.15f,0f,h*.65f,0f,h*.9f)
+        close()
+    }
+    30 -> GenericShape { s,_ ->
+        val w = s.width
+        val h = s.height
+        moveTo(0f,.38f*h)
+        cubicTo(0f,-.12f*h,w,-.12f*h,w,.38f*h)
+        lineTo(w,.86f*h)
+        lineTo(.84f*w,h)
+        lineTo(.16f*w,h)
+        lineTo(0f,.86f*h)
+        close()
+    }
+    31 -> polygon(0f,0f,.8f,0f,1f,.5f,.8f,1f,0f,1f,.16f,.5f)
+    32 -> GenericShape { s,_ ->
+        val w = s.width
+        val h = s.height
+        val notch = s.minDimension * .12f
+        moveTo(0f,0f)
+        lineTo(w,0f)
+        for (i in 0 until 5) quadraticTo(w-notch,h*(i+.5f)/5,w,h*(i+1)/5)
+        lineTo(0f,h)
+        for (i in 5 downTo 1) quadraticTo(notch,h*(i-.5f)/5,0f,h*(i-1)/5)
+        close()
+    }
+    33 -> GenericShape { s,_ ->
+        val w = s.width
+        val h = s.height
+        moveTo(0f,0f)
+        quadraticTo(w*.5f,h*.23f,w,0f)
+        cubicTo(w*.85f,h*.33f,w*.85f,h*.67f,w,h)
+        quadraticTo(w*.5f,h*.77f,0f,h)
+        cubicTo(w*.15f,h*.67f,w*.15f,h*.33f,0f,0f)
         close()
     }
     CUSTOM_SHAPE -> {

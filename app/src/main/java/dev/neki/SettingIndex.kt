@@ -62,7 +62,7 @@ internal val settingsCatalog: List<SettingHit> by lazy {
         item("Порог свайпа вверх")
         for (key in Shortcut.entries) item("Свайп вверх · "+key.title)
         section = Page.KEYS
-        item("Форма","формы клавиш кастомная углы")
+        item("Форма","формы клавиш своя кастомная углы повернуть поворот отразить зеркало купол шеврон марка свиток")
         item("Скругление","радиус клавиш","Форма")
         item(flags[1],"рамка контур","Форма")
         item("Толщина границы","рамка",flags[1]+"|Форма")

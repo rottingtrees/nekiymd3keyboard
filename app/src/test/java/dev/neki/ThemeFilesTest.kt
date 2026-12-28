@@ -43,8 +43,39 @@ class ThemeFilesTest {
         assertEquals(listOf(4),source.selectedParticles())
     }
 
+    @Test fun transformsMoveSizesAndCutsTogether() {
+        for (mask in 0..15) {
+            val data = mutablePreferencesOf(shapeKey to CUSTOM_SHAPE,cornerType to 2,cutCorners to mask)
+            val values = listOf(0,8,24,50)
+            corners.forEachIndexed { i,key -> data[key] = values[i] }
+            data.transformCorners(CornerTransform.CLOCKWISE)
+            assertEquals(listOf(50,0,8,24),corners.map { data[it] })
+            assertEquals(((mask shl 1) and 15) or (mask shr 3),data[cutCorners])
+            repeat(3) { data.transformCorners(CornerTransform.CLOCKWISE) }
+            assertEquals(values,corners.map { data[it] })
+            assertEquals(mask,data[cutCorners])
+            data.transformCorners(CornerTransform.MIRROR)
+            assertEquals(listOf(8,0,50,24),corners.map { data[it] })
+            assertEquals(((mask and 5) shl 1) or ((mask and 10) shr 1),data[cutCorners])
+            assertEquals(data,ThemeFiles.decode(ThemeFiles.encode(data)))
+            data.transformCorners(CornerTransform.MIRROR)
+            assertEquals(values,corners.map { data[it] })
+            assertEquals(mask,data[cutCorners])
+        }
+        val defaults = mutablePreferencesOf()
+        defaults.transformCorners(CornerTransform.CLOCKWISE)
+        assertEquals(listOf(4,42,12,30),corners.map { defaults[it] })
+        assertEquals(10,defaults[cutCorners])
+    }
+
     @Test fun presetShapesAndThemesRemainValid() {
         assertEquals(23,CUSTOM_SHAPE)
+        assertEquals("Бант",shapeNames[29])
+        for (id in shapeNames.indices) {
+            val data = mutablePreferencesOf(shapeKey to id)
+            assertEquals(data,ThemeFiles.decode(ThemeFiles.encode(data)))
+            assertEquals(id,Backup.decode(Backup.encode(data))[shapeKey])
+        }
         assertEquals("Своя форма",shapeNames[CUSTOM_SHAPE])
         assertEquals(shapeNames.size,shapeNames.distinct().size)
         for (style in Look.entries) {
