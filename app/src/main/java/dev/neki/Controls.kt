@@ -392,25 +392,58 @@ fun Editor.WordPage() {
     Note("Удерживайте знак или эмодзи на клавиатуре, чтобы добавить его в коллекцию. В «Шрифтах» вводите латиницу и цифры. Поиск понимает английские названия Unicode и коды U+2192.")
     SectionTitle("Личный словарь")
     Note("Личные слова предлагаются первыми и защищены от автоисправления. Они остаются на устройстве.")
+    PersonalDictionary()
+    HorizontalDivider()
+    Note("Словари · wordfreq, FrequencyWords и Universal Dependencies · CC BY-SA 4.0. Источники в assets/words.json и lexicons/SOURCES.md.")
+}
+
+@Composable
+private fun Editor.PersonalDictionary() {
     val words = p[personalWords].orEmpty()
+    val sorted = remember(words) { words.sortedWith(String.CASE_INSENSITIVE_ORDER) }
     var word by remember { mutableStateOf("") }
-    OutlinedTextField(word, { word = it.filter(Char::isLetter).take(64) },
-        Modifier.fillMaxWidth(),singleLine = true,label = { Text("Новое слово") })
+    val matches = remember(sorted,word) {
+        if (word.isEmpty()) sorted else sorted.filter { it.contains(word,ignoreCase = true) }
+    }
+    OutlinedTextField(word,{ word = it.filter(Char::isLetter).take(64) },
+        Modifier.fillMaxWidth(),singleLine = true,label = { Text("Поиск или новое слово") })
     Button({
         val value = word
-        change { this[personalWords] = this[personalWords].orEmpty() + value }
+        change { this[personalWords] = this[personalWords].orEmpty().storePersonalWord(null,value) }
         word = ""
-    }, enabled = word.isNotBlank() && words.none { it.equals(word,true) }) { Text("Добавить") }
-    words.sorted().forEach { item ->
+    }, enabled = word.isNotBlank() && matches.none { it.equals(word,true) }) { Text("Добавить") }
+    if (word.isNotEmpty() && matches.isEmpty()) Text("Совпадений нет")
+    var editing by remember { mutableStateOf<String?>(null) }
+    var limit by remember(word) { mutableIntStateOf(30) }
+    for (item in matches.take(limit)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(item,Modifier.weight(1f))
+            TextButton({ editing = item }) { Text("Изменить") }
             TextButton({ change { this[personalWords] = this[personalWords].orEmpty() - item } }) {
                 Text("Удалить")
             }
         }
     }
-    HorizontalDivider()
-    Note("Словари · wordfreq, FrequencyWords и Universal Dependencies · CC BY-SA 4.0. Источники в assets/words.json и lexicons/SOURCES.md.")
+    if (matches.size > limit) TextButton({ limit += 30 }) { Text("Показать ещё") }
+    editing?.let { old ->
+        var draft by remember(old) { mutableStateOf(old) }
+        val duplicate = words.any { it != old && it.equals(draft,true) }
+        AlertDialog(onDismissRequest = { editing = null },title = { Text("Изменить слово") },
+            text = {
+                OutlinedTextField(draft,{ draft = it.filter(Char::isLetter).take(64) },
+                    singleLine = true,isError = duplicate,
+                    label = { Text(if (duplicate) "Уже есть в словаре" else "Написание") })
+            },
+            confirmButton = {
+                TextButton({
+                    val value = draft
+                    change { this[personalWords] = this[personalWords].orEmpty().storePersonalWord(old,value) }
+                    editing = null
+                    word = ""
+                },enabled = old in words && draft.isNotEmpty() && draft != old && !duplicate) { Text("Сохранить") }
+            },
+            dismissButton = { TextButton({ editing = null }) { Text("Отмена") } })
+    }
 }
 
 @Composable

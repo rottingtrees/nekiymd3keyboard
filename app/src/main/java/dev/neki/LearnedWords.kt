@@ -1,5 +1,12 @@
 package dev.neki
 
+// Check the current DataStore snapshot, even if the dialog was opened earlier.
+internal fun Set<String>.storePersonalWord(old: String?, value: String): Set<String> {
+    if (value.length !in 1..64 || !value.all(Char::isLetter) || old != null && old !in this ||
+        any { it != old && it.equals(value,true) }) return this
+    return if (old == null) this + value else mapTo(linkedSetOf()) { if (it == old) value else it }
+}
+
 internal const val LEARNED_WORD_LIMIT = 512
 
 internal fun learnableWord(word: String): Boolean =
@@ -69,8 +76,16 @@ private fun rejectionKey(language: Language, original: String, replacement: Stri
 
 internal fun learnRejection(entries: Set<String>, language: Language, original: String,
                             replacement: String): Set<String> {
-    if (original.length !in 2..32 || !language.accepts(original) ||
-        replacement.length !in 2..64 || !replacement.all { it.isLetter() || it == ' ' }) return entries
+    if (original.length !in 2..32 || replacement.length !in 2..64) return entries
+    if ('-' in replacement) {
+        // Only remember joins the keyboard can produce. Never store arbitrary phrases.
+        if (language != Language.RU) return entries
+        val raw = original.lowercase()
+        val joined = replacement.lowercase()
+        val recognized = RussianParticles.spellings[raw.replace(" ","")] == joined &&
+            (raw == joined.replace("-","") || raw == joined.replace('-', ' '))
+        if (!recognized && !(raw == "всетаки" && joined == "всё-таки")) return entries
+    } else if (!language.accepts(original) || !replacement.all { it.isLetter() || it == ' ' }) return entries
     val key = rejectionKey(language,original,replacement)
     return if ("2:$key" in entries) entries else increment(entries,key)
 }

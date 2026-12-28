@@ -4,6 +4,51 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SmartInputTest {
+    @Test fun renamePersonalWordPreservesOrderAndRejectsStaleEdits() {
+        val words = linkedSetOf("неки","Тест")
+        assertEquals(listOf("НеКи","Тест"),words.storePersonalWord("неки","НеКи").toList())
+        assertSame(words,words.storePersonalWord("неки","тест"))
+        assertSame(words,words.storePersonalWord("другое","Новое"))
+        assertSame(words,words.storePersonalWord(null,"НЕки"))
+        assertSame(words,words.storePersonalWord(null,"а б"))
+        assertEquals(words + "Пример",words.storePersonalWord(null,"Пример"))
+    }
+
+    @Test fun nearbyPersonalNamesCompeteWithAutomaticFixesOnlyAsSuggestions() {
+        val d = LocalDictionary(WordIndex(listOf("привет","приватный"),LetterLayout(Language.RU)))
+        assertEquals("привет",d.automaticCorrection("привт"))
+        d.personal = setOf("Приват","НеКи")
+        for (level in 0..2) {
+            assertNull(d.automaticCorrection("привт",level))
+            val hints = d.suggest("привт",autoCorrect = true,level = level)
+            assertNull(hints.correction)
+            assertEquals("Приват",hints.words.first())
+            assertTrue("привет" in hints.words)
+        }
+        assertEquals("НеКи",d.suggest("неки").words.first())
+        assertFalse("НеКи" in d.suggest("НеКи").words)
+        assertEquals("НеКи",d.suggest("неик").words.first())
+        assertNull(d.automaticCorrection("неки"))
+        assertEquals("привет",d.builtIn.automaticCorrection("привт"))
+        assertFalse("Приват" in d.builtIn.suggest("привт").words)
+        d.personal = emptySet()
+        assertEquals("привет",d.suggest("привт",autoCorrect = true).correction)
+    }
+
+    @Test fun learnOnlyRecognizedHyphenCorrections() {
+        for ((raw,joined) in listOf("Кто то" to "Кто-то","Чтото" to "Что-то","всетаки" to "всё-таки")) {
+            val first = learnRejection(emptySet(),Language.RU,raw,joined)
+            assertFalse(rejectedTwice(first,Language.RU,raw,joined))
+            val twice = learnRejection(first,Language.RU,raw.lowercase(),joined.lowercase())
+            assertTrue(rejectedTwice(twice,Language.RU,raw,joined))
+            assertFalse(rejectedTwice(twice,Language.EN,raw,joined))
+        }
+        for (bad in listOf("мой код" to "мой-код","кто то" to "что-то","код" to "-код",
+                "пример" to "при--мер","имя" to "имя-123")) {
+            assertTrue(learnRejection(emptySet(),Language.RU,bad.first,bad.second).isEmpty())
+        }
+    }
+
     @Test fun personalSpellingSurvivesSwipeAndContextRanking() {
         val layout = LetterLayout(Language.EN)
         val d = LocalDictionary(WordIndex(listOf("home","house"),layout))

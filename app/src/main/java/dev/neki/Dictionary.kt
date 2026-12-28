@@ -119,10 +119,15 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
     @Volatile var learnedNext: Map<String,List<String>> = emptyMap()
     private fun neighbour(a: Char,b: Char) = index.layout?.near(a,b) ?: (b in adjacent[a].orEmpty())
     private val rank get() = index.rank
-    @Volatile private var personalIndex = emptyMap<String,String>()
+    private class PersonalWords(words: Set<String>) {
+        val spelling = words.associateBy { it.lowercase() }
+        val byInitial = spelling.keys.filter { it.isNotEmpty() }.groupBy { it.first() }
+    }
+    @Volatile private var saved = PersonalWords(emptySet())
+    private val personalIndex get() = saved.spelling
     var personal: Set<String>
         get() = personalIndex.values.toSet()
-        set(value) { personalIndex = value.associateBy { it.lowercase() } }
+        set(value) { saved = PersonalWords(value) }
     @Volatile var learned: Set<String> = emptySet()
     // Share immutable word indexes, never personal entries or learned pairs.
     internal val builtIn by lazy { LocalDictionary(index,pairedIndex).also { it.conversion = conversion } }
@@ -192,8 +197,18 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         return stem >= 3 && key[stem-1] in "аяе" && key.substring(0,stem) + "ть" in rank
     }
 
+    // A close personal match is a choice, never an automatic replacement.
+    private fun personalAlternative(key: String,entries: PersonalWords = saved): String? {
+        if (entries.spelling.isEmpty() || key.length !in 4..18 || key in rank ||
+            key in entries.spelling || key in learned) return null
+        val group = entries.byInitial[key.first()] ?: return null
+        val candidate = group.firstOrNull { it.length >= 4 && contextMatch(key,it) } ?: return null
+        return entries.spelling[candidate]
+    }
+
     fun automaticCorrection(word: String, level: Int = 1, before: String = word): String? =
-        automaticCorrection(word,level,before,null)
+        if (personalIndex.isNotEmpty() && word.length in 4..18 && personalAlternative(word.lowercase()) != null) null
+        else automaticCorrection(word,level,before,null)
 
     private fun automaticCorrection(word: String, level: Int, before: String, next: Continuations?,
                                     edits: List<Pair<String,Edit>>? = null): String? {
@@ -446,7 +461,8 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         val next = context.predictions
         // Statistical and generic fallbacks only affect suggestions, never correction.
         val related = index.predictions[previous].orEmpty()
-        val local = personalIndex
+        val entries = saved
+        val local = entries.spelling
         fun display(word: String) = if (local.isEmpty()) word else local[word.lowercase()] ?: word
         if (key.isEmpty()) {
             if (previous.isEmpty()) return Hints()
@@ -482,9 +498,12 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         // lookup finishes still takes the early-exit path on the input thread.
         val fuzzy = key.length in 4..18 && key !in rank && key !in local && key !in learned
         val edits = if (fuzzy && key !in fixes) collectEdits(key) else null
-        val automatic = if (autoCorrect) automaticCorrection(prefix,level,before,
+        val alternative = if (fuzzy) personalAlternative(key,entries) else null
+        val automatic = if (autoCorrect && alternative == null) automaticCorrection(prefix,level,before,
             context.takeIf { predict && stem.endsWith(' ') },edits) else null
         val correction = automatic ?: if (edits == null) correct(prefix) else manualHint(prefix,key,edits)
+        local[key]?.takeIf { it != prefix && it.any(Char::isUpperCase) }?.let { result.add(it) }
+        alternative?.let { add(it) }
         automatic?.let { add(it) }
         if (key !in local && key !in learned) chatBase(key)?.let { add(it) }
         fill(context.personal)
@@ -493,7 +512,7 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
             if (result.size == 3) break
             if (candidate in local && candidate.startsWith(key)) add(candidate)
         }
-        fill(local.values)
+        fill(entries.byInitial[key.first()].orEmpty())
         fill(context.words)
         fill(related)
         fill(learned)

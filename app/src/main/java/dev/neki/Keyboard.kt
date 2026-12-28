@@ -869,7 +869,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         if (swipe != null && eraseLastGlide(swipe)) return@writing
         if (undo != null && undo.matches(before.orEmpty()) &&
             replaceSuffix(undo.committed,undo.original)) {
-            // A rejected hyphen belongs to this editor session only.
+            // Only confirmed manual input can contribute to long-term learning.
             if (undo.original.all(Char::isLetter) || undo.original.replace(' ','-') == undo.replacement) {
                 rejected[undo.original.lowercase()] = undo.replacement.lowercase()
                 if (rejected.size > 32) rejected.remove(rejected.keys.first())
@@ -920,9 +920,10 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         val joined = "$base-$part"
         if (declined(original,joined)) return false
         val expected = if (swipe) "$base " else original
+        val manual = !swipe && learning && allowHistory && typedWord == part && previousTyped?.last == base
         if (!replaceSuffix(expected,joined + separator)) return false
         resetEdits()
-        pending = Correction(original,joined,prefix.dropLast(base.length+1).takeLast(32),separator)
+        pending = Correction(original,joined,prefix.dropLast(base.length+1).takeLast(32),separator,manual)
         return true
     }
 
