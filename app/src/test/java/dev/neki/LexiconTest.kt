@@ -6,6 +6,22 @@ import org.junit.Test
 import java.io.File
 
 class LexiconTest {
+    @Test fun compactIndexesKeepMixedAndSingleLetterEntriesInOrder() {
+        val words = listOf("а","a","дом","ёжик","ёж","ъезд","hello","жёлтый","ёжики","helloя","аё","ёа")
+        for (layout in listOf(null,LetterLayout(Language.RU),LetterLayout(Language.EN))) {
+            val index = WordIndex(words,layout)
+            assertEquals(words.groupBy { it.first() },index.byInitial)
+            for (word in words.filter { it.length >= 2 }) {
+                assertEquals(words.filter { it.startsWith(word.take(2)) },index.starting(word))
+                assertEquals(words.filter { it.endsWith(word.takeLast(2)) },index.ending(word))
+            }
+            assertEquals(listOf("а","a"),index.starting("а"))
+            assertEquals(listOf("а","a"),index.ending("a"))
+            assertTrue(index.starting("яя").isEmpty())
+            assertTrue(index.ending("zz").isEmpty())
+        }
+    }
+
     @Test fun russianSwipeAndParticleSpellings() {
         val assets = listOf(File("src/main/assets"),File("app/src/main/assets")).first { it.isDirectory }
         val raw = JSONObject(assets.resolve("words.json").readText())

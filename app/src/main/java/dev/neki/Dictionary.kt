@@ -42,7 +42,30 @@ class WordIndex(words: List<String>,val layout: LetterLayout? = null,
     val rank: Map<String,Int> = HashMap<String,Int>(words.size*4/3+1).apply {
         words.forEachIndexed { i, word -> put(word,i) }
     }
-    val byInitial = words.groupBy { it.first() }
+    private val alphabet = layout?.language?.alphabet.orEmpty()
+    private val codes = IntArray((alphabet.maxOfOrNull { it.code } ?: -1) + 1) { -1 }.also { table ->
+        alphabet.forEachIndexed { i,c -> table[c.code] = i }
+    }
+
+    // Reuse a slot for each letter, keeping the original iteration order
+    // for swipe tie-breaking. Mixed dictionaries use the general path.
+    private inline fun groupLetters(words: List<String>,letter: (String) -> Char): Map<Char,List<String>> {
+        if (alphabet.isEmpty()) return words.groupBy(letter)
+        val slots = arrayOfNulls<ArrayList<String>>(alphabet.length)
+        val result = LinkedHashMap<Char,List<String>>()
+        for (word in words) {
+            val c = letter(word)
+            val index = codes.getOrNull(c.code) ?: -1
+            if (index < 0) return words.groupBy(letter)
+            val group = slots[index] ?: ArrayList<String>().also {
+                slots[index] = it
+                result[c] = it
+            }
+            group.add(word)
+        }
+        return result
+    }
+    val byInitial = groupLetters(words) { it.first() }
     // Compute geometry on the dictionary loader thread. Store primitive
     // arrays per endpoint pair instead of a separate template for every word.
     internal class Bucket(val words: List<String>, ranks: Map<String,Int>,layout: LetterLayout?) {
@@ -83,23 +106,50 @@ class WordIndex(words: List<String>,val layout: LetterLayout? = null,
         }.groupBy { it.first() } else emptyMap()
         byInitial.mapValues { (initial,original) ->
             val group = extra[initial]?.let { original + it } ?: original
-            group.groupBy { it.last() }.mapValues { (_,bucket) -> Bucket(bucket,ranks,layout) }
+            groupLetters(group) { it.last() }.mapValues { (_,bucket) -> Bucket(bucket,ranks,layout) }
         }
     }
-    // Pack the first letter in the high bits and a two-letter hash in the
-    // low bits. Cancel HashMap's high-bit fold to keep nearby letters spread
-    // out. The first letter plus the low 16 bits of 31*a+b identify both.
-    private fun pair(word: String, i: Int): Int {
-        if (word.length < 2) return -1
-        val first = word[i].code
-        val hash = (31 * first + word[i+1].code) and 0xffff
-        return (first shl 16) or (hash xor first)
+    // Dense slots avoid boxing two integer keys per word. Keep exact keys
+    // for mixed dictionaries and characters outside the active alphabet.
+    private fun slot(word: String, i: Int): Int {
+        if (word.length < 2) return 0
+        val first = codes.getOrNull(word[i].code) ?: -1
+        val last = codes.getOrNull(word[i+1].code) ?: -1
+        return if (first < 0 || last < 0) -1 else 1 + first * alphabet.length + last
     }
 
-    private val byPair = words.groupBy { pair(it,0) }
-    private val byEnding = words.groupBy { pair(it,it.length-2) }
-    internal fun starting(key: String) = byPair[pair(key,0)].orEmpty()
-    internal fun ending(key: String) = byEnding[pair(key,key.length-2)].orEmpty()
+    private inner class Pairs(words: List<String>,val suffix: Boolean) {
+        private val groups = arrayOfNulls<ArrayList<String>>(1 + alphabet.length * alphabet.length)
+        private val other = HashMap<Int,MutableList<String>>()
+        private fun offset(word: String) = if (suffix) word.length-2 else 0
+        private fun pair(word: String,i: Int) = (word[i].code shl 16) or word[i+1].code
+
+        init {
+            val counts = IntArray(groups.size)
+            for (word in words) {
+                val k = slot(word,offset(word))
+                if (k >= 0) counts[k]++
+            }
+            for (i in counts.indices) if (counts[i] > 0) groups[i] = ArrayList(counts[i])
+            for (word in words) {
+                val i = offset(word)
+                val k = slot(word,i)
+                if (k >= 0) groups[k]!!.add(word)
+                else other.getOrPut(pair(word,i)) { ArrayList() }.add(word)
+            }
+        }
+
+        operator fun get(word: String): List<String> {
+            val i = offset(word)
+            val k = slot(word,i)
+            return if (k >= 0) groups[k].orEmpty() else other[pair(word,i)].orEmpty()
+        }
+    }
+
+    private val byPair = Pairs(words,false)
+    private val byEnding = Pairs(words,true)
+    internal fun starting(key: String) = byPair[key]
+    internal fun ending(key: String) = byEnding[key]
     val frequent = buildSet {
         var latin = 0
         var cyrillic = 0

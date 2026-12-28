@@ -100,7 +100,7 @@ private val LocalKeys = staticCompositionLocalOf<KeySurface> { error("Key outsid
 
 // A single in-tree overlay. Showing a key never creates a WindowManager popup.
 @Composable
-fun KeyHost(p: Preferences, session: Int = 0, content: @Composable () -> Unit) {
+fun KeyHost(p: Preferences, session: Int = 0, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val view = LocalView.current
     val vibration = p.enabled(3)
     val sound = p.enabled(4)
@@ -122,7 +122,7 @@ fun KeyHost(p: Preferences, session: Int = 0, content: @Composable () -> Unit) {
     val colors = remember(p,scheme) { keyboardColors(p,scheme) }
     val style = remember(p,colors,face,small) { KeyStyle(p,colors,face,small) }
     CompositionLocalProvider(LocalKeys provides host, LocalKeyStyle provides style, LocalKeyColors provides colors) {
-        Box(Modifier.fillMaxWidth().onPlaced { host.coordinates = it }) {
+        Box(modifier.fillMaxWidth().onPlaced { host.coordinates = it }) {
             content()
             if (p[glideEnabled] == true && host.showTrail) {
                 val ink = p[traceColor]?.let { Color(it) } ?: scheme.primary

@@ -22,15 +22,18 @@ import android.view.WindowInsets as AndroidInsets
 import androidx.compose.ui.unit.*
 import androidx.datastore.preferences.core.*
 
+import androidx.compose.ui.input.pointer.motionEventSpy
 import android.view.KeyEvent
 import android.os.SystemClock
 import androidx.compose.ui.platform.LocalConfiguration
 
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun Board(ime: Keyboard, p: Preferences) {
     BoardFrame(ime,p) { keys,mode ->
-        KeyHost(p,ime.session) { KeyboardBody(ime,p,keys,mode) }
+        val monitor = if (p.profile() == Profile.FAST) Modifier.motionEventSpy(ime::onBoardMotion) else Modifier
+        KeyHost(p,ime.session,monitor) { KeyboardBody(ime,p,keys,mode) }
     }
 }
 

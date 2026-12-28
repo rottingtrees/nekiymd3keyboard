@@ -467,19 +467,46 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
 
     override fun onEvaluateFullscreenMode() = false
 
-    @Suppress("DEPRECATION")
-    private fun requestRefreshRate() {
+    // Keep one deadline through a burst. Do not query display modes on
+    // every pointer sample or leave an elevated rate on an idle IME window.
+    private val refreshTimeout = DeferredWork(handler) { setRefreshRate(0f) }
+    private var displayReady = false
+    private var fastRate = 0f
+
+    private fun setRefreshRate(rate: Float) {
         val target = window?.window ?: return
         val attrs = target.attributes
-        val display = target.decorView.display ?: return
-        val current = display.mode
-        val requested = if (profile == Profile.FAST) display.supportedModes
-            .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
-            .maxOfOrNull { it.refreshRate } ?: 0f else 0f
-        if (attrs.preferredRefreshRate != requested) {
-            attrs.preferredRefreshRate = requested
+        if (attrs.preferredRefreshRate != rate) {
+            attrs.preferredRefreshRate = rate
             target.attributes = attrs
         }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun requestRefreshRate() {
+        refreshTimeout.cancel()
+        val display = if (active && profile == Profile.FAST) window?.window?.decorView?.display else null
+        displayReady = display != null
+        fastRate = 0f
+        if (display != null) {
+            val current = display.mode
+            for (mode in display.supportedModes) {
+                if (mode.physicalWidth == current.physicalWidth && mode.physicalHeight == current.physicalHeight &&
+                    mode.refreshRate > 60.5f) fastRate = maxOf(fastRate,mode.refreshRate)
+            }
+        }
+        setRefreshRate(fastRate)
+        if (fastRate > 0f) refreshTimeout.schedule(REFRESH_IDLE_MS)
+    }
+
+    internal fun onBoardMotion(event: android.view.MotionEvent) {
+        if (!active || profile != Profile.FAST) return
+        if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+            // The input window can be unattached at onStartInputView.
+            if (!displayReady) return requestRefreshRate()
+            if (fastRate > 0f) setRefreshRate(fastRate)
+        }
+        if (fastRate > 0f) refreshTimeout.schedule(REFRESH_IDLE_MS)
     }
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
@@ -524,6 +551,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         selections.discardPending()
         lifecycle.currentState = Lifecycle.State.CREATED
         active = false
+        requestRefreshRate()
         offers = emptyList()
         policy = FieldPolicy.RAW
         pastePreview = ""
@@ -1144,6 +1172,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     }
 
     private companion object {
+        private const val REFRESH_IDLE_MS = 3000L
         private val indexes = android.util.LruCache<LetterLayout,WordIndex>(3)
 
         @Synchronized
