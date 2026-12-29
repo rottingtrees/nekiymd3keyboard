@@ -39,6 +39,7 @@ private suspend fun History.filterClips(rows: List<ClipPreview>,kind: ClipKind,f
             ClipKind.ALL -> true
             ClipKind.PINNED -> clip.pinned
             ClipKind.FAVORITE -> clip.favorite
+            ClipKind.IMAGES -> photo
             ClipKind.PHOTO -> photo && !clip.screenshot
             ClipKind.SHOT -> clip.screenshot
             else -> !photo

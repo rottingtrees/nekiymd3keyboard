@@ -58,6 +58,7 @@ internal fun QuickMacros(ime: Keyboard,area: Dp,query: String,close: () -> Unit)
 internal fun DecorativePanel(area: Dp,query: String,cyrillic: Boolean,change: (Boolean) -> Unit,live: Boolean,
                              insert: (String) -> Unit,select: (Int) -> Unit) {
     val russian = if (live && query.isNotBlank()) query.any { it in 'А'..'я' || it == 'ё' || it == 'Ё' } else cyrillic
+    LaunchedEffect(live,russian) { if (live && russian != cyrillic) change(russian) }
     val styles = remember(russian) { writingStyles.indices.filter { !russian || usesCurrentLayout(it) } }
     Column(Modifier.fillMaxWidth().height(area).padding(horizontal = 5.dp)) {
         if (!live) Row(Modifier.padding(bottom = 5.dp),horizontalArrangement = Arrangement.spacedBy(5.dp)) {

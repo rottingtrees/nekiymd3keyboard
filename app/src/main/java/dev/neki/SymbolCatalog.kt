@@ -2,6 +2,8 @@ package dev.neki
 
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.BufferedReader
 
 internal val tones = listOf("","🏻","🏼","🏽","🏾","🏿")
@@ -33,13 +35,13 @@ private fun code(query: String) = query.removePrefix("u+").removePrefix("0x")
     .takeIf { it.length in 2..6 && it.all { ch -> ch.digitToIntOrNull(16) != null } }?.toIntOrNull(16)
 
 internal class EmojiIndex(lines: Sequence<String>,private val labels: Map<String,String> = emptyMap()) {
-    private class Entry(val group: String,val symbol: Symbol,val text: String) {
+    private class Entry(val group: String,val symbol: Symbol,val text: String,val label: String) {
         val tone = symbol.value.toneIndex()
         val family = symbol.value.family()
     }
     private val rows = lines.map { line ->
         val (group,value,name) = line.split('\t',limit = 3)
-        Entry(group,Symbol(value,name),line.lowercase())
+        Entry(group,Symbol(value,name),line.lowercase(),labels[value.replace("\uFE0F","")].orEmpty().lowercase())
     }.toList()
     private val families = rows.groupBy { it.family }
     private val byValue = rows.associateBy { it.symbol.value }
@@ -69,8 +71,7 @@ internal class EmojiIndex(lines: Sequence<String>,private val labels: Map<String
         val hits = RankedSymbols()
         for (row in rows) {
             if (!row.matches(tone)) continue
-            val label = labels[row.symbol.value.replace("\uFE0F","")].orEmpty()
-            val rank = query.rank(row.text,label)
+            val rank = query.rank(row.text,row.label)
             if (rank >= 0) hits.add(rank,row.symbol)
         }
         return hits.list()
@@ -122,13 +123,14 @@ internal data class BlockInfo(val name: String,val title: String,val category: S
     fun matches(raw: String): Boolean {
         val q = raw.lowercase().trim()
         if (q.isEmpty() || name.contains(q,true) || title.contains(q,true) || category.contains(q,true)) return true
-        val span = q.split(Regex("""\s*(?:\.\.|[-–—])\s*"""))
+        val span = q.split(separator)
         if (span.size !in 1..2) return false
         val start = code(span.first()) ?: return false
         val end = code(span.last()) ?: return false
         return start <= range.last && end >= range.first && start <= end
     }
     companion object {
+        private val separator = Regex("""\s*(?:\.\.|[-–—])\s*""")
         fun parse(row: String): BlockInfo {
             val (name,title,category,span) = row.split('\t')
             return BlockInfo(name,title,category,span.substringBefore("..").toInt(16)..span.substringAfter("..").toInt(16))
@@ -161,8 +163,13 @@ internal class BlockIndex(lines: Sequence<String>,val info: List<BlockInfo> = em
     // Symbol objects and no repeated block names retained by the index.
     private data class Page(val start: Int,val block: String,val text: String)
     private var pages: List<Page>? = null
-    @Synchronized private fun index(open: () -> BufferedReader): List<Page> {
-        pages?.let { return it }
+    private val lock = Mutex()
+    // Warm once per open panel. Cancelling a query waiting on the index never
+    // interrupts the prefetch or blocks a dispatcher thread.
+    suspend fun prepare(open: () -> BufferedReader) { index(open) }
+    private suspend fun index(open: () -> BufferedReader): List<Page> = lock.withLock {
+        pages?.let { return@withLock it }
+        val context = currentCoroutineContext()
         val output = ArrayList<Page>()
         var start = 0
         var size = 0
@@ -175,6 +182,7 @@ internal class BlockIndex(lines: Sequence<String>,val info: List<BlockInfo> = em
         }
         open().useLines { rows ->
             for (line in rows) {
+                if (size % 128 == 0) context.ensureActive()
                 val first = line.indexOf('\t')
                 val last = line.indexOf('\t',first+1)
                 val cp = line.substring(first+1,last).toInt(16)
@@ -189,7 +197,7 @@ internal class BlockIndex(lines: Sequence<String>,val info: List<BlockInfo> = em
         }
         flush()
         pages = output
-        return output
+        output
     }
 
     suspend fun findNames(q: String,open: () -> BufferedReader): List<Symbol> {
@@ -199,13 +207,14 @@ internal class BlockIndex(lines: Sequence<String>,val info: List<BlockInfo> = em
         for (page in index(open)) {
             context.ensureActive()
             val byBlock = query.anchor in page.block
-            if (!byBlock && query.anchor !in page.text) continue
+            var match = if (byBlock) 0 else page.text.indexOf(query.anchor)
             var pos = 0
             var cp = page.start
-            while (pos < page.text.length) {
+            while (match >= 0 && pos < page.text.length) {
                 val end = page.text.indexOf('\n',pos)
-                val name = page.text.substring(pos,end)
-                if (byBlock || query.anchor in name) {
+                if (match < end) {
+                    if (!byBlock) match = page.text.indexOf(query.anchor,end+1)
+                    val name = page.text.substring(pos,end)
                     val value = String(Character.toChars(cp))
                     val rank = query.rank(page.block+"\t"+name,labels[value].orEmpty())
                     if (rank >= 0) hits.add(rank,Symbol(value,name))

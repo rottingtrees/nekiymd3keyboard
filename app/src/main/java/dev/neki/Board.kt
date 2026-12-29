@@ -49,7 +49,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
     val barHeight = if (wide) 36.dp else if (panel.isNotEmpty()) 40.dp else 46.dp
     fun changeMode(next: Int) = ime.boardSetting(keys.mode,next)
     var style by remember(ime.session) { mutableStateOf<Int?>(null) }
-    val followLanguage = style?.let(::usesCurrentLayout) ?: true
+    val followLanguage = panel == "search" || (style?.let(::usesCurrentLayout) ?: true)
     val layout = if (followLanguage) ime.layout else remember { LetterLayout(Language.EN) }
     val lang = layout.language
     var layer by remember(ime.session) { mutableIntStateOf(0) }
@@ -384,7 +384,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                                             alternatives = if (displayShift > 0) options.keyUpper() else options,
                                             layout = layout,edge = edges?.rows?.get(i)?.get(j),
                                             previewSwipe = if (search) null else { { ime.beginGlidePreview(upper(),shift == 2) } },
-                                            swipe = if (page == 0 && style == null && p[glideEnabled] == true && (search || ime.allowsTypingAssistance)) {
+                                            swipe = if (page == 0 && (search || style == null) && p[glideEnabled] == true && (search || ime.allowsTypingAssistance)) {
                                                 { path ->
                                                     val accepted = if (search) {
                                                         val word = ime.glideQuery(path,query,upper(),shift == 2)

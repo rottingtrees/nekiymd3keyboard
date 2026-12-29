@@ -1874,12 +1874,17 @@ public final class KeyboardCheck extends Instrumentation {
         panelTap(title);
     }
 
+    private void checkQueryTarget() {
+        runOnMainSync(() -> require(typedInput != null && typedInput.getText().length() == 0,
+            "A panel gesture changed the target editor"));
+    }
+
     private void searchGesture(String word, String lang) {
         boardControl(lang);
         SystemClock.sleep(550);
         traceWord(word,word,false);
         boardControl(word);
-        expectEditor("");
+        checkQueryTarget();
         panelTap(lang);
         panelTap(word.substring(0,1));
         boardControl(word+" "+word.charAt(0));
@@ -1888,7 +1893,7 @@ public final class KeyboardCheck extends Instrumentation {
         boardControl(word);
         panelTap("Удалить");
         boardControl(word.substring(0,word.length()-1));
-        expectEditor("");
+        checkQueryTarget();
         panelTap("Очистить поиск");
     }
 
@@ -1952,6 +1957,12 @@ public final class KeyboardCheck extends Instrumentation {
             picture("details");
             panelTap("Закрыть сведения");
             panelTap("К категориям");
+            panelTap("Типографика");
+            panelTap("Невидимые знаки");
+            boardControl("ZWJ");
+            picture("invisible");
+            panelTap("К категориям");
+            panelTap("К категориям");
             panelTap("Все блоки Unicode");
             boardControl("Basic Latin");
             picture("blocks");
@@ -1995,6 +2006,10 @@ public final class KeyboardCheck extends Instrumentation {
                 panelTap("Сменить язык");
                 searchGesture("привет","Русский");
             }
+            if (light && page[1].equals("translate")) {
+                panelTap("Ввести текст");
+                searchGesture("привет","Русский");
+            }
             if (light && page[1].equals("macros")) {
                 panelTap("Поиск шаблонов");
                 searchGesture("привет","Русский");
@@ -2002,11 +2017,22 @@ public final class KeyboardCheck extends Instrumentation {
             panelTap("К буквам");
         }
         if (light) {
-            expectEditor("");
+            checkQueryTarget();
             panelTap("ф");
             expectEditor("Ф");
             panelTap("Удалить");
-            expectEditor("");
+            checkQueryTarget();
+            panelTap("Символы");
+            panelTap("Типографика");
+            panelTap("Невидимые знаки");
+            panelTap("ZWJ");
+            runOnMainSync(() -> require("\u200D".contentEquals(typedInput.getText()),"Inserted a placeholder instead of ZWJ"));
+            panelTap("К буквам");
+            panelTap("Эмодзи");
+            boardControl("🌼");
+            refreshNodes();
+            require(find(keyboard(),n -> "★".equals(String.valueOf(n.getText())) ||
+                "ZWJ".equals(String.valueOf(n.getText()))) == null,"Unicode items leaked into emoji history");
         }
         if (profile.equals("wide")) ui.setRotation(UiAutomation.ROTATION_UNFREEZE);
     }

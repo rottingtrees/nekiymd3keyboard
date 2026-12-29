@@ -39,8 +39,8 @@ internal fun clipboardCode(text: String): String? {
 }
 
 internal enum class ClipKind(val title: String) {
-    ALL("Все"), PINNED("Закреплено"), LINKS("Ссылки"), PHONE("Телефоны"), EMAIL("Почта"),
-    PHOTO("Фото"), SHOT("Снимки"), FAVORITE("Избранное"), TEXT("Текст")
+    ALL("Все"), PINNED("Закреплено"), LINKS("Ссылки"), TEXT("Текст"), IMAGES("Изображения"), PHONE("Телефоны"), EMAIL("Почта"),
+    PHOTO("Фото"), SHOT("Снимки"), FAVORITE("Избранное")
 }
 
 private val linkPattern = Regex("""(?i)(?<![\p{L}\p{N}@])(?:https?://|www\.)[\p{L}\p{N}][^\s<>"«»]*""")

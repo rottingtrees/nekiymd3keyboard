@@ -25,4 +25,14 @@ class DecorativeTest {
             assertEquals(decorated,decorate(decorated,i))
         }
     }
+
+    @Test fun searchGesturesUseTheLocalQueryOnly() {
+        assertEquals("привет","".withSearchWord("привет"))
+        assertEquals("привет мир","привет".withSearchWord("мир"))
+        assertEquals("hello world","hello ".withSearchWord("world"))
+        assertEquals("hello","hello".withSearchWord("world",10))
+        assertEquals("hello","hello ".withoutLastCodePoint())
+        assertEquals("hello","hello👋".withoutLastCodePoint())
+        assertEquals("цвето","цветок".withoutLastCodePoint())
+    }
 }

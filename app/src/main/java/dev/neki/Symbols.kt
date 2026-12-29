@@ -366,6 +366,10 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,emoji: Boo
     val historyKey = if (emoji) emojiHistory else unicodeHistory
     val index = source?.index
     val blocks = source?.blocks
+    fun names() = ime.assets.open("catalog/unicode.tsv").bufferedReader()
+    LaunchedEffect(blocks,live) {
+        if (live && group != BLOCKS && !creating) withContext(Dispatchers.IO) { blocks?.prepare(::names) }
+    }
     val history = remember(index,p[historyKey],p[symbolHistory],p[recent],ime.allowHistory) {
         if (index == null || !ime.allowHistory) emptyList() else personalHistory(strings(p[historyKey]),
             strings(p[symbolHistory])+p[recent].orEmpty().split(" "),emoji,index)
@@ -425,7 +429,7 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,emoji: Boo
                 query.isNotBlank() -> requireNotNull(blocks).search(query,partial = {
                     val early = it.available(filter)
                     if (early.isNotEmpty()) withContext(Dispatchers.Main) { data.value = early }
-                }) { ime.assets.open("catalog/unicode.tsv").bufferedReader() }
+                },open = ::names)
                 searching -> history.ifEmpty {
                     if (emoji) source.index.sections(tone).firstOrNull()?.cells.orEmpty() else source.local["Декор"].orEmpty()
                 }
@@ -513,6 +517,9 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,emoji: Boo
                                 Blocks(blocks,query,live,requireNotNull(source).local.keys.filterNot { it in quickGroups },::open)
                             }
                             else -> {
+                                if (!searching && group == "Типографика") {
+                                    PanelChip("Невидимые знаки",Modifier.fillMaxWidth()) { open("Невидимые знаки") }
+                                }
                                 if (!searching && group == "Стрелки") {
                                     Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                         (listOf(ALL_EMOJI)+arrows.keys).forEach { PanelChip(it,active = it == arrow) { arrow = it } }

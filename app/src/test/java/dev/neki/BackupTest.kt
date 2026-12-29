@@ -196,4 +196,21 @@ class BackupTest {
         assertEquals("𝐀𝐛𝟏 Привет",decorate("Ab1 Привет",0))
         assertEquals("U+1F44D U+1F3FD",codeLabel("👍🏽"))
     }
+
+    @Test fun hiddenBoardStaysRoundTrippableAndNewCollectionsDoNotReplaceOldOnes() {
+        val order = Tool.entries.reversed()
+        val visible = visibleTools(order.encoded())
+        assertEquals(order.filterNot { it == Tool.BOARD },visible)
+        assertEquals(visible,visibleTools(visible.toolbarValue()))
+        assertTrue(Tool.BOARD in toolSequence(visible.toolbarValue()))
+        val p = mutablePreferencesOf()
+        p.createCollection(" Личное ","👩🏽‍💻")
+        p.createCollection("Личное","★")
+        p.createCollection("Пустая")
+        p.createCollection("   ")
+        val groups = JSONObject(p[collections]!!)
+        assertEquals(2,groups.length())
+        assertEquals("👩🏽‍💻",groups.getJSONArray("Личное").getString(0))
+        assertEquals(0,groups.getJSONArray("Пустая").length())
+    }
 }

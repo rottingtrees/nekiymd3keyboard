@@ -1,6 +1,6 @@
 package dev.neki
 
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.File
@@ -54,5 +54,74 @@ class SymbolCatalogTest {
         assertTrue(hits.any { it.value == "☆" })
         assertEquals(hits.size,hits.distinctBy { it.value }.size)
         assertTrue(blocks.search("black star") { root.resolve("unicode.tsv").bufferedReader() }.any { it.value == "★" })
+    }
+
+    @Test fun namesAndBlockMetadataCoverTheShippedCatalog() {
+        val labels = root.resolve("names-ru.tsv").readLines().associate { it.substringBefore('\t') to it.substringAfter('\t') }
+        for (item in emoji.sections(6).flatMap { it.cells }) {
+            assertFalse(item.value,labels[item.value.replace("\uFE0F","")].isNullOrBlank())
+        }
+        val catalog = root.resolve("block-info.tsv").readLines().map(BlockInfo::parse)
+        assertEquals(blocks.titles.toSet(),catalog.map { it.name }.toSet())
+        assertEquals(338,catalog.size)
+        for (block in catalog) {
+            assertTrue(block.title.isNotBlank() && block.category.isNotBlank())
+            val values = blocks.symbols(block.name)
+            assertTrue(values.first().value.codePointAt(0) in block.range)
+            assertTrue(values.last().value.codePointAt(0) in block.range)
+        }
+        for (query in listOf("кириллица","Cyrillic","U+044F","0400..04FF","U+0400–U+04FF")) {
+            assertTrue(catalog.single { it.name == "Cyrillic" }.matches(query))
+        }
+        assertFalse(catalog.first { it.name == "Basic Latin" }.matches("U+044F"))
+    }
+
+    @Test fun separateHistoryUsesWholeSequencesAndNeverFabricatesEntries() {
+        val legacy = listOf("","★","👩🏽‍💻","★","❤\uFE0F","🇷🇺","\u200D","🫱🏻‍🫲🏽","👩abc")
+        fun values(isEmoji: Boolean) = personalHistory(emptyList(),legacy,isEmoji,emoji).map { it.value }
+        assertEquals(listOf("👩🏽‍💻","❤️","🇷🇺","🫱🏻‍🫲🏽"),values(true))
+        assertEquals(listOf("★","\u200D","👩abc"),values(false))
+        assertTrue(personalHistory(emptyList(),emptyList(),true,emoji).isEmpty())
+        val merged = personalHistory(listOf("👍🏾","★","🇷🇺"),legacy,true,emoji)
+        assertEquals(listOf("👍🏾","🇷🇺","👩🏽‍💻","❤️","🫱🏻‍🫲🏽"),merged.map { it.value })
+    }
+
+    @Test fun exactSequenceAndNameRanking() {
+        assertEquals("👩‍💻",emoji.search("U+1F469 U+200D U+1F4BB",0).single().value)
+        assertEquals("👩🏽‍💻",emoji.search("U+1F469 U+1F3FD U+200D U+1F4BB",0).single().value)
+        assertTrue(emoji.search("U+1F469 unknown",0).isEmpty())
+        assertTrue(emoji.search("👩несовпадение",0).isEmpty())
+        val test = EmojiIndex(sequenceOf("A\t1\trockstar","A\t2\tnight star light","A\t3\tstar","star\t4\tmoon"))
+        assertEquals(listOf("3","2","4","1"),test.search("star",0).map { it.value })
+    }
+
+    @Test fun symbolLookupsReuseIndexAndKeepInvisibleCharacters() = runBlocking {
+        val rows = "Arrows\t2190\tLEFTWARDS ARROW\nArrows\t2191\tUPWARDS ARROW\n"
+        var opens = 0
+        for (query in listOf("leftwards","upwards","leftwards")) {
+            assertTrue(blocks.search(query) { opens++; rows.reader().buffered() }.isNotEmpty())
+        }
+        assertEquals(1,opens)
+        val joiner = blocks.search("U+200D") { error("exact code should not scan") }.single()
+        assertEquals("ZWJ",displaySymbol(joiner.value))
+        assertEquals("\u200D",joiner.value)
+        assertEquals("◌\u0301",displaySymbol("\u0301"))
+        assertEquals("👩🏽‍💻",displaySymbol("👩🏽‍💻"))
+        assertTrue(blocks.search("←x") { error("already indexed") }.isEmpty())
+    }
+
+    @Test fun cancelledIndexBuildDoesNotPublishAPartialCatalog() = runBlocking {
+        val job = launch {
+            val parent = currentCoroutineContext().job
+            blocks.prepare {
+                parent.cancel()
+                "Arrows\t2190\tLEFTWARDS ARROW\n".reader().buffered()
+            }
+        }
+        job.join()
+        assertTrue(job.isCancelled)
+        assertEquals("↑",blocks.search("upwards") {
+            "Arrows\t2191\tUPWARDS ARROW\n".reader().buffered()
+        }.single().value)
     }
 }
