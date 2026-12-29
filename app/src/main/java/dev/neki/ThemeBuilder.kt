@@ -34,14 +34,14 @@ internal fun MutablePreferences.borrow(source: Preferences, section: ThemeSectio
         ThemeSection.PALETTE -> listOf(mode,seed,booleanPreferencesKey(flags[0])) +
             PaintPart.entries.filterNot { it == PaintPart.BOARD }.map { it.key }
         ThemeSection.SHAPE -> listOf(shapeKey,radius,actionRadius,actionShapeKey,cornerType,cutCorners,keyOpacity,actionOpacity,
-            spacing,keyShadow,edgeWidth,booleanPreferencesKey(flags[1])) + corners
+            spacing,keyShadow,edgeWidth,booleanPreferencesKey(flags[1])) + corners + pointKeys + overrides + finishKey
         ThemeSection.TYPE -> listOf(mainFace,smallFace,letterWeight,keyFont,hintSize,slanted,labelX,labelY,hintX,hintY)
         ThemeSection.BACKDROP -> listOf(PaintPart.BOARD.key,picture,pictureShade,photoBlur,boardOpacity,
             gradientEnd,gradientMix,gradientAngle,backgroundMotion,backgroundSpeed,backgroundStrength)
         ThemeSection.FX -> listOf(motion,pressLight,pressDepth,pressSpeed,bounce,particles,particleShape,particleSize,
             particleCount,particleMotion,particlePalette,particleImage,particleMix,particleSpeed,particleGravity,
             particleSpin,particleOpacity,particleSpread,particleWind,particleFade,pressTime,
-            touchEffect,touchTime,touchRadius,touchIntensity)
+            particleTint,particleAngle,waveKey,touchEffect,touchTime,touchRadius,touchIntensity)
     }
     keys.forEach { copy(it) }
 }

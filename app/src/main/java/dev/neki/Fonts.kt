@@ -23,6 +23,7 @@ private const val FONT_LIMIT = 20 * 1024 * 1024
 val Context.installedFonts by preferencesDataStore("fonts")
 val builtInFonts = linkedMapOf(
     "system" to "Системный",
+    "lobster" to "Lobster", "russoone" to "Russo One", "yesevaone" to "Yeseva One",
     "manrope" to "Manrope", "montserrat" to "Montserrat",
     "rubik" to "Rubik", "comfortaa" to "Comfortaa", "unbounded" to "Unbounded",
     "jetbrainsmono" to "JetBrains Mono", "robotoflex" to "Roboto Flex",
@@ -40,7 +41,7 @@ val builtInFonts = linkedMapOf(
 data class CatalogFace(val name: String, val russian: Boolean)
 
 object FontLibrary {
-    private val staticFaces = setOf("marckscript","badscript","alice","kurale","marmelad","pangolin","poiretone","philosopher")
+    private val staticFaces = setOf("lobster","russoone","yesevaone","marckscript","badscript","alice","kurale","marmelad","pangolin","poiretone","philosopher")
     private val cache = LruCache<String,FontFamily>(28)
     @Volatile private var catalog: List<CatalogFace>? = null
 

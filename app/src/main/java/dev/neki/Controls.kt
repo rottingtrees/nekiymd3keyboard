@@ -113,7 +113,7 @@ fun Editor.KeyEditor() {
     val chosen = p[shapeKey] ?: 0
     val c = MaterialTheme.colorScheme
     LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        items(shapeNames.size-1,key = { it },contentType = { "shape" }) { position ->
+        items(shapeNames.size-2,key = { it },contentType = { "shape" }) { position ->
             val i = if (position < CUSTOM_SHAPE) position else position+1
             val label = shapeNames[i]
             Surface(onClick = { save(shapeKey,i) }, modifier = Modifier.width(78.dp),
@@ -137,6 +137,7 @@ fun Editor.KeyEditor() {
                 TextButton({ change { transformCorners(CornerTransform.MIRROR) } }) { Text("Отразить по горизонтали") }
                 TextButton({ change { transformCorners(CornerTransform.FLIP_VERTICAL) } }) { Text("Отразить по вертикали") }
             }
+            FilterChip(chosen == POINT_SHAPE,{ save(shapeKey,POINT_SHAPE) },{ Text("По точкам") })
         }
         if (chosen == CUSTOM_SHAPE) {
             var group by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(CornerGroup.SINGLE) }
@@ -166,11 +167,14 @@ fun Editor.KeyEditor() {
             }
             TextButton({ change { corners.forEach { remove(it) }; remove(cornerType); remove(cutCorners) } }) { Text("Сбросить углы") }
         }
+        if (chosen == POINT_SHAPE) PointEditor()
         if (chosen == 0) Slide("Скругление",radius,34,0..50,"%")
         if (chosen != 3) {
             Toggle(1)
             if (p.enabled(1)) Slide("Толщина границы",edgeWidth,1,1..4)
             Slide("Тень",keyShadow,0,0..4)
+            SectionTitle("Поверхность клавиш")
+            Options(listOf("Обычная","Стекло","Свечение"),p[finishKey] ?: 0) { save(finishKey,it) }
         }
         Toggle(2)
     }
@@ -181,7 +185,14 @@ fun Editor.KeyEditor() {
             if ((p[actionShapeKey] ?: 0) == 0) Slide("Скругление",actionRadius,if (chosen == 1) 0 else if (chosen == 2) 50 else
                 (((p[radius] ?: 34) * 1.65f) + .5f).toInt().coerceAtMost(50),0..50,"%")
             Slide("Непрозрачность",actionOpacity,p[keyOpacity] ?: 100,0..100,"%")
-            TextButton({ change { remove(actionShapeKey); remove(actionRadius); remove(actionOpacity) } }) { Text("Автоматически") }
+            listOf("Пробел","Enter","Удаление").forEachIndexed { i,title ->
+                Text(title,style = MaterialTheme.typography.titleSmall)
+                val k = overrides[i]
+                Options(listOf("Общая") + actionShapeNames,(p[k] ?: -1)+1) { choice ->
+                    change { if (choice == 0) remove(k) else this[k] = choice-1 }
+                }
+            }
+            TextButton({ change { overrides.forEach { remove(it) }; remove(actionShapeKey); remove(actionRadius); remove(actionOpacity) } }) { Text("Автоматически") }
         }
     }
     SectionTitle("Положение надписей")
@@ -211,6 +222,10 @@ fun Editor.MotionEditor() {
     Group {
         Toggle("Переходы между панелями",panelMotion,true)
         Toggle("Перелистывание раскладок",pageMotion,true)
+        if (p[pageMotion] != false) {
+            SectionTitle("Переход раскладки")
+            Options(listOf("Вбок","По вертикали","Масштаб"),p[transitionKey] ?: 0) { save(transitionKey,it) }
+        }
         if (p[animations] != false && p[panelMotion] != false)
             Slide("Длительность перехода",pageTime,160,80..320,"мс",10)
         Toggle("Раскрытие темы",themeMotion,true)
@@ -254,6 +269,7 @@ internal fun Editor.PressEditor(inTheme: Boolean = false) {
             if ((p[pressSpeed] ?: 55) != 100) Slide("Упругость",bounce,45,0..100,"%")
         }
     }
+    Toggle("Волна соседних клавиш",waveKey,false)
     SectionTitle("Отклик на касание")
     Options(touchNames,p[touchEffect] ?: 0) { save(touchEffect,it) }
     if ((p[touchEffect] ?: 0) != 0) Group {
@@ -304,7 +320,10 @@ fun Editor.InputPage() {
             Toggle("Удалять свайп-слово одним нажатием",eraseGlide,true)
             Toggle("Показывать след",traceVisible,true)
             if (p[traceVisible] != false) {
+                SectionTitle("Стиль следа")
+                Options(listOf("Линия","Точки","Ореол"),p[traceStyle] ?: 0) { save(traceStyle,it) }
                 Slide("Толщина следа",traceWidth,5,2..12)
+                Slide("Яркость следа",traceOpacity,82,5..100,"%")
                 var editing by remember { mutableStateOf(false) }
                 val tint = p[traceColor]?.let { Color(it) } ?: MaterialTheme.colorScheme.primary
                 TextButton({ editing = true }) {

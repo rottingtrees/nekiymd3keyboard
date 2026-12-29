@@ -131,6 +131,8 @@ public final class KeyboardCheck extends Instrumentation {
             checkThemeLibrary();
             launch();
             clickText("Клавиши");
+            clickText("По точкам");
+            waitFor("control point editor",() -> text("Контур по точкам"));
             clickText("Своя форма");
             waitFor("corner editor",() -> text("Сверху слева"));
             clickText("Повернуть на 90°");
@@ -1891,7 +1893,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("2.4.1");
+        clickText("2.4.2");
         waitFor("change log",() -> text("Что нового"));
         clickText("Проверить подпись APK");
         waitFor("installed certificate",() -> {
@@ -1933,7 +1935,7 @@ public final class KeyboardCheck extends Instrumentation {
         waitFor("color mode",() -> text("Выберите клавишу или фон"));
         clickText("Микс");
         waitFor("style gallery",() -> described("Готовые стили"));
-        clickText("Сонар");
+        clickText("Пульсар");
         tap(center(waitFor("undo interactive theme",() -> described("Отменить правку"))));
         // New looks are prepended. Compose only exposes visible cards to accessibility.
         for (int page = 0; page < 18 && control("Сакура") == null; page++) {

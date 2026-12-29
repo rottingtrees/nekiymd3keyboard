@@ -9,8 +9,12 @@ import androidx.datastore.preferences.core.intPreferencesKey
 internal val shapeNames = listOf("Радиус","Прямые","Овал","Без фона","Лепесток","Соты","Срез",
     "Лист","Арка","Чаша","Капля","Скоба","Парус","Бирка","Билет","Щит","Кристалл",
     "Ромб","Трапеция","Наклон","Катушка","Волна","Подушка","Своя форма",
-    "Галька","Грань","Крыло","Фонарь","Веер","Бант","Купол","Шеврон","Марка","Свиток","Цветок","Звезда","Клевер","Искра","Ушки","Линза")
+    "Галька","Грань","Крыло","Фонарь","Веер","Бант","Купол","Шеврон","Марка","Свиток","Цветок","Звезда","Клевер","Искра","Ушки","Линза","По точкам")
 
+internal val actionGestures = listOf("space","enter","delete")
+internal val overrides = actionGestures.map { intPreferencesKey("shape_$it") }
+internal val finishKey = intPreferencesKey("keyFinish")
+internal val waveKey = androidx.datastore.preferences.core.booleanPreferencesKey("keyWave")
 internal val actionShapeKey = intPreferencesKey("actionShape")
 internal val actionShapeNames = listOf("Радиус","Капсула","Срез","Лист")
 internal fun actionKeyOutline(form: Int): Shape? = when (form) {
@@ -246,6 +250,17 @@ internal fun keyOutline(form: Int, radius: Int, p: Preferences? = null): Shape =
         cubicTo(.07f*w,-h/6f,.93f*w,-h/6f,w,.5f*h)
         cubicTo(.93f*w,h*7f/6f,.07f*w,h*7f/6f,0f,.5f*h)
         close()
+    }
+    POINT_SHAPE -> {
+        val points = pointKeys.indices.map { p.vertex(it) }
+        GenericShape { size,_ ->
+            points.forEachIndexed { i,v ->
+                val x = v.x * size.width / 100f
+                val y = v.y * size.height / 100f
+                if (i == 0) moveTo(x,y) else lineTo(x,y)
+            }
+            close()
+        }
     }
     CUSTOM_SHAPE -> {
         val (a,b,c,d) = corners.mapIndexed { i,k -> p?.get(k) ?: cornerDefaults[i] }

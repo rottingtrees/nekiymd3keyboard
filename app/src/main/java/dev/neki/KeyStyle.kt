@@ -41,7 +41,15 @@ internal class KeyStyle(p: Preferences, val colors: KeyColors, val face: FontFam
     val transform = if (p[slanted] == true) TextGeometricTransform(skewX = -.18f) else null
     private val rounding = (p[radius] ?: 34).coerceIn(0,50)
     val normal = when (p[shapeKey]) { 1 -> 0; 2 -> 50; else -> rounding }
-    val actionOutline = actionKeyOutline(p[actionShapeKey] ?: 0)
+    private val commonAction = actionKeyOutline(p[actionShapeKey] ?: 0)
+    private val actions = actionGestures.mapIndexed { i,name ->
+        val form = p[overrides[i]]
+        name to if (form == null) commonAction else actionKeyOutline(form)
+    }.toMap()
+    fun actionOutline(gesture: String) = actions.getOrDefault(gesture,commonAction)
+    val finish = if (form == 3) 0 else p[finishKey] ?: 0
+    val wave = if (p[waveKey] == true && p[animations] != false &&
+        android.animation.ValueAnimator.areAnimatorsEnabled()) KeyWave(p.profile() == Profile.SAVER) else null
     val outline = if (form >= 4) keyOutline(form,normal,p) else null
     val offsetX = (p[labelX] ?: 0).dp
     val offsetY = (p[labelY] ?: 0).dp
@@ -66,11 +74,44 @@ internal class KeyStyle(p: Preferences, val colors: KeyColors, val face: FontFam
         stiffness = 240f + speed * 16f, visibilityThreshold = .0025f)
 }
 
+// One clock per board. Only nearby graphics layers subscribe to its progress.
+internal class KeyWave(private val saver: Boolean) {
+    private var origin by mutableStateOf(androidx.compose.ui.geometry.Offset.Unspecified)
+    private var progress by mutableFloatStateOf(1f)
+    private var job: Job? = null
+    private var generation = 0
+
+    fun start(scope: CoroutineScope, at: androidx.compose.ui.geometry.Offset) {
+        val id = ++generation
+        job?.cancel()
+        origin = at
+        progress = 0f
+        job = scope.launch {
+            try {
+                animate(0f,1f,animationSpec = androidx.compose.animation.core.tween(
+                    if (saver) 160 else 240,easing = androidx.compose.animation.core.LinearEasing)) { t,_ -> progress = t }
+            } finally {
+                if (generation == id) progress = 1f
+            }
+        }
+    }
+
+    fun scaleAt(center: androidx.compose.ui.geometry.Offset, density: Float): Float {
+        if (origin == androidx.compose.ui.geometry.Offset.Unspecified) return 1f
+        val dist = (center-origin).getDistance()/density
+        val reach = if (saver) 70f else 110f
+        if (dist < 1f || dist > reach) return 1f
+        val phase = progress * 2f - dist/reach
+        return if (phase in 0f..1f) 1f - .24f * phase * (1f-phase) else 1f
+    }
+}
+
 internal val LocalKeyStyle = staticCompositionLocalOf<KeyStyle> { error("Missing key style") }
 
 // The spring can overshoot. Keep the resting outline cached during that
 // part of the bounce while the graphics layer continues to scale.
 internal class KeyPress(private val scope: CoroutineScope, private val style: KeyStyle) {
+    var center = androidx.compose.ui.geometry.Offset.Zero
     var pressed by mutableStateOf(false)
         private set
     var scale by mutableFloatStateOf(1f)
@@ -87,6 +128,7 @@ internal class KeyPress(private val scope: CoroutineScope, private val style: Ke
     fun set(value: Boolean) {
         if (value == pressed) return
         pressed = value
+        if (value) style.wave?.start(scope,center)
         if (style.depth == 0f) return
         job?.cancel()
         val target = if (value) 1f - style.depth else 1f
@@ -131,12 +173,13 @@ internal fun KeyFace(label: String, alternatives: String, size: Dp, special: Boo
     val band = if (hintBand) smallSize + 3f else 0f
     val letterSize = minOf(style.size, ((usable - band - 3f) / (1.16f * fontScale)).coerceAtLeast(12f))
     Box(Modifier.fillMaxSize().padding(if (compact) style.compactPads else style.pads)
-        .then(if (style.depth > 0f || style.glow) Modifier.graphicsLayer {
-            scaleX = touch.scale
-            scaleY = touch.scale
+        .then(if (style.depth > 0f || style.glow || style.wave != null) Modifier.graphicsLayer {
+            val waveScale = style.wave?.scaleAt(touch.center,density) ?: 1f
+            scaleX = touch.scale * waveScale
+            scaleY = scaleX
         } else Modifier)
         .drawWithCache {
-            val custom = (if (special) style.actionOutline else style.outline)
+            val custom = (if (special) style.actionOutline(gesture) else style.outline)
                 ?.createOutline(this.size,layoutDirection,this)
             val resting = this.size.minDimension * rounding / 100f
             val delta = if (resting == 0f) this.size.minDimension * .18f else -resting * .55f
@@ -144,17 +187,25 @@ internal fun KeyFace(label: String, alternatives: String, size: Dp, special: Boo
             val flash = lerp(idle,c.active,if (style.transparent) .44f else .36f)
             val stroke = Stroke(style.edge.toPx())
             val drop = style.shadow.toPx()
+            val sheen = if (idle.alpha == 0f) null else when (style.finish) {
+                1 -> Brush.verticalGradient(0f to Color.White.copy(alpha=.30f),
+                    .46f to Color.White.copy(alpha=.06f),.48f to Color.Transparent,1f to Color.Black.copy(alpha=.12f))
+                2 -> Brush.radialGradient(listOf(Color.Transparent,c.enter.copy(alpha=.34f)),radius = this.size.minDimension*.73f)
+                else -> null
+            }
             val shade = Color.Black.copy(alpha = .18f * idle.alpha)
             onDrawBehind {
                 if (custom != null) {
                     if (drop > 0 && idle.alpha > 0) translate(top = drop) { drawOutline(custom,shade) }
                     drawOutline(custom,if (style.glow && touch.pressed) flash else idle)
+                    if (sheen != null) drawOutline(custom,sheen,alpha = idle.alpha)
                     if (style.border) drawOutline(custom,c.edge,style = stroke)
                     return@onDrawBehind
                 }
                 val corner = CornerRadius(resting + delta * touch.shapeProgress)
                 if (drop > 0 && idle.alpha > 0) translate(top = drop) { drawRoundRect(shade,cornerRadius = corner) }
                 drawRoundRect(if (style.glow && touch.pressed) flash else idle,cornerRadius = corner)
+                if (sheen != null) drawRoundRect(sheen,cornerRadius = corner,alpha = idle.alpha)
                 if (style.border) drawRoundRect(c.edge,cornerRadius = corner,style = stroke)
             }
         }, contentAlignment = Alignment.Center) {

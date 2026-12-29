@@ -35,6 +35,8 @@ internal val particleShape = intPreferencesKey("particleShape")
 internal val particleSize = intPreferencesKey("particleSize")
 internal val particleCount = intPreferencesKey("particleCount")
 internal val particleMotion = intPreferencesKey("particleMotion")
+internal val particleTint = intPreferencesKey("particleTint")
+internal val particleAngle = intPreferencesKey("particleAngle")
 internal val particlePalette = intPreferencesKey("particlePalette")
 internal val particleImage = stringPreferencesKey("particleImage")
 
@@ -124,7 +126,7 @@ internal fun Preferences.particleSettings() = listOf(
     this[particleSpeed],this[particleCount],this[particleSize],this[particleMotion],
     this[particleGravity],this[particleSpin],this[particleOpacity],this[particlePalette],
     this[particleSpread],this[particleWind],this[particleFade],
-    this[powerMode],this[touchEffect],this[touchRadius],this[touchTime],this[touchIntensity]
+    this[particleTint],this[particleAngle],this[powerMode],this[touchEffect],this[touchRadius],this[touchTime],this[touchIntensity]
 )
 
 private class Speck {
@@ -161,6 +163,9 @@ internal class Burst(val prefs: Preferences) {
     private val opacity = (prefs[particleOpacity] ?: 100)/100f
     private val gravity = 1.85f*(prefs[particleGravity] ?: 100)
     private val motion = prefs[particleMotion] ?: 0
+    private val angleRad = (prefs[particleAngle] ?: 0) * PI.toFloat() / 180f
+    private val directionX = sin(angleRad)
+    private val directionY = -cos(angleRad)
     private val spread = (prefs[particleSpread] ?: 100) / 100f
     private val wind = (prefs[particleWind] ?: 0).toFloat()
     private val fade = 100f / (prefs[particleFade] ?: 50)
@@ -198,7 +203,10 @@ internal class Burst(val prefs: Preferences) {
             val speed = 34f + Random.nextFloat() * 56f
             s.drift = when (motion) {
                 1 -> Offset(cos(angle),sin(angle)) * speed
-                2 -> Offset(cos(angle)*24f,-speed)
+                2 -> {
+                    val lateral = cos(angle)*24f
+                    Offset(speed*directionX-lateral*directionY,speed*directionY+lateral*directionX)
+                }
                 3 -> Offset(cos(angle)*speed,sin(angle)*speed)
                 else -> Offset(cos(angle)*49f,-speed*1.35f)
             }
@@ -217,6 +225,7 @@ internal class Burst(val prefs: Preferences) {
             when (prefs[particlePalette]) {
                 1 -> listOf(Color(0xffff739b),Color(0xff7be9f2),Color(0xffffd75e),Color(0xffae94ff))
                 2 -> listOf(c.board.ink())
+                3 -> listOf(prefs[particleTint]?.let { Color(it) } ?: c.enter)
                 else -> listOf(c.enter,c.ink,c.symbol)
             }
         }
@@ -292,6 +301,9 @@ internal class Burst(val prefs: Preferences) {
             var t = 0f
             var alpha = 0f
             var shrink = 0f
+            var distance = 0f
+            var windShift = 0f
+            var fall = 0f
             var sine = 0f
             var cosine = 1f
             for (i in 0 until pool.count) {
@@ -302,6 +314,10 @@ internal class Burst(val prefs: Preferences) {
                     lastAge = age
                     t = age.toFloat() / duration
                     shrink = 1f-.28f*t
+                    val travel = density*t
+                    distance = spread*travel
+                    windShift = wind*t*travel
+                    fall = if (motion == 0) gravity*t*travel else 0f
                     alpha = opacity * ((1f-t)*fade).coerceIn(0f,1f)
                     if (motion == 3) {
                         val angle = 4.5f*t
@@ -313,8 +329,8 @@ internal class Burst(val prefs: Preferences) {
                 val drift = if (motion == 3) {
                     Offset(s.drift.x*cosine - s.drift.y*sine,s.drift.x*sine + s.drift.y*cosine)
                 } else s.drift
-                val x = particleAxis(s.origin.x,(drift.x*spread + wind*t)*density*t,size.width,radius)
-                val y = particleAxis(s.origin.y,(drift.y*spread + if (motion == 0) gravity*t else 0f)*density*t,
+                val x = particleAxis(s.origin.x,drift.x*distance + windShift,size.width,radius)
+                val y = particleAxis(s.origin.y,drift.y*distance + fall,
                     size.height,radius)
                 val width = radius*2f*shrink
                 val tint = colors[s.color%colors.size].copy(alpha = alpha)
@@ -408,8 +424,22 @@ internal fun Editor.ParticleEditor() {
                     remove(particleMix)
                 }
             } },{ Text("Смешивать формы") })
-            Options(listOf("Падение","Всплеск","Вверх","Вихрь"),p[particleMotion] ?: 0) { save(particleMotion,it) }
-            if (selected != listOf(4)) Options(listOf("Цвета темы","Радуга","Контраст"),p[particlePalette] ?: 0) { save(particlePalette,it) }
+            Options(listOf("Падение","Всплеск","Струя","Вихрь"),p[particleMotion] ?: 0) { save(particleMotion,it) }
+            if (p[particleMotion] == 2) {
+                Slide("Направление струи",particleAngle,0,0..355,"°",5)
+                Note("0° — вверх, 90° — вправо, 180° — вниз, 270° — влево.")
+            }
+            if (selected != listOf(4)) {
+                var editColor by remember { mutableStateOf(false) }
+                val tint = p[particleTint]?.let { Color(it) } ?: MaterialTheme.colorScheme.primary
+                Options(listOf("Цвета темы","Радуга","Контраст","Свой цвет"),p[particlePalette] ?: 0) {
+                    if (it == 3) editColor = true else save(particlePalette,it)
+                }
+                if (editColor) PickColor("Цвет частиц",tint,{ editColor = false }) { rgb ->
+                    if (rgb == null) { remove(particleTint); remove(particlePalette) }
+                    else { this[particleTint] = rgb; this[particlePalette] = 3 }
+                }
+            }
             Slide("Скорость",particleSpeed,100,25..250,"%")
             Slide("Разлёт",particleSpread,100,0..200,"%")
             Slide("Ветер",particleWind,0,-100..100,"dp")

@@ -147,7 +147,10 @@ val designs = listOf(
     Design("Сепия",true,0xffFFCA89,0xff382521,0xff604038,0xff865441,0xffFFCA89,30),
     Design("Котёнок",false,0xff903c54,0xffffe6d6,0xfffffaf4,0xffffbbac,0xff912f54,32),
     Design("Фейерверк",true,0xffffba60,0xff290f2a,0xff492341,0xff822e56,0xffffd276,18),
-    Design("Сонар",true,0xff53edcd,0xff051630,0xff102c46,0xff105468,0xff67ffdb,38)
+    Design("Сонар",true,0xff53edcd,0xff051630,0xff102c46,0xff105468,0xff67ffdb,38),
+    Design("Полярное сияние",true,0xff8efadc,0xff08142b,0xff19364d,0xff155860,0xff73f5ba,32),
+    Design("Лимонад",false,0xff716100,0xfffff4ca,0xfffffefa,0xffffd397,0xff856020,40),
+    Design("Пульсар",true,0xffdb9bff,0xff160e26,0xff39274e,0xff673488,0xffff9cd6,24)
 )
 
 fun MutablePreferences.applyDesign(design: Design?) {
@@ -192,6 +195,9 @@ val pressPresets = listOf(
 
 val glideEnabled = booleanPreferencesKey("glide")
 val traceVisible = booleanPreferencesKey("traceVisible")
+val traceStyle = intPreferencesKey("traceStyle")
+val traceOpacity = intPreferencesKey("traceOpacity")
+val transitionKey = intPreferencesKey("pageTransition")
 val traceWidth = intPreferencesKey("traceWidth")
 val traceColor = intPreferencesKey("traceColor")
 val glideThreshold = intPreferencesKey("glideThreshold")
@@ -293,12 +299,22 @@ enum class Look(val title: String, val palette: Int, val round: Int, val special
     SEPIA("Сепия",48,30,36,100,0,0,32),
     KITTEN("Котёнок",49,32,40,100,1,26,38,1,3),
     FIREWORKS("Фейерверк",50,18,26,100,1,42,6,2,2),
-    SONAR("Сонар",51,38,50,96,0,58,39,1,1)
+    SONAR("Сонар",51,38,50,96,0,58,39,1,1),
+    AURORA_GLASS("Полярное сияние",52,32,46,84,1,40,0,3,1),
+    LEMONADE("Лимонад",53,40,46,94,1,22,22,1,3),
+    PULSAR("Пульсар",54,24,36,100,0,52,6,4,2)
 }
 
 fun MutablePreferences.applyLook(look: Look) {
     val oldPhoto = this[picture]
     applyDesign(designs[look.palette])
+    overrides.forEach { remove(it) }
+    when (look) {
+        Look.AURORA_GLASS, Look.LEMONADE -> this[finishKey] = 1
+        Look.PULSAR -> this[finishKey] = 2
+        else -> remove(finishKey)
+    }
+    if (look == Look.PULSAR || look == Look.LEMONADE) this[waveKey] = true else remove(waveKey)
     this[shapeKey] = look.form
     this[radius] = look.round
     this[actionRadius] = look.special

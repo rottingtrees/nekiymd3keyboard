@@ -76,6 +76,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
         (!search && autoCaps && ime.capitalize && !suppressAuto))
     val panelMs = p.panelDuration
     val pageMs = p.pageDuration
+    val transition = p[transitionKey] ?: 0
     var priorPanel by remember(ime.session) { mutableStateOf(panel) }
     var priorLanguage by remember(ime.session) { mutableStateOf(lang) }
     val shiftX = remember(ime.session) { Animatable(0f) }
@@ -240,8 +241,10 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                 }
                 val area = size * rowCount
                 Column(Modifier.fillMaxWidth().then(if (panelMs > 0) Modifier.graphicsLayer {
-                    translationX = shiftX.value.dp.toPx()
-                    translationY = shiftY.value.dp.toPx()
+                    translationX = if (transition == 0) shiftX.value.dp.toPx() else 0f
+                    translationY = (shiftY.value + if (transition == 1) shiftX.value else 0f).dp.toPx()
+                    scaleX = if (transition == 2) 1f - kotlin.math.abs(shiftX.value)*.009f else 1f
+                    scaleY = scaleX
                     alpha = 1f - (kotlin.math.abs(shiftX.value) + kotlin.math.abs(shiftY.value)) * .021f
                 } else Modifier)) {
                     when (panel) {
@@ -293,10 +296,10 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                             }
                         }
                         else -> if (pad != null) {
-                            PageSlide(if (extra) 1 else 0,pageMs) { page ->
+                            PageSlide(if (extra) 1 else 0,pageMs,transition) { page ->
                                 NumberPad(ime,pad,page == 1,size,{ extra = !extra },::enter)
                             }
-                        } else PageSlide(layer,pageMs) { page ->
+                        } else PageSlide(layer,pageMs,transition) { page ->
                             val displayShift = if (page != 0) 0 else if (shift == 2) 2 else if (upper()) 1 else 0
                             val edges = if (page == 0 && ime.allowsTypingAssistance && !search && p[smartEdges] != false)
                                 remember(layout,gap > 0.dp) { TouchEdges(layout,gap > 0.dp) } else null

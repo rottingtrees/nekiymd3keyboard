@@ -113,6 +113,44 @@ class ThemeFilesTest {
         }
     }
 
+    @Test fun pointShapeAndSpecialKeysMixWithoutOverwritingEffects() {
+        assertEquals("По точкам",shapeNames[POINT_SHAPE])
+        assertEquals(0,packPoint(-1f,-7f))
+        assertEquals(10200,packPoint(120f,100f))
+        val source = mutablePreferencesOf(shapeKey to POINT_SHAPE,finishKey to 2,waveKey to true,
+            particlePalette to 3,particleTint to 0xff23abcd.toInt(),particleMotion to 2,particleAngle to 355)
+        for (i in pointKeys.indices) {
+            source[pointKeys[i]] = packPoint(i*10f,100f-i*7f)
+            assertEquals(i*10f,source.vertex(i).x,0f)
+            assertEquals(100f-i*7f,source.vertex(i).y,0f)
+        }
+        overrides.forEachIndexed { i,k -> source[k] = i }
+        val copy = ThemeFiles.decode(ThemeFiles.encode(source))
+        assertEquals(source,copy)
+        val target = mutablePreferencesOf()
+        target.borrow(copy,ThemeSection.SHAPE)
+        assertNull(target[waveKey])
+        assertNull(target[particleTint])
+        target.borrow(copy,ThemeSection.FX)
+        assertEquals(source,target)
+        target.applyLook(Look.CLASSIC)
+        assertNull(target[waveKey])
+        assertNull(target[finishKey])
+        overrides.forEach { assertNull(target[it]) }
+    }
+
+    @Test fun traceAndPagePreferencesArePersonalAndSurviveBackup() {
+        val data = mutablePreferencesOf(traceStyle to 2,traceOpacity to 60,transitionKey to 1,
+            mainFace to "lobster",smallFace to "russoone",personalWords to emptySet<String>())
+        assertEquals(data,Backup.decode(Backup.encode(data)))
+        val theme = ThemeFiles.snapshot(data)
+        assertNull(theme[traceStyle])
+        assertNull(theme[traceOpacity])
+        assertNull(theme[transitionKey])
+        assertEquals("lobster",theme[mainFace])
+        assertEquals("russoone",theme[smallFace])
+    }
+
     @Test fun templatesRemainEditableAndPortable() {
         val data = mutablePreferencesOf(shapeKey to CUSTOM_SHAPE, radius to 27)
         for (template in CornerTemplate.entries) {
@@ -256,6 +294,12 @@ class ThemeFilesTest {
         reject(particleMix.name,1 shl particleNames.size)
         reject(particleSpeed.name,0)
         reject(backgroundMotion.name,4)
+        reject(pointKeys.first().name,10201)
+        reject(pointKeys.last().name,-1)
+        reject(overrides[2].name,4)
+        reject(finishKey.name,3)
+        reject(particleAngle.name,360)
+        reject(particlePalette.name,4)
         reject(actionShapeKey.name,actionShapeNames.size)
         reject(touchEffect.name,touchNames.size)
         reject(touchTime.name,0)

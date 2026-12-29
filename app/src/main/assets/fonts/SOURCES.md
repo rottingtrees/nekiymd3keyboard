@@ -10,3 +10,8 @@ https://github.com/fontsource/font-files/blob/29493df0bcd8724c4f566895fcd357dfb4
 The Google Play services font provider certificates in res/values/font_certs.xml
 are from the Android Open Source Project, Jetchat (Apache License 2.0).
 https://github.com/android/compose-samples/tree/main/Jetchat/app/src/main/res/values-v23
+
+Bundled static faces added in 2.4.2 (original TTF and accompanying OFL.txt):
+https://github.com/google/fonts/tree/main/ofl/lobster
+https://github.com/google/fonts/tree/main/ofl/russoone
+https://github.com/google/fonts/tree/main/ofl/yesevaone

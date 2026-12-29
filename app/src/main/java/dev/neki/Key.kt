@@ -127,12 +127,22 @@ fun KeyHost(p: Preferences, session: Int = 0, modifier: Modifier = Modifier, con
             if (p[glideEnabled] == true && host.showTrail) {
                 val ink = p[traceColor]?.let { Color(it) } ?: scheme.primary
                 val thickness = (p[traceWidth] ?: 5).dp
+                val kind = p[traceStyle] ?: 0
+                val opacity = (p[traceOpacity] ?: 82)/100f
                 val stroke = with(androidx.compose.ui.platform.LocalDensity.current) {
-                    remember(thickness,density) { Stroke(thickness.toPx(),cap = StrokeCap.Round,join = StrokeJoin.Round) }
+                    remember(thickness,density,kind) {
+                        val w = thickness.toPx()
+                        Stroke(w,cap = StrokeCap.Round,join = StrokeJoin.Round,pathEffect = if (kind == 1)
+                            androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(.1f*w,1.8f*w)) else null)
+                    }
+                }
+                val halo = remember(stroke,kind) {
+                    if (kind == 2) Stroke(stroke.width*2.4f,cap = StrokeCap.Round,join = StrokeJoin.Round) else null
                 }
                 Canvas(Modifier.matchParentSize().graphicsLayer()) {
                     if (host.revision != 0 && host.tracing != null) {
-                        drawPath(host.trail,ink,alpha = .82f,style = stroke)
+                        if (halo != null) drawPath(host.trail,ink,alpha = .28f*opacity,style = halo)
+                        drawPath(host.trail,ink,alpha = opacity,style = stroke)
                     }
                 }
             }
@@ -211,7 +221,10 @@ internal fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
         return
     }
     Box(Modifier.weight(width).height(size)
-        .onPlaced { anchor.coordinates = it }
+        .onPlaced {
+            anchor.coordinates = it
+            if (style.wave != null) touch.center = it.localToRoot(Offset(it.size.width/2f,it.size.height/2f))
+        }
         .semantics {
             onClick { host.order.settle(); action(label); true }
             if (alternatives.isNotEmpty()) customActions = alternatives.map { symbol ->

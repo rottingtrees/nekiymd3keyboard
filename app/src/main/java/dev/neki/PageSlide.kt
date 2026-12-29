@@ -8,13 +8,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.semantics.clearAndSetSemantics
 
 internal val LocalDeparting = compositionLocalOf { false }
 
 // Only the drawing slides. Incoming hit targets stay in their final positions.
 @Composable
-internal fun PageSlide(page: Int,ms: Int,content: @Composable (Int) -> Unit) {
+internal fun PageSlide(page: Int,ms: Int,transition: Int,content: @Composable (Int) -> Unit) {
     if (ms == 0) {
         Column(Modifier.fillMaxWidth()) { content(page) }
         return
@@ -33,10 +34,11 @@ internal fun PageSlide(page: Int,ms: Int,content: @Composable (Int) -> Unit) {
         }
     }
     Box(Modifier.fillMaxWidth().clipToBounds()) {
-        if (moving) key(from) {
+        if (moving && transition != 2) key(from) {
             CompositionLocalProvider(LocalDeparting provides true) {
                 Column(Modifier.matchParentSize().clearAndSetSemantics { }.drawWithContent {
-                    translate(left = size.width * (offset.value + if (from < page) -1f else 1f)) {
+                    val delta = offset.value + if (from < page) -1f else 1f
+                    translate(if (transition == 1) 0f else size.width*delta,if (transition == 1) size.height*delta else 0f) {
                         this@drawWithContent.drawContent()
                     }
                 }) { content(from) }
@@ -44,7 +46,11 @@ internal fun PageSlide(page: Int,ms: Int,content: @Composable (Int) -> Unit) {
         }
         key(page) {
             Column(Modifier.fillMaxWidth().then(if (!moving) Modifier else Modifier.drawWithContent {
-                translate(left = size.width * offset.value) { this@drawWithContent.drawContent() }
+                when (transition) {
+                    1 -> translate(top = size.height*offset.value) { this@drawWithContent.drawContent() }
+                    2 -> scale(1f-.2f*kotlin.math.abs(offset.value)) { this@drawWithContent.drawContent() }
+                    else -> translate(left = size.width * offset.value) { this@drawWithContent.drawContent() }
+                }
             })) { content(page) }
         }
     }
