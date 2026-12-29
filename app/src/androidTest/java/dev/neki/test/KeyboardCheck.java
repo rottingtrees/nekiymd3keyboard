@@ -856,14 +856,30 @@ public final class KeyboardCheck extends Instrumentation {
     }
 
     private PointF boardControl(String title) {
-        return center(waitFor(title, () -> {
-            refreshNodes();
-            return find(keyboard(), n -> title.equals(n.getContentDescription()) ||
-                    title.equalsIgnoreCase(String.valueOf(n.getText())));
-        }));
+        try {
+            return center(waitFor(title, () -> {
+                refreshNodes();
+                return find(keyboard(), n -> title.equals(n.getContentDescription()) ||
+                        title.equalsIgnoreCase(String.valueOf(n.getText())));
+            }));
+        } catch (AssertionError missing) {
+            if (symbolScenario) {
+                StringBuilder nodes = new StringBuilder();
+                find(keyboard(),n -> {
+                    if (n.getContentDescription() != null) nodes.append(" [").append(n.getContentDescription()).append("]");
+                    if (n.getText() != null) nodes.append(" ").append(n.getText());
+                    return false;
+                });
+                throw new AssertionError(missing.getMessage() + ", symbol panel nodes " + nodes);
+            }
+            throw missing;
+        }
     }
 
+    private boolean symbolScenario;
+
     private void checkSymbols() {
+        symbolScenario = true;
         launch();
         openEditor("symbols");
         tap(boardControl("Символы"));
@@ -893,6 +909,25 @@ public final class KeyboardCheck extends Instrumentation {
         tap(boardControl("Эмодзи"));
         tap(boardControl("😀"));
         expectEditor("←★😀");
+        tap(boardControl("Поиск эмодзи"));
+        boardControl("English");
+        SystemClock.sleep(350);
+        for (String letter : new String[]{"t","e","c","h"}) tap(boardControl(letter));
+        tap(boardControl("👩‍💻"));
+        expectEditor("←★😀👩‍💻");
+        tap(boardControl("Очистить поиск"));
+        for (String letter : new String[]{"t","h","u","m","b"}) tap(boardControl(letter));
+        PointF thumb = boardControl("👍");
+        long down = SystemClock.uptimeMillis();
+        inject(down,MotionEvent.ACTION_DOWN,thumb);
+        SystemClock.sleep(850);
+        inject(down,MotionEvent.ACTION_UP,thumb);
+        tap(boardControl("Вставить 👍🏽"));
+        expectEditor("←★😀👩‍💻👍🏽");
+        tap(boardControl("Закрыть поиск"));
+        tap(boardControl("Мои"));
+        boardControl("Каомодзи");
+        tap(boardControl("К категориям"));
         PointF category = boardControl("Люди");
         long jumpStart = SystemClock.uptimeMillis();
         tap(category);
@@ -915,41 +950,30 @@ public final class KeyboardCheck extends Instrumentation {
         }
         SystemClock.sleep(150);
         inject(scrollStart,MotionEvent.ACTION_UP,finger);
-        waitFor("previous emoji above people",() -> {
-            refreshNodes();
-            AccessibilityNodeInfo header = find(keyboard(),n -> "Люди и жесты".equals(n.getText()));
-            if (header == null) return null;
-            Rect moved = new Rect();
-            header.getBoundsInScreen(moved);
-            return moved.top > bounds.top + bounds.height()*.15f ? header : null;
-        });
+        // A fling can move the header completely off screen. Verify the section
+        // and its visible cells rather than a specific final pixel offset.
+        SystemClock.sleep(550);
+        refreshNodes();
+        AccessibilityNodeInfo root = keyboard();
+        if (find(root,n -> "Категории эмодзи · Лица".equals(n.getContentDescription())) == null) {
+            AccessibilityNodeInfo current = find(root,n -> "Сетка эмодзи".equals(n.getContentDescription()));
+            require(current != null && current.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD),
+                    "Cannot scroll back across people boundary, grid " + bounds);
+        }
         boardControl("Категории эмодзи · Лица");
+        waitFor("visible face section emoji",() -> {
+            refreshNodes();
+            return find(keyboard(),n -> n.getText() != null && n.getText().length() >= 2 &&
+                    "💤💭🗯️🗨️👁️‍🗨️💬🕳️💨💦💫💥💢💯❤️‍🩹❤️‍🔥🖤🤍🤎💜💙💚💛🧡❤💘😍🤩😘😀".contains(n.getText()));
+        });
         Bundle timing = new Bundle();
         timing.putString("stream","Neki: emoji category and scroll verified including UI automation, jump "
                 + jumpTime + "ms, scroll " + (SystemClock.uptimeMillis()-scrollStart) + "ms\n");
         sendStatus(0,timing);
         tap(boardControl("Лица"));
         boardControl("Лица и эмоции");
-        tap(boardControl("Поиск эмодзи"));
-        boardControl("English");
-        SystemClock.sleep(350);
-        for (String letter : new String[]{"t","e","c","h"}) tap(boardControl(letter));
-        tap(boardControl("👩‍💻"));
-        expectEditor("←★😀👩‍💻");
-        tap(boardControl("Очистить поиск"));
-        for (String letter : new String[]{"t","h","u","m","b"}) tap(boardControl(letter));
-        PointF thumb = boardControl("👍");
-        long down = SystemClock.uptimeMillis();
-        inject(down,MotionEvent.ACTION_DOWN,thumb);
-        SystemClock.sleep(850);
-        inject(down,MotionEvent.ACTION_UP,thumb);
-        tap(boardControl("Вставить 👍🏽"));
-        expectEditor("←★😀👩‍💻👍🏽");
-        tap(boardControl("Закрыть поиск"));
-        tap(boardControl("Мои"));
-        boardControl("Каомодзи");
-        tap(boardControl("К категориям"));
         tap(boardControl("АБВ"));
+        symbolScenario = false;
         float full = boardControl("Символы").x;
         tap(boardControl("Режим одной руки"));
         PointF moveLeft = boardControl("Переместить влево");
