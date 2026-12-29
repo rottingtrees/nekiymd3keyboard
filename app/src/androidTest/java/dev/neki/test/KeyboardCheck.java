@@ -1915,7 +1915,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("2.5.1");
+        clickText("2.5.2");
         waitFor("change log",() -> text("Что нового"));
         clickText("Проверить подпись APK");
         waitFor("installed certificate",() -> {

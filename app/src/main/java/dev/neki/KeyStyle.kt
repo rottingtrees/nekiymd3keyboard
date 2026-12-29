@@ -27,6 +27,22 @@ import androidx.datastore.preferences.core.Preferences
 import kotlinx.coroutines.*
 import kotlin.math.roundToInt
 
+internal fun finishBrush(id: Int, accent: Color, size: Size): Brush? = when (id) {
+    1 -> Brush.verticalGradient(0f to Color.White.copy(alpha=.30f),
+        .46f to Color.White.copy(alpha=.06f),.48f to Color.Transparent,1f to Color.Black.copy(alpha=.12f))
+    2 -> Brush.radialGradient(listOf(Color.Transparent,accent.copy(alpha=.34f)),radius = size.minDimension*.73f)
+    3 -> Brush.linearGradient(listOf(Color(0x33000000),Color(0x66ffffff),Color(0x18000000),
+        Color(0x44ffffff),Color(0x29000000)))
+    4 -> Brush.linearGradient(listOf(Color(0x66ff99cc),Color(0x55fff0ad),Color(0x667fffe2),Color(0x669994ff)))
+    5 -> Brush.verticalGradient(0f to Color(0x66ffffff),.22f to Color.Transparent,
+        .77f to Color.Transparent,1f to Color(0x50000000))
+    6 -> Brush.linearGradient(0f to Color.Transparent,.32f to Color(0x1c000000),
+        .48f to Color(0x60ffffff),.68f to Color.Transparent,1f to Color(0x22000000),
+        start = androidx.compose.ui.geometry.Offset(0f,size.height),
+        end = androidx.compose.ui.geometry.Offset(size.width,0f))
+    else -> null
+}
+
 internal class KeyStyle(p: Preferences, val colors: KeyColors, val face: FontFamily, val small: FontFamily) {
     val form = p[shapeKey] ?: 0
     val gap = (p[spacing] ?: 3) / 2f
@@ -47,6 +63,7 @@ internal class KeyStyle(p: Preferences, val colors: KeyColors, val face: FontFam
         name to if (form == null) commonAction else actionKeyOutline(form)
     }.toMap()
     fun actionOutline(gesture: String) = actions.getOrDefault(gesture,commonAction)
+    val finishStrength = (p[finishOpacity] ?: 100) / 100f
     val finish = if (form == 3) 0 else p[finishKey] ?: 0
     val wave = if (p[waveKey] == true && p[animations] != false &&
         android.animation.ValueAnimator.areAnimatorsEnabled()) KeyWave(p.profile() == Profile.SAVER) else null
@@ -187,25 +204,21 @@ internal fun KeyFace(label: String, alternatives: String, size: Dp, special: Boo
             val flash = lerp(idle,c.active,if (style.transparent) .44f else .36f)
             val stroke = Stroke(style.edge.toPx())
             val drop = style.shadow.toPx()
-            val sheen = if (idle.alpha == 0f) null else when (style.finish) {
-                1 -> Brush.verticalGradient(0f to Color.White.copy(alpha=.30f),
-                    .46f to Color.White.copy(alpha=.06f),.48f to Color.Transparent,1f to Color.Black.copy(alpha=.12f))
-                2 -> Brush.radialGradient(listOf(Color.Transparent,c.enter.copy(alpha=.34f)),radius = this.size.minDimension*.73f)
-                else -> null
-            }
+            val strength = idle.alpha * style.finishStrength
+            val sheen = if (strength == 0f) null else finishBrush(style.finish,c.enter,this.size)
             val shade = Color.Black.copy(alpha = .18f * idle.alpha)
             onDrawBehind {
                 if (custom != null) {
                     if (drop > 0 && idle.alpha > 0) translate(top = drop) { drawOutline(custom,shade) }
                     drawOutline(custom,if (style.glow && touch.pressed) flash else idle)
-                    if (sheen != null) drawOutline(custom,sheen,alpha = idle.alpha)
+                    if (sheen != null) drawOutline(custom,sheen,alpha = strength)
                     if (style.border) drawOutline(custom,c.edge,style = stroke)
                     return@onDrawBehind
                 }
                 val corner = CornerRadius(resting + delta * touch.shapeProgress)
                 if (drop > 0 && idle.alpha > 0) translate(top = drop) { drawRoundRect(shade,cornerRadius = corner) }
                 drawRoundRect(if (style.glow && touch.pressed) flash else idle,cornerRadius = corner)
-                if (sheen != null) drawRoundRect(sheen,cornerRadius = corner,alpha = idle.alpha)
+                if (sheen != null) drawRoundRect(sheen,cornerRadius = corner,alpha = strength)
                 if (style.border) drawRoundRect(c.edge,cornerRadius = corner,style = stroke)
             }
         }, contentAlignment = Alignment.Center) {

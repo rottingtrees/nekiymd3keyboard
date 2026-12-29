@@ -17,6 +17,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.foundation.text.KeyboardOptions
@@ -445,6 +446,17 @@ internal fun ThemeMiniature(look: Preferences) {
     val round = RoundedCornerShape(look[actionRadius] ?: (keyRadius * 1.65f).roundToInt().coerceAtMost(50))
     val opacity = if (look[shapeKey] == 3) 0f else (look[keyOpacity] ?: 100) / 100f
     val specialOpacity = if (look[shapeKey] == 3) 0f else look[actionOpacity]?.div(100f) ?: opacity
+    val finish = look[finishKey] ?: 0
+    val strength = (look[finishOpacity] ?: 100) / 100f
+    fun Modifier.previewFace(fill: Color, shape: Shape): Modifier {
+        val base = background(fill,shape)
+        if (finish == 0 || strength * fill.alpha == 0f) return base
+        return base.drawWithCache {
+            val brush = finishBrush(finish,c.enter,this.size)
+            val outline = shape.createOutline(this.size,layoutDirection,this)
+            onDrawBehind { if (brush != null) drawOutline(outline,brush,alpha = strength * fill.alpha) }
+        }
+    }
     CompositionLocalProvider(LocalKeyColors provides c) {
         BoardBackground(look,Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)),animate = false) {
             Column(Modifier.padding(8.dp),verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -453,7 +465,7 @@ internal fun ThemeMiniature(look: Preferences) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         row.forEach { letter ->
                             val fill = c.key.copy(alpha = opacity)
-                            Box(Modifier.weight(1f).height(21.dp).background(fill,keyShape),
+                            Box(Modifier.weight(1f).height(21.dp).previewFace(fill,keyShape),
                                 contentAlignment = Alignment.Center) {
                                 Text(letter.toString(),fontSize = 9.sp,lineHeight = 11.sp,color = c.ink,maxLines = 1)
                             }
@@ -465,7 +477,7 @@ internal fun ThemeMiniature(look: Preferences) {
                         val k = overrides[if (i == 0) 2 else i-1]
                         val actionShape = actionKeyOutline(look[k] ?: look[actionShapeKey] ?: 0) ?: round
                         Box(Modifier.weight(if (i == 1) 3f else 1f).height(20.dp)
-                            .background(color.copy(alpha = specialOpacity),actionShape))
+                            .previewFace(color.copy(alpha = specialOpacity),actionShape))
                     }
                 }
             }

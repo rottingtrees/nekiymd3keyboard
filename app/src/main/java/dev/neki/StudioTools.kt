@@ -34,8 +34,16 @@ fun Editor.Gallery(choose: ((Look) -> Unit)? = null) {
                 color = bg,contentColor = bg.ink(),modifier = Modifier.width(156.dp)) {
                 Column(Modifier.background(Brush.linearGradient(listOf(bg,lerp(bg,action,look.gradient/100f))))
                     .padding(11.dp),verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(look.title,style = MaterialTheme.typography.titleMedium)
-                    if (look.effect != 0) Text(touchNames[look.effect],style = MaterialTheme.typography.labelSmall)
+                    Text(look.title,style = MaterialTheme.typography.titleMedium,maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    val detail = when {
+                        look.effect != 0 -> touchNames[look.effect]
+                        look.fill == 0 -> "Без заливки"
+                        look.form != 0 -> shapeNames[look.form]
+                        look == Look.GLASS -> "Стекло"
+                        else -> "Скругление ${look.round}%"
+                    }
+                    Text(detail,style = MaterialTheme.typography.labelSmall,maxLines = 1)
                     listOf("ЙЦУКЕ","ФЫВАП","↑ЯЧС↵").forEachIndexed { n,row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                             row.forEachIndexed { i,ch ->
@@ -47,7 +55,7 @@ fun Editor.Gallery(choose: ((Look) -> Unit)? = null) {
                                     .then(if (look == Look.CLASSIC || look == Look.GLASS)
                                         Modifier.border(1.dp,bg.ink().copy(alpha=.24f),shape) else Modifier),
                                     contentAlignment = Alignment.Center) {
-                                    Text(ch.toString(),fontSize = 10.sp,color = face.ink())
+                                    Text(ch.toString(),fontSize = 10.sp,color = if (!special && look.fill == 0) bg.ink() else face.ink())
                                 }
                             }
                         }

@@ -229,6 +229,35 @@ class ThemeFilesTest {
         }
     }
 
+    @Test fun newSurfacesAndSpecialKeysRoundTrip() {
+        assertEquals(listOf("Радиус","Капсула","Срез","Лист"),actionShapeNames.take(4))
+        assertEquals(actionShapeNames.size,actionShapeNames.distinct().size)
+        for (id in actionShapeNames.indices) {
+            if (id > 0) assertNotNull(actionKeyOutline(id))
+            val source = mutablePreferencesOf(actionShapeKey to id,finishKey to id % finishNames.size,
+                finishOpacity to listOf(0,45,100)[id%3])
+            overrides.forEachIndexed { i,k -> source[k] = (id+i) % actionShapeNames.size }
+            val copy = mutablePreferencesOf()
+            copy.borrow(ThemeFiles.decode(ThemeFiles.encode(source)),ThemeSection.SHAPE)
+            assertEquals(source,copy)
+            assertEquals(source,Backup.decode(Backup.encode(source)))
+            copy.applyLook(Look.PULSAR)
+            assertNull(copy[finishOpacity])
+        }
+    }
+
+    @Test fun newParticleMixSurvivesMotionChanges() {
+        val ids = (15 until particleNames.size).toList()
+        val mask = ids.fold(0) { bits,id -> bits or (1 shl id) }
+        for (motion in particleMotions.indices) {
+            val source = mutablePreferencesOf(particleMix to mask,particleMotion to motion,
+                particles to true,particleShape to ids.last())
+            val copy = Backup.decode(Backup.encode(source))
+            assertEquals(ids,copy.selectedParticles())
+            assertEquals(source,copy)
+        }
+    }
+
     @Test fun mixedCornersAndWhirlSurviveBackup() {
         for (mask in 0..15) {
             val data = mutablePreferencesOf(shapeKey to 23,cornerType to 2,cutCorners to mask,
@@ -313,8 +342,10 @@ class ThemeFilesTest {
         reject(backgroundMotion.name,4)
         reject(pointKeys.first().name,10201)
         reject(pointKeys.last().name,-1)
-        reject(overrides[2].name,4)
-        reject(finishKey.name,3)
+        reject(overrides[2].name,actionShapeNames.size)
+        reject(finishKey.name,finishNames.size)
+        reject(finishOpacity.name,101)
+        reject(finishOpacity.name,-1)
         reject(particleAngle.name,360)
         reject(particlePalette.name,4)
         reject(actionShapeKey.name,actionShapeNames.size)
@@ -325,7 +356,7 @@ class ThemeFilesTest {
         reject(shapeKey.name,shapeNames.size)
         reject(cutCorners.name,16)
         reject(cornerType.name,3)
-        reject(particleMotion.name,4)
+        reject(particleMotion.name,particleMotions.size)
         reject(corners[2].name,51)
         reject(height.name,0)
         reject(pressDepth.name,-1)

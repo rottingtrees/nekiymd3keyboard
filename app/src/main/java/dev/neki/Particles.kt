@@ -49,7 +49,9 @@ internal val particleGravity = intPreferencesKey("particleGravity")
 internal val particleSpin = intPreferencesKey("particleSpin")
 internal val particleOpacity = intPreferencesKey("particleOpacity")
 internal val particleNames = listOf("Звёзды","Круги","Конфетти","Кольца","Своя","Сердца",
-    "Ромбы","Искры","Листья","Треугольники","Молнии","Цветы","Полумесяцы","Капли","Солнца")
+    "Ромбы","Искры","Листья","Треугольники","Молнии","Цветы","Полумесяцы","Капли","Солнца",
+    "Лапки","Бабочки","Снежинки","Ноты","Лепестки")
+internal val particleMotions = listOf("Падение","Всплеск","Струя","Вихрь","Волна","Фонтан","Бумеранг")
 
 internal fun Preferences.selectedParticles(): List<Int> {
     val mask = this[particleMix] ?: 0
@@ -62,6 +64,44 @@ internal fun Preferences.selectedParticles(): List<Int> {
 
 private fun particlePath(shape: Int) = Path().apply {
     when (shape) {
+        15 -> {
+            addOval(androidx.compose.ui.geometry.Rect(-.32f,-.06f,.32f,.44f))
+            for (i in 0..3) {
+                val x = (i-1.5f)*.245f
+                val y = if (i == 0 || i == 3) -.14f else -.32f
+                addOval(androidx.compose.ui.geometry.Rect(x-.10f,y-.15f,x+.10f,y+.15f))
+            }
+        }
+        16 -> {
+            for (side in listOf(-1f,1f)) {
+                moveTo(0f,0f)
+                cubicTo(.48f*side,-.82f,.68f*side,-.22f,.32f*side,.08f)
+                cubicTo(.58f*side,.42f,.14f*side,.65f,0f,0f)
+                close()
+            }
+        }
+        17 -> {
+            for (i in 0 until 24) {
+                val a = i * PI.toFloat()/12f
+                val r = when (i%4) { 0 -> .5f; 2 -> .12f; else -> .28f }
+                if (i == 0) moveTo(r,0f) else lineTo(r*cos(a),r*sin(a))
+            }
+        }
+        18 -> {
+            moveTo(-.04f,.32f)
+            cubicTo(-.04f,.58f,-.54f,.55f,-.42f,.26f)
+            cubicTo(-.38f,.15f,-.24f,.14f,-.17f,.16f)
+            lineTo(-.17f,-.5f)
+            cubicTo(.05f,-.32f,.48f,-.42f,.34f,.03f)
+            lineTo(-.04f,-.19f)
+        }
+        19 -> {
+            moveTo(-.32f,.44f)
+            cubicTo(-.51f,-.07f,-.13f,-.69f,.15f,-.37f)
+            lineTo(.21f,-.24f)
+            lineTo(.35f,-.3f)
+            cubicTo(.57f,-.04f,.17f,.46f,-.32f,.44f)
+        }
         5 -> {
             moveTo(0f,.48f)
             cubicTo(-1f,-.2f,-.38f,-.74f,0f,-.28f)
@@ -207,7 +247,9 @@ internal class Burst(val prefs: Preferences) {
                     val lateral = cos(angle)*24f
                     Offset(speed*directionX-lateral*directionY,speed*directionY+lateral*directionX)
                 }
-                3 -> Offset(cos(angle)*speed,sin(angle)*speed)
+                3,6 -> Offset(cos(angle)*speed,sin(angle)*speed)
+                4 -> Offset(cos(angle)*36f,-speed*1.25f)
+                5 -> Offset(cos(angle)*54f,-speed*2.2f)
                 else -> Offset(cos(angle)*49f,-speed*1.35f)
             }
         }
@@ -304,6 +346,7 @@ internal class Burst(val prefs: Preferences) {
             var distance = 0f
             var windShift = 0f
             var fall = 0f
+            var sway = 0f
             var sine = 0f
             var cosine = 1f
             for (i in 0 until pool.count) {
@@ -317,7 +360,11 @@ internal class Burst(val prefs: Preferences) {
                     val travel = density*t
                     distance = spread*travel
                     windShift = wind*t*travel
-                    fall = if (motion == 0) gravity*t*travel else 0f
+                    when (motion) {
+                        0,5 -> fall = gravity*t*travel
+                        4 -> sway = sin(t*9f)*18f*density*spread
+                        6 -> distance = density*spread*sin(t*PI.toFloat())
+                    }
                     alpha = opacity * ((1f-t)*fade).coerceIn(0f,1f)
                     if (motion == 3) {
                         val angle = 4.5f*t
@@ -329,7 +376,7 @@ internal class Burst(val prefs: Preferences) {
                 val drift = if (motion == 3) {
                     Offset(s.drift.x*cosine - s.drift.y*sine,s.drift.x*sine + s.drift.y*cosine)
                 } else s.drift
-                val x = particleAxis(s.origin.x,drift.x*distance + windShift,size.width,radius)
+                val x = particleAxis(s.origin.x,drift.x*distance + sway + windShift,size.width,radius)
                 val y = particleAxis(s.origin.y,drift.y*distance + fall,
                     size.height,radius)
                 val width = radius*2f*shrink
@@ -424,7 +471,7 @@ internal fun Editor.ParticleEditor() {
                     remove(particleMix)
                 }
             } },{ Text("Смешивать формы") })
-            Options(listOf("Падение","Всплеск","Струя","Вихрь"),p[particleMotion] ?: 0) { save(particleMotion,it) }
+            Options(particleMotions,p[particleMotion] ?: 0) { save(particleMotion,it) }
             if (p[particleMotion] == 2) {
                 Slide("Направление струи",particleAngle,0,0..355,"°",5)
                 Note("0° — вверх, 90° — вправо, 180° — вниз, 270° — влево.")
@@ -445,7 +492,7 @@ internal fun Editor.ParticleEditor() {
             Slide("Ветер",particleWind,0,-100..100,"dp")
             Slide("Затухание",particleFade,50,5..100,"%")
             Note("Отрицательный ветер сносит частицы влево. Затухание задаёт долю полёта, на которой они исчезают.")
-            if ((p[particleMotion] ?: 0) == 0) Slide("Гравитация",particleGravity,100,0..200,"%")
+            if ((p[particleMotion] ?: 0) == 0 || p[particleMotion] == 5) Slide("Гравитация",particleGravity,100,0..200,"%")
             Slide("Вращение",particleSpin,100,0..300,"%")
             Slide("Непрозрачность",particleOpacity,100,0..100,"%")
             Slide("Размер",particleSize,10,4..36)

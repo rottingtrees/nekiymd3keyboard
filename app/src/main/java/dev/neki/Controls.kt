@@ -108,6 +108,31 @@ private fun PreviewBoard(p: androidx.datastore.preferences.core.Preferences,pick
 }
 
 @Composable
+private fun ActionShapes(selected: Int?, radius: Int, symbol: String, inherit: Int? = null, choose: (Int?) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val offset = if (inherit == null) 0 else 1
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        items(actionShapeNames.size + offset) { index ->
+            val id = (index-offset).takeIf { it >= 0 }
+            val shape = remember(id,inherit,radius) {
+                actionKeyOutline(id ?: inherit ?: 0) ?: RoundedCornerShape(radius)
+            }
+            Surface(onClick = { choose(id) },modifier = Modifier.width(84.dp),
+                color = if (id == selected) c.primaryContainer else c.surfaceVariant,
+                shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.padding(vertical = 9.dp),horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Box(Modifier.size(60.dp,36.dp).background(c.primary,shape),contentAlignment = Alignment.Center) {
+                        Text(symbol,color = c.onPrimary)
+                    }
+                    Text(if (id == null) "Общая" else actionShapeNames[id],style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun Editor.KeyEditor() {
     SectionTitle("Форма")
     val chosen = p[shapeKey] ?: 0
@@ -174,22 +199,29 @@ fun Editor.KeyEditor() {
             if (p.enabled(1)) Slide("Толщина границы",edgeWidth,1,1..4)
             Slide("Тень",keyShadow,0,0..4)
             SectionTitle("Поверхность клавиш")
-            Options(listOf("Обычная","Стекло","Свечение"),p[finishKey] ?: 0) { save(finishKey,it) }
+            Options(finishNames,p[finishKey] ?: 0) { save(finishKey,it) }
+            if ((p[finishKey] ?: 0) != 0) Slide("Видимость поверхности",finishOpacity,100,0..100,"%")
         }
         Toggle(2)
     }
     if (chosen != 3) {
         SectionTitle("Служебные клавиши")
         Group {
-            Options(actionShapeNames,p[actionShapeKey] ?: 0) { save(actionShapeKey,it) }
-            if ((p[actionShapeKey] ?: 0) == 0) Slide("Скругление",actionRadius,if (chosen == 1) 0 else if (chosen == 2) 50 else
-                (((p[radius] ?: 34) * 1.65f) + .5f).toInt().coerceAtMost(50),0..50,"%")
+            val common = p[actionShapeKey] ?: 0
+            val defaultRadius = when (chosen) {
+                1 -> 0
+                2 -> 50
+                else -> (((p[radius] ?: 34) * 1.65f) + .5f).toInt().coerceAtMost(50)
+            }
+            val rounding = p[actionRadius] ?: defaultRadius
+            ActionShapes(common,rounding,"↑") { save(actionShapeKey,requireNotNull(it)) }
+            if (common == 0 || overrides.any { p[it] == 0 }) Slide("Скругление",actionRadius,defaultRadius,0..50,"%")
             Slide("Непрозрачность",actionOpacity,p[keyOpacity] ?: 100,0..100,"%")
             listOf("Пробел","Enter","Удаление").forEachIndexed { i,title ->
                 Text(title,style = MaterialTheme.typography.titleSmall)
                 val k = overrides[i]
-                Options(listOf("Общая") + actionShapeNames,(p[k] ?: -1)+1) { choice ->
-                    change { if (choice == 0) remove(k) else this[k] = choice-1 }
+                ActionShapes(p[k],rounding,listOf("␣","↵","⌫")[i],common) { choice ->
+                    change { if (choice == null) remove(k) else this[k] = choice }
                 }
             }
             TextButton({ change { overrides.forEach { remove(it) }; remove(actionShapeKey); remove(actionRadius); remove(actionOpacity) } }) { Text("Автоматически") }

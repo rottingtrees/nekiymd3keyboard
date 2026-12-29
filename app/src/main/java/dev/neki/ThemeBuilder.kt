@@ -34,7 +34,7 @@ internal fun MutablePreferences.borrow(source: Preferences, section: ThemeSectio
         ThemeSection.PALETTE -> listOf(mode,seed,booleanPreferencesKey(flags[0])) +
             PaintPart.entries.filterNot { it == PaintPart.BOARD }.map { it.key }
         ThemeSection.SHAPE -> listOf(shapeKey,radius,actionRadius,actionShapeKey,cornerType,cutCorners,keyOpacity,actionOpacity,
-            spacing,keyShadow,edgeWidth,booleanPreferencesKey(flags[1])) + corners + pointKeys + overrides + finishKey
+            spacing,keyShadow,edgeWidth,booleanPreferencesKey(flags[1])) + corners + pointKeys + overrides + finishKey + finishOpacity
         ThemeSection.TYPE -> listOf(mainFace,smallFace,letterWeight,keyFont,hintSize,slanted,labelX,labelY,hintX,hintY)
         ThemeSection.BACKDROP -> listOf(PaintPart.BOARD.key,picture,pictureShade,photoBlur,boardOpacity,
             gradientEnd,gradientMix,gradientAngle,backgroundMotion,backgroundSpeed,backgroundStrength)

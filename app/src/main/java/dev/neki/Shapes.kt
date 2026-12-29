@@ -14,14 +14,19 @@ internal val shapeNames = listOf("Радиус","Прямые","Овал","Бе�
 internal val actionGestures = listOf("space","enter","delete")
 internal val overrides = actionGestures.map { intPreferencesKey("shape_$it") }
 internal val finishKey = intPreferencesKey("keyFinish")
+internal val finishOpacity = intPreferencesKey("finishOpacity")
+internal val finishNames = listOf("Обычная","Стекло","Свечение","Металл","Перламутр","Объём","Шёлк")
 internal val waveKey = androidx.datastore.preferences.core.booleanPreferencesKey("keyWave")
 internal val actionShapeKey = intPreferencesKey("actionShape")
-internal val actionShapeNames = listOf("Радиус","Капсула","Срез","Лист")
+// Preserve the first four IDs in saved themes. Append new presets at the end.
+private val extraActions = listOf(1,4,5,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,
+    24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39)
+internal val actionShapeNames = listOf("Радиус","Капсула","Срез","Лист") + extraActions.map { shapeNames[it] }
 internal fun actionKeyOutline(form: Int): Shape? = when (form) {
     1 -> RoundedCornerShape(50)
     2 -> CutCornerShape(20)
     3 -> RoundedCornerShape(40,8,40,8)
-    else -> null
+    else -> extraActions.getOrNull(form-4)?.let { keyOutline(it,0) }
 }
 
 internal const val CUSTOM_SHAPE = 23
