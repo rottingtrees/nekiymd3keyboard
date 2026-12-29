@@ -146,13 +146,15 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
         layer = 0
         shift = 0
     }
-    fun upAction(key: Shortcut): ((Int) -> Unit)? {
+    fun upAction(key: Shortcut): UpGesture? {
         val action = key.action(p)
         if (search || action == UpAction.NONE) return null
-        return { delta ->
-            if (action == UpAction.SELECT && delta != 0) {
+        return UpGesture(action) { delta ->
+            if (delta != 0 && (action == UpAction.SELECT || action == UpAction.SELECT_WORDS || action == UpAction.MOVE_WORDS)) {
                 val direction = if (delta < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
-                repeat(kotlin.math.abs(delta).coerceAtMost(32)) { ime.navigate(direction,true) }
+                repeat(kotlin.math.abs(delta).coerceAtMost(32)) {
+                    ime.navigate(direction,action != UpAction.MOVE_WORDS,byWord = action != UpAction.SELECT)
+                }
             } else if (delta == 0) {
                 query = ""
                 when (action) {
@@ -167,7 +169,12 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                     UpAction.HOME -> ime.navigate(KeyEvent.KEYCODE_MOVE_HOME,false)
                     UpAction.END -> ime.navigate(KeyEvent.KEYCODE_MOVE_END,false)
                     UpAction.HIDE -> ime.requestHideSelf(0)
-                    UpAction.NONE,UpAction.SELECT -> Unit
+                    UpAction.WORD -> ime.selectWord()
+                    UpAction.LINE -> ime.selectLine()
+                    UpAction.TOOLS -> panel = "tools"
+                    UpAction.THEMES -> panel = "themes"
+                    UpAction.PLAIN -> ime.editorAction(android.R.id.pasteAsPlainText)
+                    UpAction.NONE,UpAction.SELECT,UpAction.MOVE_WORDS,UpAction.SELECT_WORDS -> Unit
                 }
             }
         }

@@ -490,6 +490,16 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         ic.setSelection(word.start,word.end)
     }
 
+    internal fun selectLine() {
+        if (!allowsTypingAssistance) return
+        val ic = currentInputConnection ?: return
+        val around = ic.slice(LINE_WINDOW,LINE_WINDOW) ?: return
+        if (buffer.cursor >= 0 && buffer.cursor != around.position) return
+        val line = lineAtCursor(around.left,around.right,around.position) ?: return
+        resetEdits()
+        ic.setSelection(line.start,line.end)
+    }
+
     internal fun navigate(code: Int,selecting: Boolean,byWord: Boolean = false) {
         val ic = currentInputConnection ?: return
         resetEdits()

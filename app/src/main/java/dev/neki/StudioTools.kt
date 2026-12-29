@@ -78,6 +78,10 @@ fun Editor.ToolbarEditor() {
         Text("Кнопок",Modifier.weight(1f).searchAnchor("Порядок кнопок"))
         Options(listOf("3","4","5","6"),count-3) { save(quickCount,it+3) }
     }
+    val activePreset = ToolPreset.entries.indexOfFirst { sequence.take(count) == it.tools.take(count) }
+    Options(ToolPreset.entries.map { it.title },activePreset) { index ->
+        save(toolbarOrder,ToolPreset.entries[index].applyTo(sequence,count).encoded())
+    }
     TextButton({ change { remove(toolbarOrder); remove(quickCount) } }) { Text("Исходный порядок") }
     Group {
         sequence.forEachIndexed { i,tool ->

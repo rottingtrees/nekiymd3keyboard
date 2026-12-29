@@ -28,6 +28,8 @@ internal class ClipFilters {
     var folder by mutableStateOf("")
 }
 
+private data class ExpandedClip(val blocks: List<String> = emptyList(),val fragments: List<ClipFragment> = emptyList())
+
 private data class ClipResults(val folders: List<String>,val visible: List<ClipPreview>)
 
 private suspend fun History.filterClips(rows: List<ClipPreview>,kind: ClipKind,folder: String,query: String): ClipResults {
@@ -83,19 +85,23 @@ internal fun Clips(ime: Keyboard, area: Dp, query: String, filters: ClipFilters,
             if (session == ime.session && ime.isInputViewShown && text != null) ime.send(text)
         }
     }
-    val blocks by rememberLoaded(emptyList<String>(), expanded) {
-        if (expanded < 0) emptyList() else withContext(Dispatchers.Default) {
+    val sessionId = ime.session
+    val details by rememberLoaded(ExpandedClip(),expanded,sessionId) {
+        if (expanded < 0) ExpandedClip() else withContext(Dispatchers.Default) {
             val text = dao.read(expanded)?.content().orEmpty()
-            buildList {
+            val blocks = buildList {
                 var start = 0
                 while (start < text.length) {
                     val end = text.chunkEnd(start,2000)
-                    add(text.substring(start, end))
+                    add(text.substring(start,end))
                     start = end
                 }
             }
+            ExpandedClip(blocks,clipFragments(text))
         }
     }
+    val blocks = details.blocks
+    val fragments = details.fragments
     Column(Modifier.fillMaxWidth().height(area)) {
         if (confirm) {
             Column(Modifier.padding(12.dp)) {
@@ -166,6 +172,19 @@ internal fun Clips(ime: Keyboard, area: Dp, query: String, filters: ClipFilters,
                             IconButton({ expanded = if (open) -1 else clip.id },
                                 Modifier.semantics { contentDescription = if (open) "Свернуть" else "Действия" }) {
                                 Text(if (open) "▲" else "▼")
+                            }
+                        }
+                        if (open && !photo && fragments.isNotEmpty()) {
+                            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                fragments.forEach { part ->
+                                    AssistChip(onClick = {
+                                        if (sessionId == ime.session && ime.isInputViewShown) ime.send(part.value)
+                                    },label = {
+                                        Text(if (part.title == "В одну строку") part.title else part.title + " · " + part.value,
+                                            Modifier.widthIn(max = 220.dp),maxLines = 1,overflow = TextOverflow.Ellipsis)
+                                    })
+                                }
                             }
                         }
                         if (open && photo) {

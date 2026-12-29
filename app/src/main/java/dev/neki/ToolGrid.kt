@@ -19,6 +19,17 @@ internal fun List<Tool>.moving(from: Int,to: Int): List<Tool> {
     return toMutableList().apply { add(to,removeAt(from)) }
 }
 
+internal enum class ToolPreset(val title: String, val tools: List<Tool>) {
+    CHAT("Переписка",listOf(Tool.EMOJI,Tool.CLIPS,Tool.MACROS,Tool.FAVORITES,Tool.TRANSLATE,Tool.SIGNS)),
+    EDIT("Правка",listOf(Tool.EDIT,Tool.CLIPS,Tool.NUMPAD,Tool.MACROS,Tool.TRANSLATE,Tool.SIGNS)),
+    STYLE("Оформление",listOf(Tool.THEMES,Tool.FONTS,Tool.FAVORITES,Tool.EMOJI,Tool.SIGNS,Tool.SETTINGS));
+
+    fun applyTo(order: List<Tool>,count: Int): List<Tool> {
+        val pinned = tools.take(count)
+        return pinned + order.filterNot { it in pinned }
+    }
+}
+
 internal fun List<Tool>.encoded() = joinToString(",") { it.name }
 
 @Composable

@@ -592,3 +592,16 @@ internal fun crossesGlideThreshold(x0: Float,y0: Float,x: Float,y: Float,
     val dy = (y-y0)/height
     return dx*dx + dy*dy >= threshold*threshold
 }
+
+// Logical lines, independent of soft wrapping. Offsets are UTF-16 editor indices.
+internal const val LINE_WINDOW = 4096
+internal fun lineAtCursor(left: String, right: String, position: Int): WordRange? {
+    if (position < left.length || left.endsWith('\r') && right.startsWith('\n')) return null
+    fun separator(c: Char) = c == '\n' || c == '\r' || c == '\u2028' || c == '\u2029'
+    val previous = left.indexOfLast(::separator)
+    val next = right.indexOfFirst(::separator)
+    if (previous < 0 && position > left.length || next < 0 && right.length >= LINE_WINDOW) return null
+    val start = position - left.length + previous + 1
+    val end = position + if (next < 0) right.length else next
+    return if (start < end) WordRange(start,end) else null
+}

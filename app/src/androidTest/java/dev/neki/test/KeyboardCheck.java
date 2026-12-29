@@ -1070,6 +1070,13 @@ public final class KeyboardCheck extends Instrumentation {
         });
         tap(boardControl("Без стиля"));
         expectEditor(prefix + "я");
+        tap(boardControl("Строка"));
+        waitFor("whole line selected",() -> {
+            refreshNodes();
+            AccessibilityNodeInfo node = field();
+            return node != null && node.getTextSelectionStart() == 0
+                    && node.getTextSelectionEnd() == prefix.length()+1 ? node : null;
+        });
         runOnMainSync(() -> require(typedInput.getText().getSpans(0,typedInput.length(),
                 android.text.style.StyleSpan.class).length == 0,"Style retained after plain paste"));
         tap(boardControl("К буквам"));
@@ -1903,7 +1910,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("2.4.2");
+        clickText("2.4.4");
         waitFor("change log",() -> text("Что нового"));
         clickText("Проверить подпись APK");
         waitFor("installed certificate",() -> {

@@ -171,7 +171,10 @@ internal fun TextTools(ime: Keyboard,area: Dp,close: () -> Unit) {
         }
         Row(Modifier.weight(1f),horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             item("Выделять",selecting) { selecting = !selecting }
-            if (ime.allowsTypingAssistance) item("Слово") { selecting = false; ime.selectWord() }
+            if (ime.allowsTypingAssistance) {
+                item("Слово") { selecting = false; ime.selectWord() }
+                item("Строка") { selecting = false; ime.selectLine() }
+            }
             item("Выбрать всё") { selecting = false; ime.editorAction(android.R.id.selectAll) }
             item("К буквам",true,close)
         }

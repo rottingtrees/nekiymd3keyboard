@@ -4,6 +4,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TypingTest {
+    @Test fun lineSelectionUsesEditorOffsetsAndExcludesLineBreaks() {
+        val left = "старое\r\nЯ 😺"
+        val right = " здесь\nи дальше"
+        val range = requireNotNull(lineAtCursor(left,right,100))
+        assertEquals(96,range.start)
+        assertEquals(106,range.end)
+        assertEquals(0,lineAtCursor("","начало",0)?.start)
+        assertEquals(5,lineAtCursor("конец","",5)?.end)
+        assertNull(lineAtCursor("х\r","\nу",2))
+        assertNull(lineAtCursor("х\n","\nу",2))
+        assertNull(lineAtCursor("х","у",-1))
+        assertNull(lineAtCursor("х","у",20))
+        assertNull(lineAtCursor("х","у".repeat(LINE_WINDOW),1))
+    }
+
     @Test fun manualCorrectionUsesBothHalvesOfTheSameWord() {
         val buffer = EditorBuffer()
         val typo = "Превет"

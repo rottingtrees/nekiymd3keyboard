@@ -4,6 +4,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ClipTextTest {
+    @Test fun extractClipboardPartsWithoutChangingOriginalOrRepeatingEntries() {
+        val value = "Почта a@example.org, a@example.org\r\n  Тел. +7 (999) 123-45-67\n\n(https://example.org/a_(b)). "
+        val parts = clipFragments(value)
+        assertEquals("Почта a@example.org, a@example.org Тел. +7 (999) 123-45-67 (https://example.org/a_(b)).",parts.first().value)
+        assertEquals(listOf("https://example.org/a_(b)","a@example.org","+79991234567"),parts.drop(1).map { it.value })
+        assertTrue(clipFragments("https://example.org").isEmpty())
+        assertTrue(clipFragments("Код 031-829 для a@example.org").isEmpty())
+        assertTrue(clipFragments("Код 12345 или 56789 для www.example.org").isEmpty())
+        assertTrue(clipFragments("x".repeat(32000)+" a@example.org").isEmpty())
+        assertEquals(4,clipFragments((1..100).joinToString(" ") { "https://example.org/$it" }).size)
+    }
+
     @Test fun catCopiesKeepTheirPlacesUntilFound() {
         var game = CatRound()
         for (count in 3..5) {

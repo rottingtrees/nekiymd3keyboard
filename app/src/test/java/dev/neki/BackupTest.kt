@@ -11,6 +11,36 @@ import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 
 class BackupTest {
+    @Test fun toolbarPresetsLeaveHiddenToolsInOrderAndKeepTheButtonCount() {
+        val original = Tool.entries.reversed()
+        for (preset in ToolPreset.entries) for (count in 3..6) {
+            val updated = preset.applyTo(original,count)
+            assertEquals(preset.tools.take(count),updated.take(count))
+            assertEquals(original.filterNot { it in updated.take(count) },updated.drop(count))
+            assertEquals(original.size,updated.distinct().size)
+            val settings = mutablePreferencesOf(toolbarOrder to updated.encoded(),quickCount to count)
+            val restored = Backup.decode(Backup.encode(settings))
+            assertEquals(count,restored[quickCount])
+            assertEquals(updated,toolSequence(restored[toolbarOrder]))
+        }
+    }
+
+    @Test fun wordGesturesUseWiderStepsAndLegacyAssignmentsRemainValid() {
+        assertEquals(12,UpAction.HIDE.ordinal)
+        val word = UpGesture(UpAction.MOVE_WORDS) {}
+        val select = UpGesture(UpAction.SELECT_WORDS) {}
+        val single = UpGesture(UpAction.SELECT) {}
+        assertEquals(1,single.steps(13f,13f,0))
+        assertEquals(0,word.steps(13f,13f,0))
+        assertEquals(-2,select.steps(-52f,13f,0))
+        assertEquals(-2,select.steps(-50f,13f,-2))
+        assertEquals(-1,select.steps(-30f,13f,-2))
+        for (action in UpAction.entries) {
+            val settings = mutablePreferencesOf(Shortcut.SPACE.key to action.ordinal)
+            assertEquals(action,Shortcut.SPACE.action(Backup.decode(Backup.encode(settings))))
+        }
+    }
+
     @Test fun dockedAndFloatingSettingsRemainIndependent() {
         val order = "BOARD,CLIPS,EMOJI,SIGNS,HAND,SETTINGS,FONTS,FAVORITES"
         val source = mutablePreferencesOf(toolbarOrder to order,quickCount to 4,dualHints to true,wideCustom to true,

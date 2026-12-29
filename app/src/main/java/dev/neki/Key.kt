@@ -200,7 +200,7 @@ internal fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
     special: Boolean = false, alternatives: String = "", gesture: String = "",
     layout: LetterLayout? = null, swipe: ((List<Knot>) -> Unit)? = null,
     previewSwipe: (() -> GlidePreview?)? = null,
-    splitGap: Dp = 0.dp, up: ((Int) -> Unit)? = null,
+    splitGap: Dp = 0.dp, up: UpGesture? = null,
     edge: TouchEdge? = null, adjacentTap: ((String) -> Unit)? = null,
     move: (Int) -> Unit = { error("Unexpected gesture") }, tap: (String) -> Unit) {
     val host = LocalKeys.current
@@ -235,7 +235,7 @@ internal fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                 }
             }
         }
-        .pointerInput(label.lowercase(), alternatives.lowercase(), host, gesture, touch, layout, swipe != null, splitGap, up != null, edge) {
+        .pointerInput(label.lowercase(), alternatives.lowercase(), host, gesture, touch, layout, swipe != null, splitGap, up?.action, edge) {
             val immediate = swipe == null && host.order.immediate(host.directEnabled,label,alternatives,special)
             val cursorPitch = host.step.toPx()
             val switchDistance = host.switchDistance.toPx()
@@ -372,12 +372,13 @@ internal fun RowScope.Key(label: String, size: Dp, width: Float = 1f,
                                 startX = change.position.x
                             }
                             if (vertical) {
-                                val distance = cursorSteps(change.position.x-startX,cursorPitch,steps)
+                                val gestureUp = upward ?: break
+                                val distance = gestureUp.steps(change.position.x-startX,cursorPitch,steps)
                                 if (distance != steps) {
-                                    upward?.invoke(distance-steps)
+                                    gestureUp.dispatch(distance-steps)
                                     steps = distance
                                 }
-                                if (!change.pressed) upward?.invoke(0)
+                                if (!change.pressed) gestureUp.dispatch(0)
                             // Coalesced events may already be back near the starting key.
                             } else if (origin != null && choices.isEmpty() && (moved ||
                                 startsSwipe(change.position) ||

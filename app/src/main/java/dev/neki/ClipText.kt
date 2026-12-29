@@ -60,3 +60,30 @@ internal fun matchesClipQuery(text: String,query: String): Boolean {
     val number = query.filter(Char::isDigit)
     return number.length >= 3 && phonePattern.findAll(text).any { number in it.value.filter(Char::isDigit) }
 }
+
+internal data class ClipFragment(val title: String, val value: String)
+
+// Run only when a text card is expanded. Never split a long record into a
+// seemingly complete URL or number and never persist derived strings.
+internal fun clipFragments(text: String): List<ClipFragment> {
+    if (text.length !in 1..32000 || clipboardCode(text) != null) return emptyList()
+    val parts = linkedMapOf<String,String>()
+    fun add(label: String, value: String) {
+        if (value.isNotBlank() && value != text && parts.size < 9) parts.putIfAbsent(value,label)
+    }
+    if ('\n' in text || '\r' in text) {
+        add("В одну строку",text.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" "))
+    }
+    for (match in linkPattern.findAll(text).take(4)) {
+        var url = match.value.trimEnd('.',',',';',':','!','?','»','”')
+        if (url.endsWith(')') && url.count { it == ')' } > url.count { it == '(' }) url = url.dropLast(1)
+        add("Ссылка",url)
+    }
+    if ('@' in text) for (match in emailPattern.findAll(text).take(4)) add("Почта",match.value)
+    for (match in phonePattern.findAll(text).take(4)) {
+        val raw = match.value
+        val number = (if (raw.startsWith('+')) "+" else "") + raw.filter(Char::isDigit)
+        add("Телефон",number)
+    }
+    return parts.map { (value,title) -> ClipFragment(title,value) }
+}

@@ -15,7 +15,15 @@ internal enum class UpAction(val title: String) {
     NONE("Нет"), SELECT("Выделять движением вбок"), EDIT("Правка текста"),
     CLIPS("Буфер обмена"), EMOJI("Эмодзи"), SYMBOLS("Символы"), MACROS("Шаблоны"),
     LANGUAGE("Сменить язык"), UNDO("Отменить"), REDO("Повторить"),
-    HOME("Начало строки"), END("Конец строки"), HIDE("Скрыть клавиатуру")
+    HOME("Начало строки"), END("Конец строки"), HIDE("Скрыть клавиатуру"),
+    WORD("Выделить слово"), LINE("Выделить строку"), MOVE_WORDS("Курсор по словам"),
+    SELECT_WORDS("Выделять по словам"), TOOLS("Инструменты"), THEMES("Темы"), PLAIN("Вставить без стиля")
+}
+
+internal class UpGesture(val action: UpAction,val dispatch: (Int) -> Unit) {
+    val byWord = action == UpAction.MOVE_WORDS || action == UpAction.SELECT_WORDS
+    fun steps(dx: Float,pitch: Float,previous: Int) =
+        cursorSteps(dx,if (byWord) pitch * 2 else pitch,previous)
 }
 
 internal enum class Shortcut(val title: String) {
@@ -37,7 +45,7 @@ internal fun Editor.ShortcutSettings() {
         }
         TextButton({ change { Shortcut.entries.forEach { remove(it.key) } } }) { Text("Отключить все") }
     }
-    Note("Проведите от клавиши вверх. Для выделения затем ведите влево или вправо, не отрывая палец. Отмена и повтор зависят от приложения.")
+    Note("Проведите от клавиши вверх. Для перемещения или выделения по словам затем ведите влево или вправо. Если повернуть назад, выделение уменьшится. Поддержка команд зависит от приложения.")
     editing?.let { key ->
         AlertDialog(onDismissRequest = { editing = null },title = { Text("Вверх · " + key.title) },
             text = {
