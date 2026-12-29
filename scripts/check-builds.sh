@@ -68,3 +68,27 @@ for version, folder in runs + [('current','.')]:
 print("::notice::" + "%0A".join(lines))
 PYTHON
 fi
+
+# Seed only the disposable test environment. Capture the optimized APK in each
+# configuration after replacing debug without clearing its preferences.
+if [[ ${CHECK_API:-} == 35 && -f app-release.apk && -f app-debug-androidTest.apk ]]; then
+    mkdir -p panel-shots
+    pull_panels() {
+        adb pull /sdcard/Android/data/dev.neki/files/panel-shots/. panel-shots/ || true
+    }
+    trap pull_panels EXIT
+    for profile in light dark custom wide; do
+        for phase in seedPanels panels; do
+            apk=app-debug.apk
+            if [[ $phase == panels ]]; then apk=app-release.apk; fi
+            adb install -r "$apk" | grep Success
+            adb shell ime enable dev.neki/.Keyboard
+            adb shell ime set dev.neki/.Keyboard
+            sleep 2
+            timeout 300s adb shell am instrument -w -r -e scenario "$phase" -e profile "$profile" \
+                dev.neki.test/dev.neki.test.KeyboardCheck | tee panel-result.txt
+            grep -Fq "Neki: OK $phase API 35" panel-result.txt
+        done
+        echo "::notice::IME panel checks passed for $profile"
+    done
+fi

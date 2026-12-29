@@ -42,7 +42,7 @@ fun codeLabel(value: String) = value.codePoints().toArray().joinToString(" ") { 
 private val faces = listOf("(づ｡◕‿‿◕｡)づ","(◕‿◕)","¯\\_(ツ)_/¯","(╯°□°）╯︵ ┻━┻","(ಥ﹏ಥ)","(≧▽≦)","(¬‿¬)","ʕ•ᴥ•ʔ","(•̀ᴗ•́)و","(｡♥‿♥｡)","(づ￣ ³￣)づ","(ᵔᴥᵔ)","(ง'̀-'́)ง","(✿◠‿◠)","(・_・;)","(⌐■_■)","♪(๑ᴖ◡ᴖ๑)♪","(￣▽￣)ノ")
 private fun strings(raw: String?) = JSONArray(raw ?: "[]").let { a -> List(a.length()) { a.getString(it) } }
 
-private class Catalog(ctx: Context,emoji: Boolean) {
+private class Catalog(private val ctx: Context,emoji: Boolean) {
     private fun <T> read(name: String,load: (Sequence<String>) -> T) =
         ctx.assets.open("catalog/$name.tsv").bufferedReader().useLines(load)
     val labels = read("names-ru") { lines -> lines.associate { it.substringBefore('\t') to it.substringAfter('\t') } }

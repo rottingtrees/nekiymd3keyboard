@@ -42,6 +42,7 @@ public final class KeyboardCheck extends Instrumentation {
     private UiAutomation ui;
     private Activity host;
     private String scenario;
+    private String profile;
     private String certificate;
     private android.widget.EditText typedInput;
 
@@ -59,6 +60,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     @Override public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
+        profile = arguments == null ? "" : arguments.getString("profile","");
         scenario = arguments == null ? "full" : arguments.getString("scenario","full");
         certificate = arguments == null ? "" : arguments.getString("certificate","");
         start();
@@ -77,6 +79,8 @@ public final class KeyboardCheck extends Instrumentation {
             ui.setServiceInfo(info);
             if (!scenario.equals("full") && !scenario.equals("benchmark")) {
                 switch (scenario) {
+                    case "seedPanels": PanelFixtures.seed(getTargetContext(),profile); break;
+                    case "panels": panelGallery(); break;
                     case "compat": checkCompatibility(); break;
                     case "before": checkUpdate(true); break;
                     case "after": checkUpdate(false); break;
@@ -1780,6 +1784,19 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void swipeWord(String word, String expectedText, boolean checkPreview) {
         String expected = expectedText + " ";
+        traceWord(word,expectedText,checkPreview);
+        String actual = "";
+        for (int i = 0; i < 30; i++) {
+            SystemClock.sleep(100);
+            refreshNodes();
+            AccessibilityNodeInfo editor = field();
+            if (editor != null) actual = String.valueOf(editor.getText());
+            if (expected.equals(actual)) return;
+        }
+        throw new AssertionError("Swiped " + word + ", got " + actual + ", expected " + expected);
+    }
+
+    private void traceWord(String word,String expectedText,boolean checkPreview) {
         String initialText = checkPreview ? String.valueOf(field().getText()) : "";
         List<PointF> points = new ArrayList<>();
         for (int i = 0; i < word.length(); i++) {
@@ -1808,15 +1825,190 @@ public final class KeyboardCheck extends Instrumentation {
         }
         SystemClock.sleep(60);
         injectAt(down,SystemClock.uptimeMillis(),MotionEvent.ACTION_UP,true,points.get(points.size()-1));
-        String actual = "";
-        for (int i = 0; i < 30; i++) {
-            SystemClock.sleep(100);
-            refreshNodes();
-            AccessibilityNodeInfo editor = field();
-            if (editor != null) actual = String.valueOf(editor.getText());
-            if (expected.equals(actual)) return;
+    }
+
+    private void picture(String name) throws Exception {
+        SystemClock.sleep(550);
+        refreshNodes();
+        Rect clip = new Rect();
+        waitFor("IME for screenshot",this::keyboard).getBoundsInScreen(clip);
+        android.graphics.Bitmap full = ui.takeScreenshot();
+        require(full != null && clip.intersect(0,0,full.getWidth(),full.getHeight()),"Empty IME image");
+        android.graphics.Bitmap board = android.graphics.Bitmap.createBitmap(full,clip.left,clip.top,clip.width(),clip.height());
+        java.io.File dir = new java.io.File(getTargetContext().getExternalFilesDir(null),"panel-shots");
+        require(dir.isDirectory() || dir.mkdirs(),"Cannot write test screenshots");
+        try (java.io.FileOutputStream out = new java.io.FileOutputStream(new java.io.File(dir,profile+"-"+name+".png"))) {
+            require(board.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out),"Cannot encode IME image");
         }
-        throw new AssertionError("Swiped " + word + ", got " + actual + ", expected " + expected);
+        board.recycle();
+        if (board != full) full.recycle();
+    }
+
+    private void longTap(String title) {
+        PointF at = boardControl(title);
+        long down = SystemClock.uptimeMillis();
+        injectAt(down,down,MotionEvent.ACTION_DOWN,true,at);
+        SystemClock.sleep(820);
+        injectAt(down,SystemClock.uptimeMillis(),MotionEvent.ACTION_UP,true,at);
+    }
+
+    private void panelTap(String title) {
+        tap(boardControl(title));
+        SystemClock.sleep(350);
+    }
+
+    private void tool(String title) {
+        panelTap("Инструменты");
+        boardControl("Закреплено");
+        for (int i=0;i<4;i++) {
+            refreshNodes();
+            AccessibilityNodeInfo node = find(keyboard(),n -> n.isVisibleToUser() &&
+                (title.equals(n.getContentDescription()) || title.equals(String.valueOf(n.getText()))));
+            Rect r = new Rect();
+            if (node != null) node.getBoundsInScreen(r);
+            if (r.height() >= 22) break;
+            AccessibilityNodeInfo scroll = find(keyboard(),AccessibilityNodeInfo::isScrollable);
+            if (scroll == null || !scroll.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) break;
+            SystemClock.sleep(550);
+        }
+        panelTap(title);
+    }
+
+    private void searchGesture(String word, String lang) {
+        boardControl(lang);
+        SystemClock.sleep(550);
+        traceWord(word,word,false);
+        boardControl(word);
+        expectEditor("");
+        panelTap(lang);
+        panelTap(word.substring(0,1));
+        boardControl(word+" "+word.charAt(0));
+        panelTap("Удалить");
+        panelTap("Удалить");
+        boardControl(word);
+        panelTap("Удалить");
+        boardControl(word.substring(0,word.length()-1));
+        expectEditor("");
+        panelTap("Очистить поиск");
+    }
+
+    private void panelGallery() throws Exception {
+        symbolScenario = true;
+        boolean light = profile.equals("light");
+        if (profile.equals("wide")) {
+            require(ui.setRotation(UiAutomation.ROTATION_FREEZE_90),"Landscape");
+            SystemClock.sleep(1000);
+        }
+        openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
+        boardControl("Русский");
+        picture("board");
+        panelTap("Инструменты");
+        picture("tools");
+        panelTap("К буквам");
+        panelTap("Эмодзи");
+        boardControl("😀");
+        picture("emoji");
+        if (light) {
+            panelTap("Мои");
+            panelTap("Создать коллекцию");
+            for (String key : new String[]{"к","о","т"}) panelTap(key);
+            panelTap("Создать «кот»");
+            boardControl("кот · 0");
+            picture("mine");
+            panelTap("К категориям");
+            longTap("😀");
+            panelTap("В избранное");
+            panelTap("+ Коллекция");
+            panelTap("+ кот");
+            boardControl("− кот");
+            panelTap("Закрыть сведения");
+            panelTap("Мои");
+            panelTap("кот · 1");
+            boardControl("😀");
+            panelTap("К категориям");
+            panelTap("К категориям");
+            panelTap("Поиск эмодзи");
+            searchGesture("привет","Русский");
+            for (String key : new String[]{"ц","в","е","т","о","к"}) panelTap(key);
+            boardControl("🌸");
+            picture("emoji-search");
+            panelTap("Закрыть поиск");
+            panelTap("Люди");
+            boardControl("Люди и жесты");
+            longTap("👋");
+            boardControl("Вставить 👋🏽");
+            picture("tones");
+            panelTap("Закрыть сведения");
+        }
+        panelTap("АБВ");
+        panelTap("Символы");
+        boardControl("Все блоки Unicode");
+        picture("unicode");
+        if (light) {
+            panelTap("Стрелки");
+            boardControl("←");
+            picture("arrows");
+            longTap("←");
+            picture("details");
+            panelTap("Закрыть сведения");
+            panelTap("К категориям");
+            panelTap("Все блоки Unicode");
+            boardControl("Basic Latin");
+            picture("blocks");
+            panelTap("Поиск блоков");
+            searchGesture("привет","Русский");
+            for (String key : new String[]{"к","и","р"}) panelTap(key);
+            boardControl("Cyrillic");
+            panelTap("Закрыть поиск");
+            panelTap("К категориям");
+            panelTap("Поиск Unicode");
+            panelTap("Сменить язык");
+            searchGesture("hello","English");
+            for (String key : new String[]{"s","t","a","r"}) panelTap(key);
+            boardControl("★");
+            picture("unicode-search");
+            panelTap("Закрыть поиск");
+        }
+        panelTap("Назад к вводу");
+        panelTap("Буфер обмена");
+        boardControl("Встреча в пятницу в 18:00");
+        picture("clips");
+        if (light) {
+            longTap("Встреча в пятницу в 18:00");
+            boardControl("Открепить");
+            picture("clip-actions");
+            panelTap("К записям");
+            panelTap("Поиск в буфере");
+            searchGesture("hello","English");
+        }
+        panelTap("К буквам");
+        String[][] pages = {{"Правка текста","edit"},{"Шрифты","fonts"},{"Шаблоны","macros"},
+            {"Темы","themes"},{"Переводчик","translate"},{"Цифровая","numpad"}};
+        for (String[] page : pages) {
+            tool(page[0]);
+            picture(page[1]);
+            if (light && page[1].equals("fonts")) {
+                panelTap("Кириллица");
+                picture("cyrillic");
+                panelTap("Ввести фразу");
+                searchGesture("hello","English");
+                panelTap("Сменить язык");
+                searchGesture("привет","Русский");
+            }
+            if (light && page[1].equals("macros")) {
+                panelTap("Поиск шаблонов");
+                searchGesture("привет","Русский");
+            }
+            panelTap("К буквам");
+        }
+        if (light) {
+            expectEditor("");
+            panelTap("ф");
+            expectEditor("Ф");
+            panelTap("Удалить");
+            expectEditor("");
+        }
+        if (profile.equals("wide")) ui.setRotation(UiAutomation.ROTATION_UNFREEZE);
     }
 
     private void runBurst(String mode) throws InterruptedException {
