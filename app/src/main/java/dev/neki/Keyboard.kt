@@ -934,8 +934,9 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     // No InputConnection, preview, learning or undo state is touched here.
     internal fun glideQuery(trace: List<Knot>, query: String, capital: Boolean, caps: Boolean): String? {
         if (!active) return null
-        val guess = if (dictionary.ready) inputWords.glide(trace,!layout.language.latin,query).firstOrNull()
-            else Glide.traceLetters(trace,layout)
+        val decoded = if (dictionary.ready) inputWords.glide(trace,!layout.language.latin,query).firstOrNull() else null
+        // Queries also contain names and abbreviations absent from the dictionary.
+        val guess = decoded ?: Glide.traceLetters(trace,layout)
         return guess?.let { glideCase(it,capital,caps,false) }
     }
 

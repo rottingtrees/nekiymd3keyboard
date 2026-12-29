@@ -28,7 +28,7 @@ class ScientificTest {
     }
 
     @Test fun spaceCalculatesOnlyTheCurrentExpressionAndRetainsTheOriginal() {
-        for ((example,result) in listOf("2+3" to "5","√144" to "12","4500−15%" to "3825",
+        for ((example,result) in listOf("2+2" to "4","2+3" to "5","√144" to "12","4500−15%" to "3825",
                 "2 + 3 × 4" to "14","log(2;8)" to "3","0,1+0,2" to "0,3")) {
             val text = "Итого: $example"
             val change = requireNotNull(calculationOnSpace(text))

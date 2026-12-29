@@ -10,6 +10,29 @@ class SymbolCatalogTest {
     private val emoji by lazy { root.resolve("emoji.tsv").useLines { EmojiIndex(it) } }
     private val blocks by lazy { root.resolve("blocks.tsv").useLines { BlockIndex(it) } }
 
+    @Test fun localSearchScopesApplyBeforeRankingAndExactShortcuts() = runBlocking {
+        assertTrue(emoji.search("thumb",0,"Лица").isEmpty())
+        assertTrue(emoji.search("thumb",0,"Люди").any { it.value == "👍" })
+        assertTrue(emoji.search("U+1F44D",0,"Лица").isEmpty())
+        assertTrue(emoji.search("👩🏽‍💻",0,allowed = emptySet()).isEmpty())
+        assertEquals("👩🏽‍💻",emoji.search("technologist",0,allowed = setOf("👩🏽‍💻")).single().value)
+        val category = BlockInfo("Cyrillic","Кириллица","Письменности",0x400..0x4ff)
+        assertTrue(category.matches("U+0410","Письменности"))
+        assertFalse(category.matches("U+0410","Математика"))
+        val onlyDouble = arrows.getValue("Двойные")
+        fun allowed(value: String) = value in onlyDouble
+        assertTrue(blocks.search("U+2605",accept = ::allowed) { error("exact") }.isEmpty())
+        var early = listOf<Symbol>()
+        val results = blocks.search("arrow",{ early = it },accept = ::allowed) {
+            root.resolve("unicode.tsv").bufferedReader()
+        }
+        assertTrue(early.any { it.value == "⇔" })
+        assertTrue((early+results).all { allowed(it.value) })
+        assertTrue(blocks.search("star",accept = ::allowed) { error("already indexed") }.isEmpty())
+        assertFalse(blocks.inBlock("Basic Latin","★"))
+        assertTrue(blocks.inBlock("Basic Latin","A"))
+    }
+
     @Test fun categoriesAndAnchors() {
         val all = emoji.sections(6)
         assertEquals(3944,all.sumOf { it.cells.size })

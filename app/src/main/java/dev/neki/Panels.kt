@@ -16,7 +16,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.flowOn
 
 internal class ClipFilters {
@@ -26,13 +29,15 @@ internal class ClipFilters {
 
 private data class ExpandedClip(val blocks: List<String> = emptyList(),val fragments: List<ClipFragment> = emptyList())
 
-private data class ClipResults(val folders: List<String>,val visible: List<ClipPreview>)
+private data class ClipResults(val folders: List<String>,val visible: List<ClipPreview>,val failed: Boolean = false)
 
 private suspend fun History.filterClips(rows: List<ClipPreview>,kind: ClipKind,folder: String,query: String): ClipResults {
     val folders = rows.map { it.clip.folder }.filter(String::isNotEmpty).distinct()
-    val inFolder = folder.isNotEmpty() && folder in folders
+    val inFolder = folder.isNotEmpty()
     val recognize = kind == ClipKind.LINKS || kind == ClipKind.EMAIL || kind == ClipKind.PHONE
+    val job = currentCoroutineContext()
     val visible = rows.filter { (clip,preview) ->
+        job.ensureActive()
         if (inFolder && folder != clip.folder) return@filter false
         val photo = clip.image.isNotEmpty()
         val include = when (kind) {
@@ -60,20 +65,28 @@ private suspend fun History.filterClips(rows: List<ClipPreview>,kind: ClipKind,f
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun Clips(ime: Keyboard, area: Dp, query: String, filters: ClipFilters) {
+internal fun Clips(ime: Keyboard, area: Dp, query: String, filters: ClipFilters,live: Boolean) {
     val dao = ime.history
     val kind = filters.kind
     val folder = filters.folder
-    val result by key(dao,query,kind,folder) {
+    val loaded by key(dao,query,kind,folder) {
         remember {
-            dao.observe().map { dao.filterClips(it,kind,folder,query.trim()) }.flowOn(Dispatchers.Default)
-        }.collectAsState(initial = ClipResults(emptyList(),emptyList()))
+            dao.observe().map { dao.filterClips(it,kind,folder,query.trim()) }
+                .catch { emit(ClipResults(emptyList(),emptyList(),failed = true)) }
+                .flowOn(Dispatchers.IO)
+        }.collectAsState(initial = null)
     }
+    val result = loaded
+    if (result == null) {
+        Box(Modifier.fillMaxSize()) { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        return
+    }
+    if (result.failed) { Text("Не удалось загрузить буфер"); return }
     val folders = result.folders
     val visible = result.visible
     var confirm by remember { mutableStateOf(false) }
     var duplicates by remember { mutableStateOf(false) }
-    var expanded by remember { mutableLongStateOf(-1L) }
+    var expanded by remember(live) { mutableLongStateOf(-1L) }
     val scope = rememberCoroutineScope()
     fun insert(id: Long) {
         val session = ime.session
@@ -100,7 +113,7 @@ internal fun Clips(ime: Keyboard, area: Dp, query: String, filters: ClipFilters)
     val blocks = details.blocks
     val fragments = details.fragments
     Column(Modifier.fillMaxWidth().height(area)) {
-        if (confirm) {
+        if (confirm && !live) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp)) {
                 Text(if (duplicates) "Оставить только свежие копии одинаковых текстов? Папки, фото, избранное и закреплённое сохранятся."
                     else "Удалить из всех папок всё, кроме избранного и закреплённого?")
@@ -173,7 +186,7 @@ internal fun Clips(ime: Keyboard, area: Dp, query: String, filters: ClipFilters)
             }
             return@Column
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 5.dp),
+        if (!live) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 5.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             ClipKind.entries.forEach { option ->
                 PanelChip(option.title,active = kind == option && (option != ClipKind.ALL || folder !in folders)) {
@@ -188,10 +201,10 @@ internal fun Clips(ime: Keyboard, area: Dp, query: String, filters: ClipFilters)
             PanelChip("Убрать повторы") { duplicates = true; confirm = true }
             PanelChip("Очистить") { duplicates = false; confirm = true }
         }
-        val tile = panelRowHeight(area-44.dp,90.dp,71.dp,5.dp)
-        LazyVerticalGrid(GridCells.Fixed(2),modifier = Modifier.weight(1f).padding(5.dp),
+        val tile = if (live) area-4.dp else panelRowHeight(area-44.dp,90.dp,71.dp,5.dp)
+        LazyVerticalGrid(GridCells.Fixed(2),modifier = Modifier.weight(1f).padding(horizontal = 5.dp,vertical = if (live) 2.dp else 5.dp),
             horizontalArrangement = Arrangement.spacedBy(5.dp),verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            if (query.trim().lowercase() in listOf("мяу","meow")) item(span = { GridItemSpan(maxLineSpan) }) { ClipboardCat() }
+            if (!live && query.trim().lowercase() in listOf("мяу","meow")) item(span = { GridItemSpan(maxLineSpan) }) { ClipboardCat() }
             else if (visible.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                 Text(if (query.isBlank() && kind == ClipKind.ALL && folder !in folders) "Буфер пуст" else "Совпадений нет",
                     Modifier.padding(12.dp))
@@ -201,8 +214,8 @@ internal fun Clips(ime: Keyboard, area: Dp, query: String, filters: ClipFilters)
                 val paste = { if (photo) ime.insertImage(clip.image) else insert(clip.id) }
                 val label = if (clip.screenshot) "Снимок экрана" else "Фото"
                 PanelTile(Modifier.height(tile).semantics { if (photo) contentDescription = label },
-                    paste,{ expanded = clip.id },active = clip.pinned) {
-                    if (clip.favorite || clip.pinned || clip.folder.isNotEmpty()) {
+                    paste,if (live) null else ({ expanded = clip.id }),active = clip.pinned) {
+                    if ((!live || area >= 64.dp) && (clip.favorite || clip.pinned || clip.folder.isNotEmpty())) {
                         Text(listOfNotNull(if (clip.pinned) "Закреплено" else null,if (clip.favorite) "★" else null,
                             clip.folder.takeIf { it.isNotEmpty() }).joinToString(" · "),
                             style = MaterialTheme.typography.labelSmall,maxLines = 1,overflow = TextOverflow.Ellipsis)

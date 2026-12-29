@@ -52,17 +52,24 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
     val followLanguage = panel == "search" || (style?.let(::usesCurrentLayout) ?: true)
     val layout = if (followLanguage) ime.layout else remember { LetterLayout(Language.EN) }
     val lang = layout.language
-    var layer by remember(ime.session) { mutableIntStateOf(0) }
+    // Never carry a query's symbol page or Shift state back to the editor.
+    val search = panel == "search"
+    var layer by remember(ime.session,search) { mutableIntStateOf(0) }
     val autoCaps = p.enabled(8)
-    var shift by remember(ime.session,autoCaps) { mutableIntStateOf(0) }
-    var last by remember(ime.session,autoCaps) { mutableLongStateOf(0L) }
+    var shift by remember(ime.session,autoCaps,search) { mutableIntStateOf(0) }
+    var last by remember(ime.session,autoCaps,search) { mutableLongStateOf(0L) }
     var target by remember(ime.session) { mutableStateOf("clips") }
     var group by remember(ime.session) { mutableStateOf(UNICODE_HOME) }
-    val search = panel == "search"
     var cyrillic by remember(ime.session) { mutableStateOf(false) }
     fun closePanel() { query = ""; panel = "" }
+    fun backToPanel() {
+        if (target != "translate") query = ""
+        panel = target
+    }
     val catalog = if (search) target else panel
     val symbols = catalog == "emoji" || catalog == "unicode"
+    val searchable = catalog == "clips" || catalog == "macros" || catalog == "fonts"
+    var macroCategory by remember(ime.session,catalog) { mutableStateOf("") }
     val pad = when {
         search -> null
         ime.pad != null -> ime.pad
@@ -73,9 +80,8 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
     fun startSearch() {
         target = panel
         panel = "search"
-        layer = 0
     }
-    var suppressAuto by remember(ime.session,autoCaps) { mutableStateOf(false) }
+    var suppressAuto by remember(ime.session,autoCaps,search) { mutableStateOf(false) }
     fun upper() = layer == 0 && (shift > 0 ||
         (!search && autoCaps && ime.capitalize && !suppressAuto))
     val panelMs = p.panelDuration
@@ -135,7 +141,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
         else -> p[height] ?: DEFAULT_ROW_HEIGHT
     }
     // Keep the search keys stationary as results arrive and respect the IME height cap.
-    val resultsHeight = if ((symbols || catalog == "fonts") && search)
+    val resultsHeight = if ((symbols || searchable) && search)
         (available - 30*rowCount).coerceIn(40f,if (wide) 48f else 96f).dp else 0.dp
     val size = minOf(desired,((available-resultsHeight.value)/rowCount).toInt().coerceAtLeast(
         if (resultsHeight > 0.dp) 26 else 30)).dp
@@ -250,11 +256,11 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                         "macros" -> "Поиск шаблонов"
                         else -> Tool.entries.firstOrNull { it.id == catalog }?.title.orEmpty()
                     }
-                    val canSearch = search || catalog in listOf("clips","fonts","macros")
+                    val canSearch = search || searchable
                     PanelBar(barHeight,query.takeLast(32).takeIf { canSearch && it.isNotEmpty() } ?: title,
-                        back = { if (search) panel = target else closePanel() },
+                        back = { if (search) backToPanel() else closePanel() },
                         backLabel = if (search) "Назад к панели" else "К буквам",
-                        openSearch = if (canSearch) ({ if (search) panel = target else startSearch() }) else null,
+                        openSearch = if (canSearch) ({ if (!search) startSearch() }) else null,
                         searchLabel = title,clear = if (canSearch && query.isNotEmpty()) ({ query = "" }) else null,
                         exit = if (search) ::closePanel else null) {
                         if (catalog == "macros" && !search && ime.supportsMacros && ime.availableMacros.size < 100)
@@ -262,9 +268,6 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                         if (!search && panel != "tools") PanelIcon(R.drawable.ic_tools,"Инструменты") {
                             query = ""; panel = "tools"
                         }
-                    }
-                    if (search && catalog == "fonts") PanelSurface(resultsHeight) {
-                        DecorativePanel(resultsHeight,query,cyrillic,{ cyrillic = it },true,{ ime.send(it) }) {}
                     }
                 } else if (activeStyle != null) {
                     Row(Modifier.fillMaxWidth().height(barHeight).padding(horizontal = 8.dp),
@@ -300,10 +303,24 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                     scaleY = scaleX
                     alpha = 1f - (kotlin.math.abs(shiftX.value) + kotlin.math.abs(shiftY.value)) * .021f
                 } else Modifier)) {
-                    when (panel) {
-                        "macros" -> PanelSurface(area) {
-                            QuickMacros(ime,area,query,::closePanel)
+                    if (searchable) {
+                        // Keep the same source, filters and insertion handlers when the keys appear.
+                        val viewport = if (search) resultsHeight else area
+                        PanelSurface(viewport) {
+                            when (catalog) {
+                                "clips" -> Clips(ime,viewport,query,clipFilters,search)
+                                "macros" -> QuickMacros(ime,viewport,query,macroCategory,
+                                    { macroCategory = it },search,::closePanel)
+                                "fonts" -> DecorativePanel(viewport,query,cyrillic,{ cyrillic = it },search,{ ime.send(it) }) {
+                                    style = it
+                                    layer = 0
+                                    closePanel()
+                                }
+                                else -> Unit
+                            }
                         }
+                    }
+                    when (panel) {
                         "themes" -> PanelSurface(area) {
                             QuickThemes(ime,p,area,::closePanel)
                         }
@@ -332,23 +349,12 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                                 }
                             }
                         }
-                        "fonts" -> PanelSurface(area) {
-                            DecorativePanel(area,query,cyrillic,{ cyrillic = it },false,{ ime.send(it) }) {
-                                style = it
-                                query = ""
-                                panel = ""
-                                layer = 0
-                            }
-                        }
-                        "clips" -> PanelSurface(area) {
-                            Clips(ime,area,query,clipFilters)
-                        }
-                        "unicode","emoji" -> Unit
+                        "unicode","emoji","fonts","clips","macros" -> Unit
                         else -> if (pad != null) {
                             PageSlide(if (extra) 1 else 0,pageMs,transition) { page ->
                                 NumberPad(ime,pad,page == 1,size,{ extra = !extra },::enter)
                             }
-                        } else PageSlide(layer,pageMs,transition) { page ->
+                        } else key(ime.session,search) { PageSlide(layer,pageMs,transition) { page ->
                             val displayShift = if (page != 0) 0 else if (shift == 2) 2 else if (upper()) 1 else 0
                             val edges = if (page == 0 && ime.allowsTypingAssistance && !search && p[smartEdges] != false)
                                 remember(layout,gap > 0.dp) { TouchEdges(layout,gap > 0.dp) } else null
@@ -437,7 +443,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                                 Key(".",size,alternatives = "!?…–",tap = type)
                                 Key(if (search) "✓" else ime.actionLabel,size,ENTER_WEIGHT,true,gesture = "enter",up = upAction(Shortcut.ENTER)) { enter() }
                             }
-                        }
+                        } }
                     }
                 }
             }

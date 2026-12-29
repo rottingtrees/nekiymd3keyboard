@@ -23,32 +23,32 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 @Composable
-internal fun QuickMacros(ime: Keyboard,area: Dp,query: String,close: () -> Unit) {
+internal fun QuickMacros(ime: Keyboard,area: Dp,query: String,filter: String,
+                         changeFilter: (String) -> Unit,live: Boolean,close: () -> Unit) {
     val items = ime.availableMacros
     val categories = remember(items) { items.map { it.category }.filter { it.isNotBlank() }.distinct() }
-    var filter by remember(categories) { mutableStateOf("") }
     val visible = remember(items,filter,query) {
-        items.filter { (filter.isEmpty() || it.category == filter) && it.matchesQuery(query) }
+        items.filter { it.matchesQuery(query,filter) }
     }
     Column(Modifier.fillMaxWidth().height(area).padding(horizontal = 5.dp)) {
         if (!ime.supportsMacros) { Text("В этом поле шаблоны недоступны."); return@Column }
-        if (categories.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 4.dp),
+        if (!live && categories.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             for (category in listOf("") + categories)
-                PanelChip(category.ifEmpty { "Все" },active = category == filter) { filter = category }
+                PanelChip(category.ifEmpty { "Все" },active = category == filter) { changeFilter(category) }
         }
-        val card = panelRowHeight(if (categories.isEmpty()) area else area-38.dp,90.dp,84.dp,5.dp)
-        if (items.isEmpty()) PanelChip("+ Создать шаблон",active = true) { ime.editTemplate() }
+        val card = if (live) area else panelRowHeight(if (categories.isEmpty()) area else area-38.dp,90.dp,84.dp,5.dp)
+        if (items.isEmpty() && !live) PanelChip("+ Создать шаблон",active = true) { ime.editTemplate() }
         else if (visible.isEmpty()) Text("Нет совпадений")
         else LazyVerticalGrid(GridCells.Adaptive(144.dp),verticalArrangement = Arrangement.spacedBy(5.dp),
             horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             items(visible,key = { it.command }) { macro ->
-                PanelTile(Modifier.height(card),click = { if (ime.insertMacro(macro)) close() },
+                PanelTile(Modifier.height(card),click = { if (ime.insertMacro(macro) && !live) close() },
                     hold = { ime.editTemplate(macro.command) },active = macro.pinned) {
                     Text(macro.name,maxLines = 1,overflow = TextOverflow.Ellipsis,style = MaterialTheme.typography.titleSmall)
-                    Text((if (macro.pinned) "★ " else "")+macro.command,style = MaterialTheme.typography.labelSmall,
+                    if (!live || area >= 68.dp) Text((if (macro.pinned) "★ " else "")+macro.command,style = MaterialTheme.typography.labelSmall,
                         maxLines = 1,overflow = TextOverflow.Ellipsis)
-                    Text(macro.body.take(140),maxLines = 2,overflow = TextOverflow.Ellipsis,style = MaterialTheme.typography.bodySmall)
+                    if (!live || area >= 50.dp) Text(macro.body.take(140),maxLines = if (live && area < 84.dp) 1 else 2,overflow = TextOverflow.Ellipsis,style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -58,8 +58,11 @@ internal fun QuickMacros(ime: Keyboard,area: Dp,query: String,close: () -> Unit)
 @Composable
 internal fun DecorativePanel(area: Dp,query: String,cyrillic: Boolean,change: (Boolean) -> Unit,live: Boolean,
                              insert: (String) -> Unit,select: (Int) -> Unit) {
-    val russian = if (live && query.isNotBlank()) query.any { it in 'А'..'я' || it == 'ё' || it == 'Ё' } else cyrillic
-    LaunchedEffect(live,russian) { if (live && russian != cyrillic) change(russian) }
+    val russian = if (live && query.isNotBlank()) cyrillic || query.any { it in 'А'..'я' || it == 'ё' || it == 'Ё' } else cyrillic
+    if (live && query.isEmpty()) {
+        Text("Введите фразу",Modifier.padding(6.dp))
+        return
+    }
     val styles = remember(russian) { writingStyles.indices.filter { !russian || usesCurrentLayout(it) } }
     Column(Modifier.fillMaxWidth().height(area).padding(horizontal = 5.dp)) {
         if (!live) Row(Modifier.padding(bottom = 5.dp),horizontalArrangement = Arrangement.spacedBy(5.dp)) {

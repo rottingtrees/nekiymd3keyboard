@@ -14,7 +14,7 @@ internal data class Macro(
     val command: String, val name: String, val body: String, val category: String = "",
     val pinned: Boolean = false, val auto: Boolean = false
 ) {
-    fun matchesQuery(raw: String): Boolean = raw.trim().split(' ').all { term ->
+    fun matchesQuery(raw: String,filter: String = ""): Boolean = (filter.isEmpty() || category == filter) && raw.trim().split(' ').all { term ->
         command.contains(term,true) || name.contains(term,true) || body.contains(term,true) || category.contains(term,true)
     }
 

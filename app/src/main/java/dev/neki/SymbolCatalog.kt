@@ -10,6 +10,7 @@ internal val tones = listOf("","🏻","🏼","🏽","🏾","🏿")
 internal val modifiers = Regex("[🏻-🏿]")
 internal data class Symbol(val value: String,val name: String = "")
 
+internal const val ALL_EMOJI = "Все"
 internal const val UNICODE_HOME = "Символы"
 internal const val BLOCKS = "Все блоки Unicode"
 internal const val MINE = "Мои"
@@ -69,17 +70,18 @@ internal class EmojiIndex(lines: Sequence<String>,private val labels: Map<String
     fun sections(tone: Int) = rows.asSequence().filter { it.matches(tone) }
         .groupBy({ it.group },{ it.symbol }).map { Section(it.key,it.value) }
 
-    fun search(raw: String,tone: Int): List<Symbol> {
+    fun search(raw: String,tone: Int,category: String? = null,allowed: Set<String>? = null): List<Symbol> {
+        fun Entry.inScope() = (category == null || group == category) && (allowed == null || symbol.value in allowed)
         val q = raw.trim().lowercase()
         if (q.isEmpty()) return emptyList()
         val literal = codeSequence(q) ?: q
         val exact = byValue[literal] ?: byValue["$literal\uFE0F"]
-        if (exact != null) return listOf(exact.symbol)
+        if (exact != null) return if (exact.inScope()) listOf(exact.symbol) else emptyList()
         if (q.startsWith("u+") || q.startsWith("0x")) return emptyList()
         val query = Query(q)
         val hits = RankedSymbols()
         for (row in rows) {
-            if (!row.matches(tone)) continue
+            if (!row.inScope() || (allowed == null && !row.matches(tone))) continue
             val rank = query.rank(row.text,row.label)
             if (rank >= 0) hits.add(rank,row.symbol)
         }
@@ -129,7 +131,8 @@ internal fun personalHistory(saved: List<String>,legacy: List<String>,emoji: Boo
 
 internal data class BlockInfo(val name: String,val title: String,val category: String,val range: IntRange) {
     val label = "U+%04X–U+%04X".format(range.first,range.last)
-    fun matches(raw: String): Boolean {
+    fun matches(raw: String,group: String = ALL_EMOJI): Boolean {
+        if (group != ALL_EMOJI && group != category) return false
         val q = raw.lowercase().trim()
         if (q.isEmpty() || name.contains(q,true) || title.contains(q,true) || category.contains(q,true)) return true
         val span = q.split(separator)
@@ -209,7 +212,7 @@ internal class BlockIndex(lines: Sequence<String>,val info: List<BlockInfo> = em
         output
     }
 
-    suspend fun findNames(q: String,open: () -> BufferedReader): List<Symbol> {
+    suspend fun findNames(q: String,accept: (String) -> Boolean,open: () -> BufferedReader): List<Symbol> {
         val context = currentCoroutineContext()
         val query = Query(q)
         val hits = RankedSymbols()
@@ -226,7 +229,7 @@ internal class BlockIndex(lines: Sequence<String>,val info: List<BlockInfo> = em
                     val name = page.text.substring(pos,end)
                     val value = String(Character.toChars(cp))
                     val rank = query.rank(page.block+"\t"+name,labels[value].orEmpty())
-                    if (rank >= 0) hits.add(rank,Symbol(value,name))
+                    if (rank >= 0 && accept(value)) hits.add(rank,Symbol(value,name))
                 }
                 pos = end+1
                 cp++
@@ -258,6 +261,8 @@ internal class BlockIndex(lines: Sequence<String>,val info: List<BlockInfo> = em
             }
         }
     }
+    fun inBlock(name: String,value: String) = value.codePointCount(0,value.length) == 1 &&
+        blocks[name].orEmpty().any { value.codePointAt(0) in it }
     fun contains(cp: Int) = blocks.values.any { ranges -> ranges.any { cp in it } }
 }
 
@@ -270,20 +275,25 @@ internal val quickGroups = linkedMapOf("Декор" to "✧✿♡♪✦❀♥♫
 internal fun symbolsOf(text: String) = text.codePoints().toArray().distinct().map(::symbolAt)
 
 internal suspend fun BlockIndex.search(raw: String, partial: suspend (List<Symbol>) -> Unit = {},
-                                       emoji: EmojiIndex? = null,open: () -> BufferedReader): List<Symbol> {
-    emoji?.sequence(raw)?.let { return listOf(it) }
+                                       emoji: EmojiIndex? = null,accept: (String) -> Boolean = { true },
+                                       open: () -> BufferedReader): List<Symbol> {
+    emoji?.sequence(raw)?.let { return if (accept(it.value)) listOf(it) else emptyList() }
     val q = raw.trim().lowercase()
     if (q.isEmpty()) return emptyList()
     val number = code(q.takeIf { it.startsWith("u+") || it.startsWith("0x") || it.length >= 4 }.orEmpty())
     val hits = linkedMapOf<Int,Symbol>()
-    if (number != null && (contains(number) || number in invisibleSigns)) hits[number] = symbolAt(number)
+    fun add(cp: Int) {
+        val item = symbolAt(cp)
+        if (accept(item.value)) hits[cp] = item
+    }
+    if (number != null && (contains(number) || number in invisibleSigns)) add(number)
     if (q.startsWith("u+") || q.startsWith("0x")) return hits.values.toList()
     if (raw.trim().codePointCount(0,raw.trim().length) == 1) {
         val cp = raw.trim().codePointAt(0)
-        if (contains(cp) || cp in invisibleSigns) hits[cp] = symbolAt(cp)
+        if (contains(cp) || cp in invisibleSigns) add(cp)
         if (cp > 0xffff || !Character.isLetterOrDigit(cp)) return hits.values.toList()
     }
-    for ((cp,abbr) in invisibleSigns) if (q.equals(abbr,true)) hits[cp] = symbolAt(cp)
+    for ((cp,abbr) in invisibleSigns) if (q.equals(abbr,true)) add(cp)
     val presets = when (q) {
         "звезда","звезды","звёзды","star" -> "★☆✦✧✩✪✫✬✭✮✯✰✴✵✶✷✸✹"
         "цветок","flower" -> "✿❀❁❃⚘"
@@ -291,8 +301,8 @@ internal suspend fun BlockIndex.search(raw: String, partial: suspend (List<Symbo
         "стрелка","стрелки","arrow" -> quickGroups.getValue("Стрелки")
         else -> quickGroups[q.replaceFirstChar { it.uppercase() }].orEmpty()
     }
-    for (ch in presets) hits[ch.code] = Symbol(ch.toString())
+    for (ch in presets) add(ch.code)
     if (hits.isNotEmpty()) partial(hits.values.toList())
-    val names = findNames(q,open)
+    val names = findNames(q,accept,open)
     return (hits.values + names).distinctBy { it.value }.take(500)
 }

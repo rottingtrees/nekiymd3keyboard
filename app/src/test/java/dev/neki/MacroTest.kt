@@ -8,6 +8,16 @@ class MacroTest {
     private val slash = bare.copy(command = "/спс",pinned = true)
     private val catalog = MacroCatalog(listOf(bare,slash))
 
+    @Test fun searchKeepsCategoryEvenForBlankAndMultiwordQueries() {
+        val work = bare.copy(category = "Работа")
+        assertTrue(work.matchesQuery("","Работа"))
+        assertTrue(work.matchesQuery("СПС спасибо","Работа"))
+        assertTrue(work.matchesQuery("ответ",""))
+        assertFalse(work.matchesQuery("","Дом"))
+        assertFalse(work.matchesQuery("спс","Дом"))
+        assertFalse(work.matchesQuery("спс ошибка","Работа"))
+    }
+
     @Test fun localAndRemoteEditorsAccountForEachCursorChangeOnlyOnce() {
         for (immediate in listOf(true,false)) {
             val buffer = EditorBuffer()

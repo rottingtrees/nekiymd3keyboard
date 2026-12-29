@@ -29,7 +29,6 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.*
 import org.json.*
 
-internal const val ALL_EMOJI = "Все"
 val favorites = stringSetPreferencesKey("favorites")
 val collections = stringPreferencesKey("collections")
 val symbolHistory = stringPreferencesKey("symbolHistory")
@@ -148,11 +147,15 @@ private fun Cell(item: Symbol,height: Dp,insert: (String) -> Unit,hold: (Held) -
 @Composable
 private fun EmojiFeed(sections: List<Section>,grid: LazyGridState,columns: Int,height: Dp,
                       insert: (String) -> Unit,hold: (Held) -> Unit,choose: (String) -> Unit,
-                      close: () -> Unit,erase: () -> Unit) {
+                      select: (String) -> Unit,erase: () -> Unit) {
     val starts = remember(sections) { sectionStarts(sections) }
     val selected by remember(starts,grid) { derivedStateOf { starts.sectionAt(grid.firstVisibleItemIndex) } }
     val strip = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    // Opening the feed alone is a global search. Restrict it after navigation.
+    LaunchedEffect(selected,grid.isScrollInProgress) {
+        if (grid.isScrollInProgress) sections.getOrNull(selected)?.let { select(it.title) }
+    }
     LaunchedEffect(selected,starts) {
         val info = strip.layoutInfo
         val item = info.visibleItemsInfo.firstOrNull { it.index == selected }
@@ -185,13 +188,13 @@ private fun EmojiFeed(sections: List<Section>,grid: LazyGridState,columns: Int,h
     }
     Row(Modifier.fillMaxWidth().height(36.dp).background(lerp(c.board,c.board.ink(),.05f),RoundedCornerShape(50)),
         verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        PanelChip("АБВ",Modifier.width(46.dp),click = close)
         LazyRow(Modifier.weight(1f).semantics {
             contentDescription = "Категории эмодзи · " + sections.getOrNull(selected)?.title.orEmpty()
         },state = strip,horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             items(sections.size) { i ->
                 val title = sections[i].title
                 PanelChip(categories[title] ?: title,Modifier.width(38.dp).semantics { role = Role.Tab },active = i == selected,description = title) {
+                    select(title)
                     scope.launch { grid.scrollToItem(starts[i]) }
                 }
             }
@@ -315,16 +318,16 @@ private fun Personal(emoji: Boolean,sets: JSONObject,tone: Int,filter: Boolean,s
 }
 
 @Composable
-private fun Blocks(blocks: BlockIndex,query: String,live: Boolean,extra: List<String>,choose: (String) -> Unit) {
-    var group by remember { mutableStateOf(ALL_EMOJI) }
+private fun Blocks(blocks: BlockIndex,query: String,live: Boolean,extra: List<String>,
+                   group: String,change: (String) -> Unit,choose: (String) -> Unit) {
     val groups = remember(blocks) { listOf(ALL_EMOJI)+blocks.info.map { it.category }.distinct() }
     val visible = remember(blocks,group,query) {
-        blocks.info.filter { if (query.isBlank()) group == ALL_EMOJI || group == it.category else it.matches(query) }
+        blocks.info.filter { it.matches(query,group) }
     }
     Column {
         if (!live) Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            groups.forEach { category -> PanelChip(category,active = category == group) { group = category } }
+            groups.forEach { category -> PanelChip(category,active = category == group) { change(category) } }
         }
         key(group,query) {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -363,8 +366,14 @@ internal fun MutablePreferences.createCollection(title: String,value: String? = 
 internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,emoji: Boolean,live: Boolean,
                         query: String,group: String,choose: (String) -> Unit,search: () -> Unit,
                         clear: () -> Unit,close: () -> Unit) {
-    val catalog by rememberLoaded<Catalog?>(null,emoji) { withContext(Dispatchers.IO) { Catalog(ime,emoji) } }
-    val source = catalog
+    val catalog by rememberLoaded<Result<Catalog>?>(null,emoji) {
+        withContext(Dispatchers.IO) {
+            try { Result.success(Catalog(ime,emoji)) }
+            catch (cancel: CancellationException) { throw cancel }
+            catch (e: Exception) { Result.failure(e) }
+        }
+    }
+    val source = catalog?.getOrNull()
     val sets = remember(p[collections]) { JSONObject(p[collections] ?: "{}") }
     val home = if (emoji) ALL_EMOJI else UNICODE_HOME
     val backStack = remember { mutableStateListOf<String>() }
@@ -379,7 +388,12 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,emoji: Boo
     val blocks = source?.blocks
     fun names() = ime.assets.open("catalog/unicode.tsv").bufferedReader()
     LaunchedEffect(blocks,live) {
-        if (live && group != BLOCKS && !creating) withContext(Dispatchers.IO) { blocks?.prepare(::names) }
+        if (live && group != BLOCKS && !creating) withContext(Dispatchers.IO) {
+            // Preloading is optional. A failed read is retried by the actual query.
+            try { blocks?.prepare(::names) }
+            catch (cancel: CancellationException) { throw cancel }
+            catch (_: Exception) { }
+        }
     }
     val history = remember(index,p[historyKey],p[symbolHistory],p[recent],ime.allowHistory) {
         if (index == null || !ime.allowHistory) emptyList() else personalHistory(strings(p[historyKey]),
@@ -417,6 +431,8 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,emoji: Boo
     }
     val searching = live || query.isNotBlank()
     val grid = rememberLazyGridState()
+    var feedGroup by remember { mutableStateOf<String?>(null) }
+    var blockGroup by remember { mutableStateOf(ALL_EMOJI) }
     var arrow by remember(group) { mutableStateOf(ALL_EMOJI) }
     val feed by rememberLoaded<List<Section>?>(null,index,tone,filter) {
         withContext(Dispatchers.Default) {
@@ -429,31 +445,58 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,emoji: Boo
     }
     val browse = group == home && !searching && !creating
     val showResults = !creating && !browse && group != BLOCKS && (searching || group != MINE)
-    val data = remember(source,group,query,tone,filter,arrow,if (group == HISTORY || live && query.isEmpty()) history else null,
-        if (group == STARS) favorite else null,if (group.startsWith("◆ ")) sets else null,showResults) {
+    val scope = if (emoji && group == home) feedGroup ?: home else group
+    val data = remember(source,scope,query,tone,filter,arrow,if (scope == HISTORY || live && query.isBlank()) history else null,
+        if (scope == STARS) favorite else null,if (scope.startsWith("◆ ")) sets else null,showResults) {
         mutableStateOf<List<Symbol>?>(null)
     }
+    var failed by remember(data) { mutableStateOf(false) }
     LaunchedEffect(data) {
         if (source == null || !showResults) return@LaunchedEffect
         if (query.isNotBlank()) delay(65)
-        data.value = withContext(Dispatchers.Default) {
-            val list = when {
-                query.isNotBlank() && emoji -> source.index.search(query,tone)
-                query.isNotBlank() -> requireNotNull(blocks).search(query,partial = {
-                    val early = it.available(filter)
-                    if (early.isNotEmpty()) withContext(Dispatchers.Main) { data.value = early }
-                },emoji = source.index,open = ::names)
-                searching -> history.ifEmpty {
-                    if (emoji) source.index.sections(tone).firstOrNull()?.cells.orEmpty() else source.local["Декор"].orEmpty()
+        try {
+            data.value = withContext(Dispatchers.Default) {
+                val block = blocks != null && scope in blocks.titles
+                val subset = when {
+                    scope == HISTORY -> history
+                    scope == STARS -> favorite.map { Symbol(it) }
+                    scope == KAOMOJI -> faces.map { Symbol(it) }
+                    scope.startsWith("◆ ") -> strings(sets.optJSONArray(scope.drop(2))?.toString()).map { Symbol(it) }
+                    scope == "Стрелки" && arrow in arrows -> symbolsOf(arrows.getValue(arrow))
+                    else -> source.local[scope]
                 }
-                group == HISTORY -> history
-                group == STARS -> favorite.map { Symbol(it) }
-                group == KAOMOJI -> faces.map { Symbol(it) }
-                group.startsWith("◆ ") -> strings(sets.optJSONArray(group.drop(2))?.toString()).map { Symbol(it) }
-                group == "Стрелки" && arrow in arrows -> symbolsOf(arrows.getValue(arrow))
-                else -> source.local[group] ?: blocks?.symbols(group).orEmpty()
+                val list = when {
+                    query.isBlank() -> subset ?: when {
+                        block -> requireNotNull(blocks).symbols(scope)
+                        emoji && scope != home -> source.index.sections(tone).find { it.title == scope }?.cells.orEmpty()
+                        else -> history.ifEmpty {
+                            if (emoji) source.index.sections(tone).firstOrNull()?.cells.orEmpty() else source.local["Декор"].orEmpty()
+                        }
+                    }
+                    scope == KAOMOJI -> subset.orEmpty().filter { it.value.contains(query.trim(),true) }
+                    emoji -> source.index.search(query,tone,scope.takeIf { it != home && subset == null },
+                        subset?.mapTo(hashSetOf()) { it.value })
+                    else -> {
+                        val db = requireNotNull(blocks)
+                        val allowed = subset?.mapTo(hashSetOf()) { it.value }
+                        db.search(query,partial = {
+                            val early = it.available(filter)
+                            if (early.isNotEmpty()) withContext(Dispatchers.Main) { data.value = early }
+                        },emoji = source.index,accept = { value ->
+                            when {
+                                block -> db.inBlock(scope,value)
+                                allowed != null -> value in allowed
+                                else -> scope == home
+                            }
+                        },open = ::names)
+                    }
+                }
+                list.available(filter)
             }
-            list.available(filter)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            failed = true
         }
     }
     val hint = when {
@@ -494,6 +537,8 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,emoji: Boo
                     if (browse && emoji) {
                         PanelChip("☆",Modifier.size(36.dp),description = STARS) { open(STARS) }
                         PanelChip(MINE,Modifier.width(52.dp)) { open(MINE) }
+                    } else if (searching && !creating && emoji && group == home && feedGroup != null) {
+                        PanelChip(ALL_EMOJI) { feedGroup = null }
                     } else if (!input && group != MINE) {
                         PanelIcon(R.drawable.ic_search,searchLabel,click = search)
                     }
@@ -515,19 +560,22 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,emoji: Boo
                                     if (valid) finishCreation(true) else if (!live) search()
                                 }
                             }
+                            catalog?.isFailure == true || failed -> Text("Не удалось загрузить символы")
+                            source == null -> LinearProgressIndicator()
                             browse && !emoji -> UnicodeHome(area,::open)
                             browse && current != null -> {
                                 val sections = remember(current,recentItems,columns) {
                                     val row = recentItems.take(columns)
                                     if (row.isEmpty()) current else listOf(Section(HISTORY,row)) + current
                                 }
-                                EmojiFeed(sections,grid,columns,area,::insert,{ detail = it },::open,close,ime::backspace)
+                                EmojiFeed(sections,grid,columns,area,::insert,{ detail = it },::open,{ feedGroup = it },ime::backspace)
                             }
                             browse -> LinearProgressIndicator()
                             !searching && group == MINE -> Personal(emoji,sets,tone,filter,
                                 { edit { this[toneKey] = it } },{ edit { this[supportedOnly] = !filter } },::open,::newCollection)
                             group == BLOCKS -> if (blocks != null) {
-                                Blocks(blocks,query,live,requireNotNull(source).local.keys.filterNot { it in quickGroups },::open)
+                                Blocks(blocks,query,live,source.local.keys.filterNot { it in quickGroups },
+                                    blockGroup,{ blockGroup = it },::open)
                             }
                             else -> {
                                 if (!searching && group == "Типографика") {

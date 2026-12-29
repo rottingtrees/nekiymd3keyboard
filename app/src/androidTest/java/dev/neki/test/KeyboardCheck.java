@@ -896,12 +896,17 @@ public final class KeyboardCheck extends Instrumentation {
         boardControl("English");
         SystemClock.sleep(350);
         for (String letter : new String[]{"s","t","a","r"}) tap(boardControl(letter));
+        boardControl("Нет совпадений. Измените запрос или фильтр.");
+        expectEditor("←");
+        panelTap("Закрыть поиск");
+        boardControl("⇔");
+        panelTap("К категориям");
+        panelTap("Поиск Unicode");
+        for (String letter : new String[]{"s","t","a","r"}) tap(boardControl(letter));
         tap(boardControl("★"));
         expectEditor("←★");
         boardControl("English");
         panelTap("Закрыть поиск");
-        boardControl("Двойные");
-        tap(boardControl("К категориям"));
         tap(boardControl("Все блоки Unicode"));
         tap(boardControl("Basic Latin"));
         boardControl("Только доступные в шрифте");
@@ -979,7 +984,7 @@ public final class KeyboardCheck extends Instrumentation {
         sendStatus(0,timing);
         tap(boardControl("Лица"));
         boardControl("Лица и эмоции");
-        tap(boardControl("АБВ"));
+        tap(boardControl("Назад к вводу"));
         symbolScenario = false;
         float full = boardControl("Символы").x;
         tap(boardControl("Режим одной руки"));
@@ -1956,7 +1961,7 @@ public final class KeyboardCheck extends Instrumentation {
             panelTap("Закрыть поиск");
         }
         boardControl("Сетка эмодзи");
-        panelTap("АБВ");
+        panelTap("Назад к вводу");
         panelTap("Символы");
         boardControl("Все блоки Unicode");
         picture("unicode");
@@ -2008,10 +2013,23 @@ public final class KeyboardCheck extends Instrumentation {
             boardControl("Открепить");
             picture("clip-actions");
             panelTap("К записям");
+            panelTap("Ссылки");
+            boardControl("https://example.org/neki");
             panelTap("Поиск в буфере");
             searchGesture("hello","English");
+            float keyY = boardControl("English").y;
+            for (String letter : new String[]{"n","e","k","i"}) panelTap(letter);
+            boardControl("https://example.org/neki");
+            picture("clips-search");
+            require(Math.abs(boardControl("English").y - keyY) < 2,"Clip results moved keys");
+            panelTap("https://example.org/neki");
+            expectEditor("https://example.org/neki");
+            boardControl("neki");
+            panelTap("Назад к панели");
+            boardControl("https://example.org/neki");
         }
         panelTap("К буквам");
+        if (light) openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
         String[][] pages = {{"Правка текста","edit"},{"Шрифты","fonts"},{"Шаблоны","macros"},
             {"Темы","themes"},{"Переводчик","translate"},{"Цифровая","numpad"}};
         for (String[] page : pages) {
@@ -2030,10 +2048,21 @@ public final class KeyboardCheck extends Instrumentation {
                 searchGesture("привет","Русский");
             }
             if (light && page[1].equals("macros")) {
+                panelTap("Общение");
                 panelTap("Поиск шаблонов");
                 searchGesture("привет","Русский");
+                for (String letter : new String[]{"д","а","т","а"}) panelTap(letter);
+                boardControl("Нет совпадений");
+                panelTap("Очистить поиск");
+                for (String letter : new String[]{"с","п","с"}) panelTap(letter);
+                boardControl("Благодарность");
+                picture("macros-search");
+                panelTap("Благодарность");
+                expectEditor("Спасибо за помощь!");
+                boardControl("спс");
             }
             panelTap("К буквам");
+            if (light && page[1].equals("macros")) openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
         }
         if (light) {
             checkQueryTarget();
@@ -2052,6 +2081,31 @@ public final class KeyboardCheck extends Instrumentation {
             refreshNodes();
             require(find(keyboard(),n -> "★".equals(String.valueOf(n.getText())) ||
                 "ZWJ".equals(String.valueOf(n.getText()))) == null,"Unicode items leaked into emoji history");
+        }
+        if (!profile.equals("wide")) {
+            openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
+            panelTap("Буфер обмена");
+            panelTap("Поиск в буфере");
+            panelTap("?123");
+            for (String key : new String[]{"2","+","2"}) panelTap(key);
+            boardControl("2+2");
+            panelTap("Русский");
+            panelTap("2");
+            boardControl("2+2 2");
+            checkQueryTarget();
+            panelTap("К буквам");
+            panelTap("?123");
+            for (String key : new String[]{"2","+","2"}) panelTap(key);
+            expectEditor("2+2");
+            if (!profile.equals("dark")) boardControl("= 4");
+            else {
+                SystemClock.sleep(600);
+                refreshNodes();
+                require(find(keyboard(),n -> "= 4".equals(String.valueOf(n.getText()))) == null,
+                    "Disabled calculator offered an answer");
+            }
+            panelTap("Русский");
+            expectEditor(light ? "4 " : "2+2 ");
         }
         if (profile.equals("wide")) ui.setRotation(UiAutomation.ROTATION_UNFREEZE);
     }

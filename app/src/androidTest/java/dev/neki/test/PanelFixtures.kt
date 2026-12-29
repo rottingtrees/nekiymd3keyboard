@@ -20,6 +20,8 @@ object PanelFixtures {
             p[booleanPreferencesKey(flags[10])] = false
             p[lastLanguage] = "ru"
             p[glideEnabled] = true
+            p[calculate] = profile != "dark"
+            p[calculateOnSpace] = profile != "custom"
             p[mode] = if (profile == "light") 1 else 2
             p[height] = if (profile == "light") 58 else 48
             p[portraitMode.mode] = when (profile) { "dark" -> 2; "custom" -> 3; else -> 0 }
