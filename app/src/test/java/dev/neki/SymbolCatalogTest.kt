@@ -44,6 +44,10 @@ class SymbolCatalogTest {
         for ((query,result) in mapOf("U+2605" to "★","0x1F600" to "😀","𠀀" to "𠀀")) {
             assertEquals(result,blocks.search(query) { error("unnecessary scan") }.single().value)
         }
+        for (q in listOf("👩🏽‍💻","U+1F469 U+1F3FD U+200D U+1F4BB")) {
+            assertEquals("👩🏽‍💻",blocks.search(q,emoji = emoji) { error("unnecessary scan") }.single().value)
+        }
+        assertEquals("❤",blocks.search("U+2764",emoji = emoji) { error("unnecessary scan") }.single().value)
         assertTrue(blocks.search("U+D800") { error("surrogate") }.isEmpty())
     }
 

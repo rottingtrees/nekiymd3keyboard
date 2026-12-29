@@ -37,12 +37,13 @@ internal fun QuickMacros(ime: Keyboard,area: Dp,query: String,close: () -> Unit)
             for (category in listOf("") + categories)
                 PanelChip(category.ifEmpty { "Все" },active = category == filter) { filter = category }
         }
+        val card = panelRowHeight(if (categories.isEmpty()) area else area-38.dp,90.dp,84.dp,5.dp)
         if (items.isEmpty()) PanelChip("+ Создать шаблон",active = true) { ime.editTemplate() }
         else if (visible.isEmpty()) Text("Нет совпадений")
         else LazyVerticalGrid(GridCells.Adaptive(144.dp),verticalArrangement = Arrangement.spacedBy(5.dp),
             horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             items(visible,key = { it.command }) { macro ->
-                PanelTile(Modifier.height(90.dp),click = { if (ime.insertMacro(macro)) close() },
+                PanelTile(Modifier.height(card),click = { if (ime.insertMacro(macro)) close() },
                     hold = { ime.editTemplate(macro.command) },active = macro.pinned) {
                     Text(macro.name,maxLines = 1,overflow = TextOverflow.Ellipsis,style = MaterialTheme.typography.titleSmall)
                     Text((if (macro.pinned) "★ " else "")+macro.command,style = MaterialTheme.typography.labelSmall,
@@ -65,6 +66,8 @@ internal fun DecorativePanel(area: Dp,query: String,cyrillic: Boolean,change: (B
             PanelChip("Латиница",Modifier.weight(1f),!cyrillic) { change(false) }
             PanelChip("Кириллица",Modifier.weight(1f),cyrillic) { change(true) }
         }
+        val card = if (live) panelRowHeight(area,46.dp,38.dp,5.dp)
+            else panelRowHeight(area-39.dp,65.dp,54.dp,5.dp)
         key(russian) {
             LazyVerticalGrid(GridCells.Fixed(2),horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -72,10 +75,10 @@ internal fun DecorativePanel(area: Dp,query: String,cyrillic: Boolean,change: (B
                     val sample = remember(index,query,russian) {
                         decorate(query.ifEmpty { if (russian) "Текст 123" else writingSample(index) },index)
                     }
-                    PanelTile(Modifier.height(if (live) minOf(area,64.dp) else 69.dp),
+                    PanelTile(Modifier.height(card),
                         click = { if (query.isEmpty()) select(index) else insert(sample) }) {
-                        Text(sample,maxLines = 1,fontSize = 16.sp,overflow = TextOverflow.Ellipsis)
-                        if (!live || area >= 54.dp) Text(writingStyles[index],style = MaterialTheme.typography.labelSmall,
+                        Text(sample,maxLines = 1,fontSize = 16.sp,lineHeight = 20.sp,overflow = TextOverflow.Ellipsis)
+                        if (card >= 44.dp) Text(writingStyles[index],style = MaterialTheme.typography.labelSmall,lineHeight = 13.sp,
                             maxLines = 1,overflow = TextOverflow.Ellipsis)
                     }
                 }

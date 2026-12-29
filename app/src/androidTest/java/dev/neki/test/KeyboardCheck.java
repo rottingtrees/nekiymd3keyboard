@@ -899,7 +899,7 @@ public final class KeyboardCheck extends Instrumentation {
         tap(boardControl("★"));
         expectEditor("←★");
         boardControl("English");
-        tap(boardControl("Закрыть поиск"));
+        panelTap("Закрыть поиск");
         boardControl("Двойные");
         tap(boardControl("К категориям"));
         tap(boardControl("Все блоки Unicode"));
@@ -928,8 +928,11 @@ public final class KeyboardCheck extends Instrumentation {
         inject(down,MotionEvent.ACTION_UP,thumb);
         tap(boardControl("Вставить 👍🏽"));
         expectEditor("←★😀👩‍💻👍🏽");
-        tap(boardControl("Закрыть поиск"));
-        tap(boardControl("Мои"));
+        // The shorter window is re-anchored at the bottom after closing
+        // search. Wait for the feed and its toolbar before sampling coordinates.
+        panelTap("Закрыть поиск");
+        boardControl("Сетка эмодзи");
+        panelTap("Мои");
         boardControl("Каомодзи");
         tap(boardControl("К категориям"));
         PointF category = boardControl("Люди");
@@ -1944,7 +1947,15 @@ public final class KeyboardCheck extends Instrumentation {
             boardControl("Вставить 👋🏽");
             picture("tones");
             panelTap("Закрыть сведения");
+        } else {
+            panelTap("Поиск эмодзи");
+            for (String key : new String[]{"ц","в","е","т","о","к"}) panelTap(key);
+            boardControl("🌸");
+            picture("emoji-search");
+            checkQueryTarget();
+            panelTap("Закрыть поиск");
         }
+        boardControl("Сетка эмодзи");
         panelTap("АБВ");
         panelTap("Символы");
         boardControl("Все блоки Unicode");
@@ -1979,7 +1990,15 @@ public final class KeyboardCheck extends Instrumentation {
             boardControl("★");
             picture("unicode-search");
             panelTap("Закрыть поиск");
+        } else {
+            panelTap("Поиск Unicode");
+            for (String key : new String[]{"з","в","е","з","д","а"}) panelTap(key);
+            boardControl("★");
+            picture("unicode-search");
+            checkQueryTarget();
+            panelTap("Закрыть поиск");
         }
+        boardControl("Все блоки Unicode");
         panelTap("Назад к вводу");
         panelTap("Буфер обмена");
         boardControl("Встреча в пятницу в 18:00");

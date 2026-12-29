@@ -7,6 +7,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.platform.LocalDensity
+import kotlin.math.roundToInt
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 
@@ -54,7 +56,7 @@ internal fun PanelBar(height: Dp,title: String,back: () -> Unit,backLabel: Strin
                 }
             }
             actions()
-            if (exit != null) PanelIcon(R.drawable.ic_close,"К буквам",click = exit)
+            if (exit != null) PanelChip("АБВ",Modifier.width(46.dp),description = "К буквам",click = exit)
         }
     }
 }
@@ -70,7 +72,7 @@ internal fun PanelChip(label: String,modifier: Modifier = Modifier,active: Boole
         shape = RoundedCornerShape(50)) {
         Box(Modifier.padding(horizontal = if (description == null) 8.dp else 2.dp),contentAlignment = Alignment.Center) {
             Text(label,maxLines = 1,overflow = TextOverflow.Ellipsis,style = MaterialTheme.typography.labelMedium,
-                fontSize = if (description != null) 17.sp else 12.sp)
+                fontSize = if (description != null && label != "АБВ") 17.sp else 12.sp)
         }
     }
 }
@@ -91,4 +93,15 @@ internal fun PanelTile(modifier: Modifier,click: () -> Unit,hold: (() -> Unit)? 
 internal fun PanelSection(title: String,modifier: Modifier = Modifier) {
     Text(title,modifier.padding(start = 5.dp),style = MaterialTheme.typography.labelMedium,
         color = LocalKeyColors.current.board.ink().copy(alpha=.82f),maxLines = 1)
+}
+
+// Lazy grids round each gap and row independently. Divide the remaining
+// pixels after headers so the last visible row clears the fixed footer.
+@Composable
+internal fun panelRowHeight(viewport: Dp,preferred: Dp,min: Dp,gap: Dp = 4.dp,
+                            headers: Int = 0,heading: Dp = 0.dp): Dp = with(LocalDensity.current) {
+    val space = gap.roundToPx()
+    val available = viewport.roundToPx() + space - headers*(heading.roundToPx()+space)
+    val rows = (available.toFloat()/(preferred.roundToPx()+space)).roundToInt().coerceAtLeast(1)
+    (available/rows-space).coerceAtLeast(min.roundToPx()).toDp()
 }

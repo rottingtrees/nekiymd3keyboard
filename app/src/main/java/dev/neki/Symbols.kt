@@ -5,6 +5,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.*
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.lazy.LazyColumn
@@ -86,7 +87,10 @@ private fun UnicodeHome(area: Dp,choose: (String) -> Unit) {
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val columns = if (maxWidth < 270.dp) 1 else if (maxWidth >= 580.dp) 4 else 2
-            val rowHeight = ((maxHeight - 4.dp*(8/columns-1))/(8/columns)).coerceIn(36.dp,68.dp)
+            val rowHeight = with(LocalDensity.current) {
+                val gap = 4.dp.roundToPx()
+                ((constraints.maxHeight + gap)/(8/columns) - gap).toDp().coerceIn(35.dp,68.dp)
+            }
             LazyVerticalGrid(GridCells.Fixed(columns),horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(quickGroups.keys.toList()) { title ->
@@ -156,14 +160,19 @@ private fun EmojiFeed(sections: List<Section>,grid: LazyGridState,columns: Int,h
             strip.scrollToItem((selected-1).coerceAtLeast(0))
     }
     val c = LocalKeyColors.current
+    val compact = height <= 164.dp
+    val header = with(LocalDensity.current) { (if (compact) 16.sp else 20.sp).toDp() }
+    val count = if (sections.firstOrNull()?.title == HISTORY) 2 else 1
+    val cell = panelRowHeight(height-36.dp,42.dp,36.dp,headers = count,heading = header)
     LazyVerticalGrid(GridCells.Fixed(columns),state = grid,modifier = Modifier.fillMaxWidth()
         .height(height-36.dp).semantics { contentDescription = "Сетка эмодзи" },
         horizontalArrangement = Arrangement.spacedBy(4.dp),verticalArrangement = Arrangement.spacedBy(4.dp)) {
         sections.forEach { section ->
             val title = section.title
             item(key = "header:$title",span = { GridItemSpan(maxLineSpan) },contentType = "header") {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 5.dp),verticalAlignment = Alignment.CenterVertically) {
-                    Text(headings[title] ?: title,Modifier.weight(1f),style = MaterialTheme.typography.labelLarge,
+                Row(Modifier.fillMaxWidth().height(header).padding(horizontal = 5.dp),verticalAlignment = Alignment.CenterVertically) {
+                    Text(headings[title] ?: title,Modifier.weight(1f),maxLines = 1,
+                        style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold)
                     if (title == HISTORY) Text("Все ›",Modifier.clickable { choose(HISTORY) }.padding(horizontal = 6.dp),
                         style = MaterialTheme.typography.labelMedium)
@@ -171,7 +180,7 @@ private fun EmojiFeed(sections: List<Section>,grid: LazyGridState,columns: Int,h
             }
             items(section.cells,key = { "$title:${it.value}" },
                 span = { GridItemSpan(1) },
-                contentType = { "symbol" }) { Cell(it,42.dp,insert,hold) }
+                contentType = { "symbol" }) { Cell(it,cell,insert,hold) }
         }
     }
     Row(Modifier.fillMaxWidth().height(36.dp).background(lerp(c.board,c.board.ink(),.05f),RoundedCornerShape(50)),
@@ -200,11 +209,13 @@ private fun Results(data: List<Symbol>?,height: Dp,columns: Int,live: Boolean,
         val label = live && height >= 90.dp
         if (label) Text("Результаты · нажми для вставки",style = MaterialTheme.typography.labelSmall,
             modifier = Modifier.height(18.dp).padding(start = 5.dp))
-        val cellHeight = if (!live) 44.dp else if (label) (height-22.dp)/2 else minOf(46.dp,height)
-        LazyVerticalGrid(GridCells.Fixed(columns),horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            items(data.size,span = { GridItemSpan(if (data[it].value in faces) maxLineSpan else 1) }) {
-                Cell(data[it],cellHeight,insert,hold)
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val cellHeight = panelRowHeight(maxHeight,if (live) 38.dp else 41.dp,35.dp)
+            LazyVerticalGrid(GridCells.Fixed(columns),horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                items(data.size,span = { GridItemSpan(if (data[it].value in faces) maxLineSpan else 1) }) {
+                    Cell(data[it],cellHeight,insert,hold)
+                }
             }
         }
     }
@@ -212,13 +223,13 @@ private fun Results(data: List<Symbol>?,height: Dp,columns: Int,live: Boolean,
 
 @Composable
 private fun BoxScope.ContextCard(held: Held,origin: Offset,catalog: Catalog,sets: JSONObject,
-    favorite: Boolean,insert: (String) -> Unit,dismiss: () -> Unit,star: () -> Unit,
+    favorite: Boolean,filter: Boolean,insert: (String) -> Unit,dismiss: () -> Unit,star: () -> Unit,
     toggle: (String) -> Unit,create: () -> Unit) {
     val item = held.symbol
     val c = LocalKeyColors.current
     var expanded by remember(held) { mutableStateOf(false) }
     val code = remember(item) { codeLabel(item.value) }
-    val variants = remember(item) { catalog.index.variants(item.value) }
+    val variants = remember(item,filter) { catalog.index.variants(item.value).filter { !filter || checker.hasGlyph(it.value) } }
     val name = remember(item) {
         catalog.labels[item.value.replace("\uFE0F","")]?.replaceFirstChar { it.uppercase() }
             ?: if (item.value in faces) KAOMOJI else Character.getName(item.value.codePointAt(0)) ?: item.name
@@ -378,8 +389,10 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,emoji: Boo
         ime.lifecycleScope.launch { ime.store.edit { it.block() } }
     }
     fun insert(value: String) {
-        if (ime.send(value) && ime.allowHistory && (!emoji || index?.contains(value) == true)) edit {
-            this[historyKey] = JSONArray((listOf(value)+strings(this[historyKey])).distinct().take(60)).toString()
+        if (ime.send(value) && ime.allowHistory && index != null && value !in faces) {
+            // A favorite or collection may contain items from either panel.
+            val key = if (index.contains(value)) emojiHistory else unicodeHistory
+            edit { this[key] = JSONArray((listOf(value)+strings(this[key])).distinct().take(60)).toString() }
         }
         detail = null
     }
@@ -429,7 +442,7 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,emoji: Boo
                 query.isNotBlank() -> requireNotNull(blocks).search(query,partial = {
                     val early = it.available(filter)
                     if (early.isNotEmpty()) withContext(Dispatchers.Main) { data.value = early }
-                },open = ::names)
+                },emoji = source.index,open = ::names)
                 searching -> history.ifEmpty {
                     if (emoji) source.index.sections(tone).firstOrNull()?.cells.orEmpty() else source.local["Декор"].orEmpty()
                 }
@@ -539,7 +552,7 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,emoji: Boo
             val held = detail
             if (held != null && source != null) {
                 val value = held.symbol.value
-                ContextCard(held,origin,source,sets,value in favorite,::insert,{ detail = null },star = {
+                ContextCard(held,origin,source,sets,value in favorite,filter,::insert,{ detail = null },star = {
                     edit {
                         val old = this[favorites].orEmpty()
                         this[favorites] = if (value in old) old-value else old+value

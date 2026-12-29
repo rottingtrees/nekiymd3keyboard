@@ -147,8 +147,11 @@ internal fun TextTools(ime: Keyboard,area: Dp) {
     var selecting by remember { mutableStateOf(false) }
     val c = LocalKeyColors.current
     BoxWithConstraints(Modifier.fillMaxWidth().height(area).padding(horizontal = 4.dp)) {
-        val compact = maxWidth < 333.dp
-        val row = ((area-66.dp)/4).coerceIn(36.dp,55.dp)
+        val wide = maxWidth >= 690.dp && area < 218.dp
+        val groupWidth = if (wide) (maxWidth-8.dp)/2 else maxWidth
+        val compact = groupWidth < 333.dp
+        val row = if (wide) ((area-42.dp)/2).coerceIn(36.dp,55.dp)
+            else ((area-66.dp)/4).coerceIn(32.dp,55.dp)
         @Composable fun RowScope.action(label: String,weight: Float = 1f,active: Boolean = false,click: () -> Unit) {
             val min = if (label.length == 1) 38.dp else (label.length*6+16).dp
             val place = if (compact && label.length > 1) Modifier.widthIn(min = min)
@@ -164,10 +167,10 @@ internal fun TextTools(ime: Keyboard,area: Dp) {
         }
         @Composable fun buttons(minWidth: Dp,content: @Composable RowScope.() -> Unit) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                .width(maxOf(maxWidth,minWidth)),horizontalArrangement = Arrangement.spacedBy(4.dp,
+                .width(maxOf(groupWidth,minWidth)),horizontalArrangement = Arrangement.spacedBy(4.dp,
                     Alignment.CenterHorizontally),content = content)
         }
-        Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        @Composable fun cursor() {
             PanelSection("Курсор")
             buttons(295.dp) {
                 action("↶") { selecting = false; ime.editorAction(android.R.id.undo) }
@@ -183,6 +186,8 @@ internal fun TextTools(ime: Keyboard,area: Dp) {
                 action("→") { ime.navigate(KeyEvent.KEYCODE_DPAD_RIGHT,selecting) }
                 action("слово ›",1.6f) { ime.navigate(KeyEvent.KEYCODE_DPAD_RIGHT,selecting,byWord = true) }
             }
+        }
+        @Composable fun actions() {
             PanelSection(if (selecting) "Выделение включено" else "Выделение")
             buttons(320.dp) {
                 action("Выделять",1.25f,selecting) { selecting = !selecting }
@@ -199,6 +204,14 @@ internal fun TextTools(ime: Keyboard,area: Dp) {
                 action("Вставить") { selecting = false; ime.editorAction(android.R.id.paste) }
                 action("Без стиля",1.1f) { selecting = false; ime.editorAction(android.R.id.pasteAsPlainText) }
             }
+        }
+        val spacing = Arrangement.spacedBy(3.dp)
+        if (wide) Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement = spacing) { cursor() }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement = spacing) { actions() }
+        } else Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = spacing) {
+            cursor()
+            actions()
         }
     }
 }

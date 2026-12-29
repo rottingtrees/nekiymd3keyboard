@@ -188,7 +188,7 @@ internal fun Clips(ime: Keyboard, area: Dp, query: String, filters: ClipFilters)
             PanelChip("Убрать повторы") { duplicates = true; confirm = true }
             PanelChip("Очистить") { duplicates = false; confirm = true }
         }
-        val tile = ((area-45.dp)/2).coerceIn(74.dp,126.dp)
+        val tile = panelRowHeight(area-44.dp,90.dp,71.dp,5.dp)
         LazyVerticalGrid(GridCells.Fixed(2),modifier = Modifier.weight(1f).padding(5.dp),
             horizontalArrangement = Arrangement.spacedBy(5.dp),verticalArrangement = Arrangement.spacedBy(5.dp)) {
             if (query.trim().lowercase() in listOf("мяу","meow")) item(span = { GridItemSpan(maxLineSpan) }) { ClipboardCat() }

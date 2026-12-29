@@ -114,7 +114,13 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
     }
     val rowCount = if (digits) 5 else 4
     val screen = LocalConfiguration.current.screenHeightDp
-    val bottom = if (floating) 4.dp else bottomInset() + (if (wide) p[wideBottom] ?: 0 else p[bottomSpace] ?: 6).dp
+    // Android's hide/switch buttons have larger touch bounds than the
+    // gesture bar inset, particularly at the ends of a landscape footer.
+    val bottom = if (floating) 4.dp else {
+        val configured = if (wide) p[wideBottom] ?: 0 else p[bottomSpace] ?: 6
+        val safe = bottomInset() + configured.dp
+        if (wide && panel.isNotEmpty()) maxOf(safe,48.dp) else safe
+    }
     val inset = when {
         floating -> 2
         wide -> p[wideInset] ?: 12

@@ -51,6 +51,15 @@ internal class EmojiIndex(lines: Sequence<String>,private val labels: Map<String
     fun contains(value: String) = byValue.containsKey(value) ||
         (value.contains('\uFE0F') && byValue.containsKey(value.replace("\uFE0F","")))
 
+    // In the Unicode tab a single code point must stay exactly as requested,
+    // even if the emoji catalog also has a presentation-selector variant.
+    fun sequence(raw: String): Symbol? {
+        val q = raw.trim().lowercase()
+        val value = codeSequence(q) ?: q
+        if (value.codePointCount(0,value.length) < 2) return null
+        return byValue[value]?.symbol
+    }
+
     fun variants(value: String): List<Symbol> {
         val entry = byValue[value] ?: return emptyList()
         val options = families[entry.family].orEmpty().filter { it.tone >= 0 }
@@ -115,8 +124,8 @@ private class Query(val q: String) {
 }
 
 internal fun personalHistory(saved: List<String>,legacy: List<String>,emoji: Boolean,index: EmojiIndex) =
-    (saved.asSequence() + legacy.asSequence().filter { index.contains(it) == emoji })
-        .filter { it.isNotEmpty() && (!emoji || index.contains(it)) }.distinct().take(60).map { Symbol(it) }.toList()
+    (saved.asSequence() + legacy.asSequence())
+        .filter { it.isNotEmpty() && index.contains(it) == emoji }.distinct().take(60).map { Symbol(it) }.toList()
 
 internal data class BlockInfo(val name: String,val title: String,val category: String,val range: IntRange) {
     val label = "U+%04X–U+%04X".format(range.first,range.last)
@@ -260,7 +269,9 @@ internal val quickGroups = linkedMapOf("Декор" to "✧✿♡♪✦❀♥♫
     "Алфавиты" to "ΩαΒΔΓΘΛΞΠΣΦΨβγδεζηθικλμνξοπρςστυφχψωABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzАБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ")
 internal fun symbolsOf(text: String) = text.codePoints().toArray().distinct().map(::symbolAt)
 
-internal suspend fun BlockIndex.search(raw: String, partial: suspend (List<Symbol>) -> Unit = {}, open: () -> BufferedReader): List<Symbol> {
+internal suspend fun BlockIndex.search(raw: String, partial: suspend (List<Symbol>) -> Unit = {},
+                                       emoji: EmojiIndex? = null,open: () -> BufferedReader): List<Symbol> {
+    emoji?.sequence(raw)?.let { return listOf(it) }
     val q = raw.trim().lowercase()
     if (q.isEmpty()) return emptyList()
     val number = code(q.takeIf { it.startsWith("u+") || it.startsWith("0x") || it.length >= 4 }.orEmpty())

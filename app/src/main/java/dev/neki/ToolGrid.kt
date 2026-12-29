@@ -46,14 +46,14 @@ internal fun ToolGrid(area: Dp,order: String?,count: Int,save: (String) -> Unit,
     val currentSave by rememberUpdatedState(save)
     val visible = remember(from,to,tools) { tools.moving(from,to) }
     BoxWithConstraints(Modifier.fillMaxWidth().height(area).padding(horizontal = 4.dp)) {
-        val cols = (maxWidth.value/75).toInt().coerceIn(2,6)
-        val topColumns = minOf(count,cols)
+        val cols = (maxWidth.value/75).toInt().coerceIn(2,8)
+        val topColumns = minOf(count,(maxWidth.value/60).toInt().coerceAtLeast(2))
         val pinnedRows = (count+topColumns-1)/topColumns
         val rest = tools.size-count
         val bottomColumns = if (rest <= cols*2 && rest > cols) (rest+1)/2 else cols
         val rows = pinnedRows + (rest+bottomColumns-1)/bottomColumns
         val header = 20.dp
-        val cell = ((area-header*2)/rows).coerceIn(49.dp,72.dp)
+        val cell = ((area-header*2)/rows).coerceIn(44.dp,72.dp)
         val boardWidth = maxWidth
         fun width(i: Int) = boardWidth / if (i < count) topColumns else bottomColumns
         fun left(i: Int) = width(i) * (if (i < count) i%topColumns else (i-count)%bottomColumns)
