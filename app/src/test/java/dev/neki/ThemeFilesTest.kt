@@ -240,6 +240,7 @@ class ThemeFilesTest {
             val copy = mutablePreferencesOf()
             copy.borrow(ThemeFiles.decode(ThemeFiles.encode(source)),ThemeSection.SHAPE)
             assertEquals(source,copy)
+            source[personalWords] = emptySet()
             assertEquals(source,Backup.decode(Backup.encode(source)))
             copy.applyLook(Look.PULSAR)
             assertNull(copy[finishOpacity])
@@ -251,7 +252,7 @@ class ThemeFilesTest {
         val mask = ids.fold(0) { bits,id -> bits or (1 shl id) }
         for (motion in particleMotions.indices) {
             val source = mutablePreferencesOf(particleMix to mask,particleMotion to motion,
-                particles to true,particleShape to ids.last())
+                particles to true,particleShape to ids.last(),personalWords to emptySet())
             val copy = Backup.decode(Backup.encode(source))
             assertEquals(ids,copy.selectedParticles())
             assertEquals(source,copy)
