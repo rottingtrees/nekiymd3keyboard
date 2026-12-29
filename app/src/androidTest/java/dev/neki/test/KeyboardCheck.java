@@ -866,26 +866,63 @@ public final class KeyboardCheck extends Instrumentation {
     private void checkSymbols() {
         launch();
         openEditor("symbols");
-        String expected = "";
-        for (String[] pair : new String[][] {{"Символы","←"},{"Эмодзи","😀"}}) {
-            tap(center(waitFor(pair[0],() -> {
-                refreshNodes();
-                return find(keyboard(), n -> pair[0].equals(n.getContentDescription()));
-            })));
-            SystemClock.sleep(450);
-            tap(center(waitFor(pair[1],() -> {
-                refreshNodes();
-                return find(keyboard(), n -> pair[1].equals(String.valueOf(n.getText())));
-            })));
-            expected += pair[1];
-            String target = expected;
-            waitFor("insert " + target,() -> {
-                refreshNodes();
-                AccessibilityNodeInfo editor = field();
-                return editor != null && target.equals(String.valueOf(editor.getText())) ? editor : null;
-            });
-        }
-        boardControl("Все");
+        tap(boardControl("Символы"));
+        tap(boardControl("Стрелки"));
+        tap(boardControl("←"));
+        expectEditor("←");
+        tap(boardControl("Двойные"));
+        boardControl("⇔");
+        tap(boardControl("Поиск Unicode"));
+        boardControl("English");
+        SystemClock.sleep(350);
+        for (String letter : new String[]{"s","t","a","r"}) tap(boardControl(letter));
+        tap(boardControl("★"));
+        expectEditor("←★");
+        boardControl("English");
+        tap(boardControl("Назад к вводу"));
+        tap(boardControl("Назад к вводу"));
+        tap(boardControl("Все блоки Unicode"));
+        boardControl("Basic Latin");
+        tap(boardControl("Назад к вводу"));
+        tap(boardControl("Назад к вводу"));
+        tap(boardControl("Эмодзи"));
+        tap(boardControl("😀"));
+        expectEditor("←★😀");
+        tap(boardControl("Люди"));
+        boardControl("Люди и жесты");
+        AccessibilityNodeInfo grid = waitFor("emoji scrolling",() -> {
+            refreshNodes();
+            return find(keyboard(),n -> "Сетка эмодзи".equals(n.getContentDescription()) && n.isScrollable());
+        });
+        require(grid.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD),"Cannot scroll emoji");
+        waitFor("scrolled past people header",() -> {
+            refreshNodes();
+            AccessibilityNodeInfo root = keyboard();
+            return find(root,n -> "Люди и жесты".equals(n.getText())) == null &&
+                    find(root,n -> "Люди".equals(n.getContentDescription()) && n.isSelected()) != null ? root : null;
+        });
+        tap(boardControl("Лица"));
+        boardControl("Лица и эмоции");
+        tap(boardControl("Поиск эмодзи"));
+        boardControl("English");
+        SystemClock.sleep(350);
+        for (String letter : new String[]{"t","e","c","h"}) tap(boardControl(letter));
+        tap(boardControl("👩‍💻"));
+        expectEditor("←★😀👩‍💻");
+        tap(boardControl("Очистить поиск"));
+        for (String letter : new String[]{"t","h","u","m","b"}) tap(boardControl(letter));
+        PointF thumb = boardControl("👍");
+        long down = SystemClock.uptimeMillis();
+        inject(down,MotionEvent.ACTION_DOWN,thumb);
+        SystemClock.sleep(850);
+        inject(down,MotionEvent.ACTION_UP,thumb);
+        tap(boardControl("Вставить 👍🏽"));
+        expectEditor("←★😀👩‍💻👍🏽");
+        tap(boardControl("Назад к вводу"));
+        tap(boardControl("Мои"));
+        boardControl("Каомодзи");
+        tap(boardControl("Назад к вводу"));
+        tap(boardControl("АБВ"));
         float full = boardControl("Символы").x;
         tap(boardControl("Режим одной руки"));
         PointF moveLeft = boardControl("Переместить влево");
@@ -908,7 +945,7 @@ public final class KeyboardCheck extends Instrumentation {
             AccessibilityNodeInfo editor = field();
             if (editor == null) return null;
             String actual = String.valueOf(editor.getText());
-            return ("←😀𝐪".equals(actual) || "←😀𝐐".equals(actual)) ? editor : null;
+            return ("←★😀👩‍💻👍🏽𝐪".equals(actual) || "←★😀👩‍💻👍🏽𝐐".equals(actual)) ? editor : null;
         });
         tap(boardControl("Обычный"));
         boardControl("Сменить язык");
@@ -1915,7 +1952,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("2.5.2");
+        clickText("2.5.3");
         waitFor("change log",() -> text("Что нового"));
         clickText("Проверить подпись APK");
         waitFor("installed certificate",() -> {

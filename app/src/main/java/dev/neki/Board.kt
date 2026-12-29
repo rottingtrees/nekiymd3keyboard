@@ -57,8 +57,10 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
     var shift by remember(ime.session,autoCaps) { mutableIntStateOf(0) }
     var last by remember(ime.session,autoCaps) { mutableLongStateOf(0L) }
     var target by remember(ime.session) { mutableStateOf("clips") }
-    var group by remember(ime.session) { mutableStateOf("Стрелки") }
+    var group by remember(ime.session) { mutableStateOf(UNICODE_HOME) }
     val search = panel == "search"
+    val catalog = if (search) target else panel
+    val symbols = catalog == "emoji" || catalog == "unicode"
     val pad = when {
         search -> null
         ime.pad != null -> ime.pad
@@ -124,7 +126,11 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
         wide -> p[wideHeight] ?: DEFAULT_WIDE_HEIGHT
         else -> p[height] ?: DEFAULT_ROW_HEIGHT
     }
-    val size = minOf(desired,(available/rowCount).toInt().coerceAtLeast(30)).dp
+    // Keep the search keys stationary as results arrive and respect the IME height cap.
+    val resultsHeight = if (symbols && search)
+        (available - 30*rowCount).coerceIn(40f,if (wide) 48f else 96f).dp else 0.dp
+    val size = minOf(desired,((available-resultsHeight.value)/rowCount).toInt().coerceAtLeast(
+        if (symbols && search) 26 else 30)).dp
     // A local callable reference can compare equal across input sessions even
     // when it closes over a different Shift state. Share the current lambda.
     val type: (String) -> Unit = { text ->
@@ -161,7 +167,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                     UpAction.EDIT -> panel = "edit"
                     UpAction.CLIPS -> panel = "clips"
                     UpAction.EMOJI -> { group = ALL_EMOJI; panel = "emoji" }
-                    UpAction.SYMBOLS -> { group = "Стрелки"; panel = "unicode" }
+                    UpAction.SYMBOLS -> { group = UNICODE_HOME; panel = "unicode" }
                     UpAction.MACROS -> panel = "macros"
                     UpAction.LANGUAGE -> language()
                     UpAction.UNDO -> ime.editorAction(android.R.id.undo)
@@ -220,7 +226,13 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
             }
             Column(Modifier.fillMaxWidth(if (hand == 0) 1f else handFraction)) {
                 val activeStyle = style
-                if (activeStyle != null) {
+                if (symbols) key(ime.session,catalog) {
+                    Characters(ime,p,barHeight,if (search) resultsHeight else size * rowCount,
+                        catalog == "emoji",search,query,group,
+                        choose = { group = it; query = ""; panel = catalog },
+                        search = ::startSearch,clear = { query = "" },
+                        close = { query = ""; panel = "" })
+                } else if (activeStyle != null) {
                     Row(Modifier.fillMaxWidth().height(barHeight).padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         val sample = remember(activeStyle) { decorate(writingSample(activeStyle),activeStyle) }
@@ -242,7 +254,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                         }
                         else -> {
                             query = ""
-                            group = if (id == "emoji") ALL_EMOJI else "Стрелки"
+                            group = if (id == "emoji") ALL_EMOJI else UNICODE_HOME
                             panel = if (panel == id) "" else id
                         }
                     }
@@ -281,7 +293,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                                     Tool.FAVORITES -> { group = "Избранное"; panel = "unicode" }
                                     else -> {
-                                        group = if (tool == Tool.EMOJI) ALL_EMOJI else "Стрелки"
+                                        group = if (tool == Tool.EMOJI) ALL_EMOJI else UNICODE_HOME
                                         panel = tool.id
                                     }
                                 }
@@ -298,11 +310,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                         "clips" -> Surface(shape = RoundedCornerShape(18.dp)) {
                             Clips(ime,area,query,clipFilters,::startSearch,{ query = "" })
                         }
-                        "unicode","emoji" -> key(panel) {
-                            Surface(shape = RoundedCornerShape(18.dp)) {
-                                Characters(ime,p,area,panel == "emoji",query,group,{ group = it },::startSearch,{ query = "" })
-                            }
-                        }
+                        "unicode","emoji" -> Unit
                         else -> if (pad != null) {
                             PageSlide(if (extra) 1 else 0,pageMs,transition) { page ->
                                 NumberPad(ime,pad,page == 1,size,{ extra = !extra },::enter)
