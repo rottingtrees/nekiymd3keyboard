@@ -521,6 +521,16 @@ public final class KeyboardCheck extends Instrumentation {
         SystemClock.sleep(400);
         tap(boardControl("Темы"));
         SystemClock.sleep(400);
+        // QuickThemes is lazy and newest first. Older themes can be off screen.
+        boardControl("Пульсар");
+        for (int page = 0; page < 8; page++) {
+            refreshNodes();
+            if (find(keyboard(), n -> "Сепия".equals(String.valueOf(n.getText()))) != null) break;
+            AccessibilityNodeInfo list = find(keyboard(), n -> n.isScrollable() &&
+                    (n.getActions() & AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) != 0);
+            if (list == null || !list.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) break;
+            SystemClock.sleep(550);
+        }
         boardControl("Сепия");
         tap(boardControl("К буквам"));
         Bundle data = new Bundle();
