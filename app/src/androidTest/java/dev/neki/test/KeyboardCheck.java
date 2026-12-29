@@ -879,28 +879,41 @@ public final class KeyboardCheck extends Instrumentation {
         tap(boardControl("★"));
         expectEditor("←★");
         boardControl("English");
-        tap(boardControl("Назад к вводу"));
-        tap(boardControl("Назад к вводу"));
+        tap(boardControl("Закрыть поиск"));
+        boardControl("Двойные");
+        tap(boardControl("К категориям"));
         tap(boardControl("Все блоки Unicode"));
+        tap(boardControl("Basic Latin"));
+        boardControl("Только доступные в шрифте");
+        tap(boardControl("К списку блоков"));
         boardControl("Basic Latin");
-        tap(boardControl("Назад к вводу"));
+        tap(boardControl("К категориям"));
+        boardControl("Все блоки Unicode");
         tap(boardControl("Назад к вводу"));
         tap(boardControl("Эмодзи"));
         tap(boardControl("😀"));
         expectEditor("←★😀");
-        tap(boardControl("Люди"));
+        PointF category = boardControl("Люди");
+        long jumpStart = SystemClock.uptimeMillis();
+        tap(category);
         boardControl("Люди и жесты");
+        long jumpTime = SystemClock.uptimeMillis()-jumpStart;
         AccessibilityNodeInfo grid = waitFor("emoji scrolling",() -> {
             refreshNodes();
             return find(keyboard(),n -> "Сетка эмодзи".equals(n.getContentDescription()) && n.isScrollable());
         });
+        long scrollStart = SystemClock.uptimeMillis();
         require(grid.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD),"Cannot scroll emoji");
         waitFor("scrolled past people header",() -> {
             refreshNodes();
             AccessibilityNodeInfo root = keyboard();
             return find(root,n -> "Люди и жесты".equals(n.getText())) == null &&
-                    find(root,n -> "Люди".equals(n.getContentDescription()) && n.isSelected()) != null ? root : null;
+                    find(root,n -> "Люди".equals(n.getContentDescription()) && (n.isSelected() || n.isChecked())) != null ? root : null;
         });
+        Bundle timing = new Bundle();
+        timing.putString("stream","Neki: emoji category and scroll verified including UI automation, jump "
+                + jumpTime + "ms, scroll " + (SystemClock.uptimeMillis()-scrollStart) + "ms\n");
+        sendStatus(0,timing);
         tap(boardControl("Лица"));
         boardControl("Лица и эмоции");
         tap(boardControl("Поиск эмодзи"));
@@ -918,10 +931,10 @@ public final class KeyboardCheck extends Instrumentation {
         inject(down,MotionEvent.ACTION_UP,thumb);
         tap(boardControl("Вставить 👍🏽"));
         expectEditor("←★😀👩‍💻👍🏽");
-        tap(boardControl("Назад к вводу"));
+        tap(boardControl("Закрыть поиск"));
         tap(boardControl("Мои"));
         boardControl("Каомодзи");
-        tap(boardControl("Назад к вводу"));
+        tap(boardControl("К категориям"));
         tap(boardControl("АБВ"));
         float full = boardControl("Символы").x;
         tap(boardControl("Режим одной руки"));

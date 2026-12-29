@@ -81,13 +81,13 @@ private fun Chip(label: String,modifier: Modifier = Modifier,active: Boolean = f
 
 @Composable
 private fun SearchHeader(height: Dp,title: String,emoji: Boolean,typing: Boolean,personal: Boolean,
-                         back: () -> Unit,search: () -> Unit,clear: (() -> Unit)?,choose: (String) -> Unit) {
+                         backLabel: String,back: () -> Unit,search: () -> Unit,clear: (() -> Unit)?,choose: (String) -> Unit) {
     val c = LocalKeyColors.current
     Row(Modifier.fillMaxWidth().height(height).padding(horizontal = 4.dp,vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),verticalAlignment = Alignment.CenterVertically) {
         FilledTonalIconButton(back,Modifier.size(height-4.dp),
             colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = c.key,contentColor = c.ink)) {
-            Glyph(R.drawable.ic_back,"Назад к вводу")
+            Glyph(R.drawable.ic_back,backLabel)
         }
         Surface(onClick = search,modifier = Modifier.weight(1f).fillMaxHeight(),
             shape = RoundedCornerShape(50),color = c.key,contentColor = c.ink) {
@@ -193,7 +193,7 @@ private fun EmojiFeed(sections: List<Section>,grid: LazyGridState,columns: Int,h
         LazyRow(Modifier.weight(1f),state = strip,horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             items(sections.size) { i ->
                 val title = sections[i].title
-                Chip(categories[title] ?: title,Modifier.width(38.dp),active = i == selected,description = title) {
+                Chip(categories[title] ?: title,Modifier.width(38.dp).semantics { role = Role.Tab },active = i == selected,description = title) {
                     scope.launch { grid.scrollToItem(starts[i]) }
                 }
             }
@@ -342,7 +342,7 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,emoji: Boo
                     val early = it.available(filter)
                     if (early.isNotEmpty()) withContext(Dispatchers.Main) { data.value = early }
                 }) { ime.assets.open("catalog/unicode.tsv").bufferedReader() }
-                searching -> history.ifEmpty { feed?.firstOrNull()?.cells ?: source.local["Декор"].orEmpty() }
+                searching -> history.ifEmpty { index?.sections(tone)?.firstOrNull()?.cells ?: source.local["Декор"].orEmpty() }
                 group == HISTORY -> history
                 group == STARS -> favorite.map { Symbol(it) }
                 group == KAOMOJI -> faces.map { Symbol(it) }
@@ -364,7 +364,13 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,emoji: Boo
         Surface(shape = RoundedCornerShape(20.dp),color = c.board,contentColor = c.board.ink(),
             modifier = Modifier.fillMaxWidth().height(bar+area)) {
             Column {
-                SearchHeader(bar,title,emoji,live,group == MINE,back = {
+                val backLabel = when {
+                    searching -> "Закрыть поиск"
+                    browse -> "Назад к вводу"
+                    group in blocks?.titles.orEmpty() -> "К списку блоков"
+                    else -> "К категориям"
+                }
+                SearchHeader(bar,title,emoji,live,group == MINE,backLabel,back = {
                     when {
                         searching -> choose(group)
                         browse -> close()
@@ -392,7 +398,7 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,emoji: Boo
                             !searching && group == BLOCKS -> {
                                 LazyVerticalGrid(GridCells.Adaptive(145.dp),horizontalArrangement = Arrangement.spacedBy(4.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    items(catalog?.local?.keys.orEmpty().toList()+blocks?.titles.orEmpty()) { name ->
+                                    items(blocks?.titles.orEmpty()+catalog?.local?.keys.orEmpty().toList()) { name ->
                                         Chip(name,Modifier.fillMaxWidth()) { choose(name) }
                                     }
                                 }
@@ -414,8 +420,8 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,emoji: Boo
                         }
                     }
                     if (held != null) {
-                        Box(Modifier.fillMaxSize().background(c.board.copy(alpha=.45f)).clickable { detail = null },
-                            contentAlignment = Alignment.BottomCenter) {
+                        Box(Modifier.fillMaxSize().background(c.board.copy(alpha=.45f)).clickable { detail = null })
+                        Box(Modifier.align(Alignment.BottomCenter)) {
                             Details(held,remember(held,index) { index?.variants(held.value).orEmpty() },
                                 held.value in favorite,sets,{ detail = null },::insert,star = {
                                     edit {
