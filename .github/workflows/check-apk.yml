@@ -20,7 +20,7 @@ jobs:
       matrix:
         api: ${{ fromJSON(inputs.compatibility && '[26,30,34,35,36]' || '[34]') }}
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ matrix.api == 34 && 32 || 15 }}
+    timeout-minutes: ${{ matrix.api == 34 && 38 || matrix.api == 35 && 29 || 15 }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -120,3 +120,11 @@ jobs:
           emulator-boot-timeout: 300
           disable-animations: true
           script: CHECK_API=${{ matrix.api }} bash scripts/check-builds.sh
+      - name: Attach IME panel screenshots from the disposable emulator
+        if: always() && matrix.api == 35
+        uses: actions/upload-artifact@v4
+        with:
+          name: neki-panels
+          path: panel-shots/*.png
+          if-no-files-found: warn
+          retention-days: 14
