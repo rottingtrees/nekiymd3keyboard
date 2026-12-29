@@ -3,6 +3,7 @@ package dev.neki
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -14,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import kotlinx.coroutines.Dispatchers
@@ -21,38 +23,59 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 @Composable
-internal fun QuickMacros(ime: Keyboard,area: Dp,close: () -> Unit) {
+internal fun QuickMacros(ime: Keyboard,area: Dp,query: String,close: () -> Unit) {
     val items = ime.availableMacros
     val categories = remember(items) { items.map { it.category }.filter { it.isNotBlank() }.distinct() }
     var filter by remember(categories) { mutableStateOf("") }
-    Column(Modifier.fillMaxWidth().height(area).padding(horizontal = 8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Шаблоны",Modifier.weight(1f),style = MaterialTheme.typography.titleMedium)
-            TextButton(close) { Text("К буквам") }
+    val visible = remember(items,filter,query) {
+        items.filter { (filter.isEmpty() || it.category == filter) && it.matchesQuery(query) }
+    }
+    Column(Modifier.fillMaxWidth().height(area).padding(horizontal = 5.dp)) {
+        if (!ime.supportsMacros) { Text("В этом поле шаблоны недоступны."); return@Column }
+        if (categories.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            for (category in listOf("") + categories)
+                PanelChip(category.ifEmpty { "Все" },active = category == filter) { filter = category }
         }
-        if (items.isEmpty()) {
-            Note(if (!ime.supportsMacros) "В этом поле шаблоны недоступны."
-                else "Создайте первый шаблон в настройках → Ввод → Шаблоны и макросы.")
-        } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (categories.isNotEmpty()) item(key = "categories",contentType = "filter") {
-                    Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        for (category in listOf("") + categories)
-                            FilterChip(filter == category,{ filter = category },{ Text(category.ifEmpty { "Все" }) })
-                    }
+        if (items.isEmpty()) PanelChip("+ Создать шаблон",active = true) { ime.editTemplate() }
+        else if (visible.isEmpty()) Text("Нет совпадений")
+        else LazyVerticalGrid(GridCells.Adaptive(144.dp),verticalArrangement = Arrangement.spacedBy(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            items(visible,key = { it.command }) { macro ->
+                PanelTile(Modifier.height(90.dp),click = { if (ime.insertMacro(macro)) close() },
+                    hold = { ime.editTemplate(macro.command) },active = macro.pinned) {
+                    Text(macro.name,maxLines = 1,overflow = TextOverflow.Ellipsis,style = MaterialTheme.typography.titleSmall)
+                    Text((if (macro.pinned) "★ " else "")+macro.command,style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,overflow = TextOverflow.Ellipsis)
+                    Text(macro.body.take(140),maxLines = 2,overflow = TextOverflow.Ellipsis,style = MaterialTheme.typography.bodySmall)
                 }
-                items(items.filter { filter.isEmpty() || it.category == filter },
-                    key = { it.command },contentType = { "template" }) { macro ->
-                    Surface(onClick = { if (ime.insertMacro(macro)) close() },shape = RoundedCornerShape(16.dp),
-                        color = if (macro.pinned) MaterialTheme.colorScheme.secondaryContainer
-                        else MaterialTheme.colorScheme.surfaceContainerHigh) {
-                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Text((if (macro.pinned) "★ " else "") + macro.name,Modifier.weight(1f),
-                                maxLines = 1,overflow = TextOverflow.Ellipsis)
-                            Text(macro.command,Modifier.widthIn(max = 124.dp),maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,style = MaterialTheme.typography.labelMedium)
-                        }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun DecorativePanel(area: Dp,query: String,cyrillic: Boolean,change: (Boolean) -> Unit,live: Boolean,
+                             insert: (String) -> Unit,select: (Int) -> Unit) {
+    val russian = if (live && query.isNotBlank()) query.any { it in 'А'..'я' || it == 'ё' || it == 'Ё' } else cyrillic
+    val styles = remember(russian) { writingStyles.indices.filter { !russian || usesCurrentLayout(it) } }
+    Column(Modifier.fillMaxWidth().height(area).padding(horizontal = 5.dp)) {
+        if (!live) Row(Modifier.padding(bottom = 5.dp),horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            PanelChip("Латиница",Modifier.weight(1f),!cyrillic) { change(false) }
+            PanelChip("Кириллица",Modifier.weight(1f),cyrillic) { change(true) }
+        }
+        key(russian) {
+            LazyVerticalGrid(GridCells.Fixed(2),horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                items(styles,key = { it }) { index ->
+                    val sample = remember(index,query,russian) {
+                        decorate(query.ifEmpty { if (russian) "Текст 123" else writingSample(index) },index)
+                    }
+                    PanelTile(Modifier.height(if (live) minOf(area,64.dp) else 69.dp),
+                        click = { if (query.isEmpty()) select(index) else insert(sample) }) {
+                        Text(sample,maxLines = 1,fontSize = 16.sp,overflow = TextOverflow.Ellipsis)
+                        if (!live || area >= 54.dp) Text(writingStyles[index],style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -72,10 +95,6 @@ internal fun QuickThemes(ime: Keyboard,p: Preferences,area: Dp,close: () -> Unit
     }
     val current = remember(p) { ThemeFiles.snapshot(p) }
     Column(Modifier.fillMaxWidth().height(area).padding(horizontal = 8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Темы",Modifier.weight(1f),style = MaterialTheme.typography.titleMedium)
-            TextButton(close) { Text("К буквам") }
-        }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             items(saved,key = { "saved:" + it.first },contentType = { "theme" }) { (name,theme) ->
                 QuickLook("★ $name",theme,current == theme) {

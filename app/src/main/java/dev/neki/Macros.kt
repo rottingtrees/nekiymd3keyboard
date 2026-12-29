@@ -14,6 +14,10 @@ internal data class Macro(
     val command: String, val name: String, val body: String, val category: String = "",
     val pinned: Boolean = false, val auto: Boolean = false
 ) {
+    fun matchesQuery(raw: String): Boolean = raw.trim().split(' ').all { term ->
+        command.contains(term,true) || name.contains(term,true) || body.contains(term,true) || category.contains(term,true)
+    }
+
     fun error(): String? = when {
         !commandPattern.matches(command) -> "Допустимы буквы, цифры и _. Длина команды от 1 до 32 символов без учёта / в начале"
         name.isBlank() || name.length > 48 -> "Введите название до 48 символов"

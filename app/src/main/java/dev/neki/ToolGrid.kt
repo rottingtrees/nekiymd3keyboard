@@ -32,27 +32,43 @@ internal enum class ToolPreset(val title: String, val tools: List<Tool>) {
 
 internal fun List<Tool>.encoded() = joinToString(",") { it.name }
 
+// Keep BOARD in the serialized order so older versions can import it.
+internal fun visibleTools(order: String?) = toolSequence(order).filterNot { it == Tool.BOARD }
+internal fun List<Tool>.toolbarValue() = (this + Tool.BOARD).distinct().encoded()
+
 @Composable
 internal fun ToolGrid(area: Dp,order: String?,count: Int,save: (String) -> Unit,select: (Tool) -> Unit) {
-    val tools = remember(order) { toolSequence(order) }
-    val colors = MaterialTheme.colorScheme
+    val tools = remember(order) { visibleTools(order) }
+    val colors = LocalKeyColors.current
     var from by remember(order) { mutableIntStateOf(-1) }
     var to by remember(order) { mutableIntStateOf(-1) }
     var translation by remember(order) { mutableStateOf(Offset.Zero) }
     val currentSave by rememberUpdatedState(save)
     val visible = remember(from,to,tools) { tools.moving(from,to) }
-    val columns = if (area < 192.dp) 5 else 4
-    val rows = (tools.size+columns-1)/columns
-    val cell = ((area-8.dp)/rows).coerceAtLeast(46.dp)
-    Box(Modifier.fillMaxWidth().height(area).verticalScroll(rememberScrollState()).padding(4.dp)) {
-        BoxWithConstraints(Modifier.fillMaxWidth().height(cell*rows)
-            .pointerInput(order,rows,columns,cell) {
-                val w = size.width.toFloat()/columns
-                val h = size.height.toFloat()/rows
+    BoxWithConstraints(Modifier.fillMaxWidth().height(area).padding(horizontal = 4.dp)) {
+        val cols = (maxWidth.value/75).toInt().coerceIn(2,6)
+        val topColumns = minOf(count,cols)
+        val pinnedRows = (count+topColumns-1)/topColumns
+        val rest = tools.size-count
+        val bottomColumns = if (rest <= cols*2 && rest > cols) (rest+1)/2 else cols
+        val rows = pinnedRows + (rest+bottomColumns-1)/bottomColumns
+        val header = 20.dp
+        val cell = ((area-header*2)/rows).coerceIn(49.dp,72.dp)
+        val boardWidth = maxWidth
+        fun width(i: Int) = boardWidth / if (i < count) topColumns else bottomColumns
+        fun left(i: Int) = width(i) * (if (i < count) i%topColumns else (i-count)%bottomColumns)
+        fun top(i: Int) = if (i < count) header + cell*(i/topColumns)
+            else header*2 + cell*(pinnedRows+(i-count)/bottomColumns)
+        Box(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+          Box(Modifier.fillMaxWidth().height(header*2 + cell*rows)
+            .pointerInput(order,count,topColumns,bottomColumns,cell) {
                 fun index(pt: Offset): Int {
-                    val col = (pt.x/w).toInt().coerceIn(0,columns-1)
-                    val row = (pt.y/h).toInt().coerceIn(0,rows-1)
-                    return row*columns+col
+                    val pin = pt.y < (header+cell*pinnedRows).toPx()
+                    val first = if (pin) 0 else count
+                    val n = if (pin) topColumns else bottomColumns
+                    val col = (pt.x/size.width*n).toInt().coerceIn(0,n-1)
+                    val row = ((pt.y-top(first).toPx())/cell.toPx()).toInt().coerceAtLeast(0)
+                    return (first+row*n+col).coerceAtMost(if (pin) count-1 else tools.lastIndex)
                 }
                 var start = Offset.Zero
                 fun reset() { from = -1; to = -1; translation = Offset.Zero }
@@ -61,7 +77,7 @@ internal fun ToolGrid(area: Dp,order: String?,count: Int,save: (String) -> Unit,
                     from = index(pt).takeIf { it in tools.indices } ?: -1
                     to = from
                 },onDragCancel = ::reset,onDragEnd = {
-                    if (from >= 0 && from != to) currentSave(tools.moving(from,to).encoded())
+                    if (from >= 0 && from != to) currentSave(tools.moving(from,to).toolbarValue())
                     reset()
                 }) { change,delta ->
                     if (from >= 0) {
@@ -71,15 +87,16 @@ internal fun ToolGrid(area: Dp,order: String?,count: Int,save: (String) -> Unit,
                     }
                 }
             }) {
-            val width = maxWidth/columns
+            PanelSection("Закреплено",Modifier.height(header))
+            PanelSection("Остальные",Modifier.absoluteOffset(y = header+cell*pinnedRows).height(header))
             visible.forEachIndexed { i,tool ->
                 val pinned = i < count
                 val moving = from >= 0 && i == to
                 val base = if (moving) from else i
-                val tint = if (pinned) colors.secondaryContainer else colors.surfaceContainerHigh
+                val tint = if (pinned) colors.action else colors.key
                 Surface(onClick = { if (from < 0) select(tool) },
-                    modifier = Modifier.absoluteOffset(width*(base%columns),cell*(base/columns))
-                        .size(width,cell).zIndex(if (moving) 1f else 0f).padding(2.dp)
+                    modifier = Modifier.absoluteOffset(left(base),top(base))
+                        .size(width(base),cell).zIndex(if (moving) 1f else 0f).padding(2.dp)
                         .graphicsLayer {
                             if (moving) {
                                 translationX = translation.x
@@ -88,14 +105,15 @@ internal fun ToolGrid(area: Dp,order: String?,count: Int,save: (String) -> Unit,
                                 scaleY = 1.08f
                             }
                         },shape = RoundedCornerShape(if (moving) 26.dp else 18.dp),
-                    color = if (moving) colors.primary else tint) {
+                    color = if (moving) colors.enter else tint,contentColor = if (moving) colors.enter.ink() else if (pinned) colors.symbol else colors.ink) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally,verticalArrangement = Arrangement.Center) {
-                        KeyLabel(tool.glyph,if (moving) colors.onPrimary else colors.primary)
-                        Text(tool.title,style = MaterialTheme.typography.labelSmall,textAlign = TextAlign.Center,
+                        KeyLabel(tool.glyph,LocalContentColor.current,18.sp)
+                        Text(if (tool == Tool.CLIPS) "Буфер" else tool.title,style = MaterialTheme.typography.labelSmall,fontSize = 10.sp,textAlign = TextAlign.Center,
                             maxLines = if (cell < 66.dp) 1 else 2,overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
         }
+    }
     }
 }

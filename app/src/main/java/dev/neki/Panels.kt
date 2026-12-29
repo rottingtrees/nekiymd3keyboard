@@ -1,17 +1,14 @@
 package dev.neki
 
 import android.content.*
-import android.view.inputmethod.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.*
-import androidx.datastore.preferences.core.*
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.semantics.*
@@ -21,7 +18,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flowOn
-import org.json.JSONObject
 
 internal class ClipFilters {
     var kind by mutableStateOf(ClipKind.ALL)
@@ -63,7 +59,7 @@ private suspend fun History.filterClips(rows: List<ClipPreview>,kind: ClipKind,f
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun Clips(ime: Keyboard, area: Dp, query: String, filters: ClipFilters, search: () -> Unit, reset: () -> Unit) {
+internal fun Clips(ime: Keyboard, area: Dp, query: String, filters: ClipFilters) {
     val dao = ime.history
     val kind = filters.kind
     val folder = filters.folder
@@ -104,7 +100,7 @@ internal fun Clips(ime: Keyboard, area: Dp, query: String, filters: ClipFilters,
     val fragments = details.fragments
     Column(Modifier.fillMaxWidth().height(area)) {
         if (confirm) {
-            Column(Modifier.padding(12.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp)) {
                 Text(if (duplicates) "Оставить только свежие копии одинаковых текстов? Папки, фото, избранное и закреплённое сохранятся."
                     else "Удалить из всех папок всё, кроме избранного и закреплённого?")
                 Row {
@@ -120,105 +116,98 @@ internal fun Clips(ime: Keyboard, area: Dp, query: String, filters: ClipFilters,
             }
             return@Column
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            TextButton(search) { Text("Поиск " + query.take(12)) }
-            if (query.isNotEmpty()) TextButton(reset) { Text("Сброс") }
-            ClipKind.entries.forEach { option ->
-                FilterChip(kind == option && (option != ClipKind.ALL || folder !in folders),{
-                    filters.kind = option
-                    if (option == ClipKind.ALL) filters.folder = ""
-                },{ Text(option.title) })
+        val selected = visible.firstOrNull { it.clip.id == expanded }?.clip
+        if (selected != null) {
+            val clip = selected
+            val photo = clip.image.isNotEmpty()
+            val paste = { if (photo) ime.insertImage(clip.image) else insert(clip.id) }
+            Row(Modifier.padding(horizontal = 5.dp),verticalAlignment = Alignment.CenterVertically) {
+                PanelIcon(R.drawable.ic_back,"К записям") { expanded = -1 }
+                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(start = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    PanelChip(if (clip.pinned) "Открепить" else "Закрепить",active = clip.pinned) {
+                        ime.lifecycleScope.launch { dao.pin(clip.id) }
+                    }
+                    PanelChip(if (photo) "Папка" else "Изменить") {
+                        ime.startActivity(Intent(ime,ClipEditor::class.java).putExtra("id",clip.id)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                    PanelChip("Удалить") { expanded = -1; ime.lifecycleScope.launch { ime.removeClips(clip.id) } }
+                    PanelChip(if (clip.favorite) "Из избранного" else "В избранное",active = clip.favorite) {
+                        ime.lifecycleScope.launch { dao.favorite(clip.id) }
+                    }
+                    folders.filter { it != clip.folder }.forEach { name ->
+                        PanelChip("В папку «$name»") { ime.lifecycleScope.launch { dao.move(clip.id,name) } }
+                    }
+                }
             }
-            folders.forEach { name ->
-                FilterChip(folder == name,{ filters.folder = if (folder == name) "" else name },{ Text("▸ $name") })
+            LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+                if (photo) item {
+                    val info by rememberLoaded("",clip.image) {
+                        withContext(Dispatchers.IO) {
+                            val file = ime.clipFile(clip.image)
+                            val size = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                            android.graphics.BitmapFactory.decodeFile(file.path,size)
+                            if (size.outWidth <= 0) "Файл недоступен" else
+                                "${file.extension.uppercase()} · ${size.outWidth} × ${size.outHeight} · " +
+                                    android.text.format.Formatter.formatShortFileSize(ime,file.length())
+                        }
+                    }
+                    Text(info,Modifier.padding(horizontal = 10.dp),style = MaterialTheme.typography.labelMedium)
+                    ClipPhoto(clip.image,Modifier.fillMaxWidth().height(area*.65f).clickable(onClick = paste),true)
+                } else items(blocks) { block ->
+                    Text(block,Modifier.fillMaxWidth().clickable(onClick = paste).padding(10.dp))
+                }
             }
-            TextButton({ duplicates = true; confirm = true }) { Text("Убрать повторы") }
-            TextButton({ duplicates = false; confirm = true }) { Text("Очистить") }
-        }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (query.trim().lowercase() in listOf("мяу","meow")) item { ClipboardCat() }
-            else if (visible.isEmpty()) item {
-                Text(if (query.isBlank() && kind == ClipKind.ALL && folder !in folders) "Буфер пуст" else "Совпадений нет",
-                    Modifier.padding(16.dp))
-            }
-            visible.forEach { (clip,preview) ->
-                val open = expanded == clip.id
-                val photo = clip.image.isNotEmpty()
-                val paste = { if (photo) ime.insertImage(clip.image) else insert(clip.id) }
-                item(key = clip.id) {
-                    Card(shape = RoundedCornerShape(20.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Row(Modifier.weight(1f).combinedClickable(onClick = paste,
-                                onLongClickLabel = if (clip.pinned) "Открепить" else "Закрепить",
-                                onLongClick = { ime.lifecycleScope.launch { dao.pin(clip.id) } }).padding(10.dp),
-                                verticalAlignment = Alignment.CenterVertically) {
-                                if (photo) ClipPhoto(clip.image,Modifier.size(48.dp))
-                                Column(Modifier.padding(start = 4.dp)) {
-                                    if (clip.folder.isNotEmpty() || clip.pinned)
-                                        Text(listOf(if (clip.pinned) "Закреплено" else "",clip.folder)
-                                            .filter(String::isNotEmpty).joinToString(" · "),
-                                            style = MaterialTheme.typography.labelSmall,maxLines = 1)
-                                    Text(when {
-                                        clip.screenshot -> "Снимок экрана"
-                                        photo -> "Фото"
-                                        else -> preview
-                                    },maxLines = 2,overflow = TextOverflow.Ellipsis)
-                                }
-                            }
-                            IconButton({ ime.lifecycleScope.launch { dao.favorite(clip.id) } },
-                                Modifier.semantics { contentDescription = if (clip.favorite) "Из избранного" else "В избранное" }) {
-                                Text(if (clip.favorite) "★" else "☆",fontSize = 22.sp)
-                            }
-                            IconButton({ expanded = if (open) -1 else clip.id },
-                                Modifier.semantics { contentDescription = if (open) "Свернуть" else "Действия" }) {
-                                Text(if (open) "▲" else "▼")
-                            }
-                        }
-                        if (open && !photo && fragments.isNotEmpty()) {
-                            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                fragments.forEach { part ->
-                                    AssistChip(onClick = {
-                                        if (sessionId == ime.session && ime.isInputViewShown) ime.send(part.value)
-                                    },label = {
-                                        Text(if (part.title == "В одну строку") part.title else part.title + " · " + part.value,
-                                            Modifier.widthIn(max = 220.dp),maxLines = 1,overflow = TextOverflow.Ellipsis)
-                                    })
-                                }
-                            }
-                        }
-                        if (open && photo) {
-                            val info by rememberLoaded("",clip.image) {
-                                withContext(Dispatchers.IO) {
-                                    val file = ime.clipFile(clip.image)
-                                    val size = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                                    android.graphics.BitmapFactory.decodeFile(file.path,size)
-                                    if (size.outWidth <= 0) "Файл недоступен" else
-                                        "${file.extension.uppercase()} · ${size.outWidth} × ${size.outHeight} · " +
-                                            android.text.format.Formatter.formatShortFileSize(ime,file.length())
-                                }
-                            }
-                            Text(info,Modifier.padding(horizontal = 14.dp),style = MaterialTheme.typography.labelMedium)
-                        }
-                        if (open) Row(Modifier.horizontalScroll(rememberScrollState())) {
-                            TextButton({
-                                ime.startActivity(Intent(ime,ClipEditor::class.java).putExtra("id",clip.id)
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                            }) { Text(if (photo) "Папка" else "Изменить") }
-                            TextButton({ ime.lifecycleScope.launch { dao.pin(clip.id) } }) {
-                                Text(if (clip.pinned) "Открепить" else "Закрепить")
-                            }
-                            folders.filter { it != clip.folder }.forEach { name ->
-                                TextButton({ ime.lifecycleScope.launch { dao.move(clip.id,name) } }) { Text("В папку «$name»") }
-                            }
-                            TextButton({ ime.lifecycleScope.launch { ime.removeClips(clip.id) } }) { Text("Удалить") }
+            if (!photo && fragments.isNotEmpty()) {
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    fragments.forEach { part ->
+                        PanelChip(if (part.title == "В одну строку") part.title else part.title + " · " + part.value,
+                            Modifier.widthIn(max = 220.dp)) {
+                            if (sessionId == ime.session && ime.isInputViewShown) ime.send(part.value)
                         }
                     }
                 }
-                if (open && photo) item {
-                    ClipPhoto(clip.image,Modifier.fillMaxWidth().height(area*.75f).clickable(onClick = paste),true)
-                } else if (open) items(blocks) { block ->
-                    Text(block,Modifier.fillMaxWidth().clickable(onClick = paste).padding(horizontal = 12.dp))
+            }
+            return@Column
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            ClipKind.entries.forEach { option ->
+                PanelChip(option.title,active = kind == option && (option != ClipKind.ALL || folder !in folders)) {
+                    expanded = -1
+                    filters.kind = option
+                    if (option == ClipKind.ALL) filters.folder = ""
+                }
+            }
+            folders.forEach { name ->
+                PanelChip("▸ $name",active = folder == name) { filters.folder = if (folder == name) "" else name }
+            }
+            PanelChip("Убрать повторы") { duplicates = true; confirm = true }
+            PanelChip("Очистить") { duplicates = false; confirm = true }
+        }
+        val tile = ((area-45.dp)/2).coerceIn(74.dp,126.dp)
+        LazyVerticalGrid(GridCells.Fixed(2),modifier = Modifier.weight(1f).padding(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            if (query.trim().lowercase() in listOf("мяу","meow")) item(span = { GridItemSpan(maxLineSpan) }) { ClipboardCat() }
+            else if (visible.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                Text(if (query.isBlank() && kind == ClipKind.ALL && folder !in folders) "Буфер пуст" else "Совпадений нет",
+                    Modifier.padding(12.dp))
+            }
+            items(visible,key = { it.clip.id },contentType = { it.clip.image.isNotEmpty() }) { (clip,preview) ->
+                val photo = clip.image.isNotEmpty()
+                val paste = { if (photo) ime.insertImage(clip.image) else insert(clip.id) }
+                val label = if (clip.screenshot) "Снимок экрана" else "Фото"
+                PanelTile(Modifier.height(tile).semantics { if (photo) contentDescription = label },
+                    paste,{ expanded = clip.id },active = clip.pinned) {
+                    if (clip.favorite || clip.pinned || clip.folder.isNotEmpty()) {
+                        Text(listOfNotNull(if (clip.pinned) "Закреплено" else null,if (clip.favorite) "★" else null,
+                            clip.folder.takeIf { it.isNotEmpty() }).joinToString(" · "),
+                            style = MaterialTheme.typography.labelSmall,maxLines = 1,overflow = TextOverflow.Ellipsis)
+                    }
+                    if (photo) ClipPhoto(clip.image,Modifier.fillMaxWidth().weight(1f),fit = true)
+                    else Text(preview,style = MaterialTheme.typography.bodySmall,maxLines = 5,overflow = TextOverflow.Ellipsis)
                 }
             }
         }

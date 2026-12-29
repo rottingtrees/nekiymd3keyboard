@@ -1,0 +1,94 @@
+package dev.neki
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.*
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun PanelSurface(area: Dp,content: @Composable () -> Unit) {
+    val c = LocalKeyColors.current
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+        Surface(Modifier.fillMaxWidth().height(area),color = c.board,contentColor = c.board.ink(),
+            shape = RoundedCornerShape(18.dp),content = content)
+    }
+}
+
+@Composable
+internal fun PanelIcon(icon: Int,label: String,active: Boolean = false,click: () -> Unit) {
+    val c = LocalKeyColors.current
+    FilledTonalIconButton(click,Modifier.size(36.dp),colors = IconButtonDefaults.filledTonalIconButtonColors(
+        containerColor = if (active) c.action else c.key,contentColor = if (active) c.symbol else c.ink)) {
+        Glyph(icon,label)
+    }
+}
+
+@Composable
+internal fun PanelBar(height: Dp,title: String,back: () -> Unit,backLabel: String = "К буквам",
+                      openSearch: (() -> Unit)? = null,searchLabel: String = "Поиск",
+                      clear: (() -> Unit)? = null,exit: (() -> Unit)? = null,
+                      actions: @Composable RowScope.() -> Unit = {}) {
+    PanelSurface(height) {
+        Row(Modifier.padding(horizontal = 5.dp),verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            PanelIcon(R.drawable.ic_back,backLabel,click = back)
+            if (openSearch == null) {
+                Text(title,Modifier.weight(1f).padding(start = 5.dp),maxLines = 1,
+                    style = MaterialTheme.typography.titleSmall,overflow = TextOverflow.Ellipsis)
+            } else {
+                val c = LocalKeyColors.current
+                Surface(onClick = openSearch,modifier = Modifier.weight(1f).height(36.dp),
+                    shape = RoundedCornerShape(50),color = c.key,contentColor = c.ink) {
+                    Row(Modifier.padding(horizontal = 8.dp),verticalAlignment = Alignment.CenterVertically) {
+                        Glyph(R.drawable.ic_search,searchLabel)
+                        Text(title,Modifier.weight(1f).padding(start = 5.dp),maxLines = 1,
+                            style = MaterialTheme.typography.bodyMedium,overflow = TextOverflow.Ellipsis)
+                        if (clear != null) IconButton(clear,Modifier.size(30.dp)) { Glyph(R.drawable.ic_close,"Очистить поиск") }
+                    }
+                }
+            }
+            actions()
+            if (exit != null) PanelIcon(R.drawable.ic_close,"К буквам",click = exit)
+        }
+    }
+}
+
+@Composable
+internal fun PanelChip(label: String,modifier: Modifier = Modifier,active: Boolean = false,
+                       description: String? = null,click: () -> Unit) {
+    val c = LocalKeyColors.current
+    Surface(onClick = click,modifier = modifier.heightIn(min = 34.dp).semantics {
+        if (description != null) contentDescription = description
+        selected = active
+    },color = if (active) c.action else c.key,contentColor = if (active) c.symbol else c.ink,
+        shape = RoundedCornerShape(50)) {
+        Box(Modifier.padding(horizontal = if (description == null) 8.dp else 2.dp),contentAlignment = Alignment.Center) {
+            Text(label,maxLines = 1,overflow = TextOverflow.Ellipsis,style = MaterialTheme.typography.labelMedium,
+                fontSize = if (description != null) 17.sp else 12.sp)
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun PanelTile(modifier: Modifier,click: () -> Unit,hold: (() -> Unit)? = null,
+                       active: Boolean = false,content: @Composable ColumnScope.() -> Unit) {
+    val c = LocalKeyColors.current
+    Surface(modifier,shape = RoundedCornerShape(16.dp),color = if (active) c.action else c.key,
+        contentColor = if (active) c.symbol else c.ink) {
+        Column(Modifier.fillMaxSize().combinedClickable(onClick = click,onLongClick = hold)
+            .padding(horizontal = 10.dp,vertical = 5.dp),verticalArrangement = Arrangement.Center,content = content)
+    }
+}
+
+@Composable
+internal fun PanelSection(title: String,modifier: Modifier = Modifier) {
+    Text(title,modifier.padding(start = 5.dp),style = MaterialTheme.typography.labelMedium,
+        color = LocalKeyColors.current.board.ink().copy(alpha=.82f),maxLines = 1)
+}

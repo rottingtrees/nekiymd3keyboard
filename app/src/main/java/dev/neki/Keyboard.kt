@@ -930,6 +930,15 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         },display = { previewWord = it }).also { livePreview = it }
     }
 
+    // Search is an independent editor. Its only context is the local query.
+    // No InputConnection, preview, learning or undo state is touched here.
+    internal fun glideQuery(trace: List<Knot>, query: String, capital: Boolean, caps: Boolean): String? {
+        if (!active) return null
+        val guess = if (dictionary.ready) inputWords.glide(trace,!layout.language.latin,query).firstOrNull()
+            else Glide.traceLetters(trace,layout)
+        return guess?.let { glideCase(it,capital,caps,false) }
+    }
+
     fun glide(trace: List<Knot>, capital: Boolean, caps: Boolean): Boolean {
         if (!allowsTypingAssistance) return false
         val words = if (!dictionary.ready) {

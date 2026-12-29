@@ -1,5 +1,13 @@
 package dev.neki
 
+import android.content.Intent
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
@@ -57,12 +65,22 @@ internal fun Editor.MacroSettings() {
             dismissButton = { TextButton({ remove = null }) { Text("Отмена") } })
     }
     edit?.let { original ->
+        MacroDialog(original,items,{ edit = null }) { next ->
+            save(macroData,Macro.encode(next))
+            expanded = true
+            edit = null
+        }
+    }
+}
+
+@Composable
+private fun MacroDialog(original: Macro,items: List<Macro>,dismiss: () -> Unit,save: (List<Macro>) -> Unit) {
         var draft by remember(original) { mutableStateOf(original) }
         var value by remember(original) { mutableStateOf(TextFieldValue(original.body,TextRange(original.body.length))) }
         val candidate = draft.copy(command = draft.command.trim(),name = draft.name.trim(),category = draft.category.trim(),body = value.text)
         val error = if (items.any { it != original && it.command.equals(candidate.command,true) })
             "Команда уже используется" else candidate.error()
-        AlertDialog(onDismissRequest = { edit = null },title = { Text("Макрос") },
+        AlertDialog(onDismissRequest = dismiss,title = { Text("Макрос") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedTextField(draft.name,{ draft = draft.copy(name = it) },singleLine = true,label = { Text("Название") })
@@ -87,11 +105,49 @@ internal fun Editor.MacroSettings() {
             },confirmButton = {
                 TextButton({
                     val next = if (original in items) items.map { if (it == original) candidate else it } else items + candidate
-                    save(macroData,Macro.encode(next))
-                    expanded = true
-                    edit = null
-                },enabled = error == null) { Text("Сохранить") }
-            },dismissButton = { TextButton({ edit = null }) { Text("Отмена") } })
+                    save(next)
+                },enabled = error == null && (original in items || items.size < 100)) { Text("Сохранить") }
+            },dismissButton = { TextButton(dismiss) { Text("Отмена") } })
+}
+
+// IME windows cannot host a focused text editor. Reuse the same dialog
+// as the settings screen in a private activity, like ClipEditor.
+internal fun Keyboard.editTemplate(command: String? = null) {
+    if (!supportsMacros) return
+    startActivity(Intent(this,TemplateEditor::class.java).putExtra("command",command)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+}
+
+class TemplateEditor : ComponentActivity() {
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        val command = intent.getStringExtra("command")
+        setContent {
+            val config by store.data.collectAsState(initial = null)
+            val current = config ?: return@setContent
+            val raw = current[macroData]
+            val items = remember(raw) { Macro.decode(raw) }
+            val original = if (command == null) Macro("","","") else items.find { it.command == command }
+            val scope = rememberCoroutineScope()
+            var saving by remember { mutableStateOf(false) }
+            NekiTheme(current) {
+                if (original == null) {
+                    LaunchedEffect(Unit) { finish() }
+                } else MacroDialog(original,items,{ if (!saving) finish() }) { next ->
+                    if (!saving) {
+                        saving = true
+                        scope.launch {
+                            val encoded = Macro.encode(next)
+                            val result = store.edit { if (it[macroData] == raw) it[macroData] = encoded }
+                            if (result[macroData] != encoded) android.widget.Toast.makeText(this@TemplateEditor,
+                                "Список изменился. Откройте шаблон заново.",android.widget.Toast.LENGTH_SHORT).show()
+                            finish()
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

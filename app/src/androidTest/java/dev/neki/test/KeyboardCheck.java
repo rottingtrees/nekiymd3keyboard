@@ -1232,15 +1232,15 @@ public final class KeyboardCheck extends Instrumentation {
         findSetting("порядок кнопок","Порядок кнопок");
         waitFor("toolbar editor",() -> text("Исходный порядок"));
         SystemClock.sleep(350);
-        PointF first = center(waitFor("keyboard button",() -> described("Клавиатура вправо")));
+        PointF first = center(waitFor("first visible tool",() -> described("Буфер обмена вправо")));
         tap(first);
         waitFor("toolbar item moved",() -> {
-            AccessibilityNodeInfo node = described("Клавиатура вправо");
+            AccessibilityNodeInfo node = described("Буфер обмена вправо");
             return node != null && center(node).y > first.y ? node : null;
         });
         clickText("Исходный порядок");
         waitFor("toolbar reset",() -> {
-            AccessibilityNodeInfo node = described("Клавиатура вправо");
+            AccessibilityNodeInfo node = described("Буфер обмена вправо");
             return node != null && Math.abs(center(node).y - first.y) < 3 ? node : null;
         });
         Bundle data = new Bundle();
@@ -2003,7 +2003,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("2.5.3");
+        clickText("2.5.4");
         waitFor("change log",() -> text("Что нового"));
         clickText("Проверить подпись APK");
         waitFor("installed certificate",() -> {

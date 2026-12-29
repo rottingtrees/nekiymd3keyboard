@@ -36,3 +36,10 @@ fun decorate(text: String, style: Int) = buildString {
         }
     }
 }
+
+// Keep a gesture local to the search buffer. Never append half of a word.
+internal fun String.withSearchWord(word: String,limit: Int = 256): String {
+    if (word.isBlank()) return this
+    val separator = if (lastOrNull()?.isLetterOrDigit() == true) " " else ""
+    return if (length + separator.length + word.length > limit) this else this + separator + word
+}

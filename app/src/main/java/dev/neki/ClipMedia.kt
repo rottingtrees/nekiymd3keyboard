@@ -96,7 +96,7 @@ internal fun Keyboard.insertImage(name: String) {
 }
 
 @Composable
-internal fun ClipPhoto(name: String,modifier: Modifier,large: Boolean = false) {
+internal fun ClipPhoto(name: String,modifier: Modifier,large: Boolean = false,fit: Boolean = large) {
     val ctx = LocalContext.current
     key(name,large) {
         val image by rememberLoaded<androidx.compose.ui.graphics.ImageBitmap?>(null) {
@@ -111,7 +111,7 @@ internal fun ClipPhoto(name: String,modifier: Modifier,large: Boolean = false) {
                 BitmapFactory.decodeFile(path,options)?.asImageBitmap()
             }
         }
-        image?.let { Image(it,"Изображение",modifier,contentScale = if (large) ContentScale.Fit else ContentScale.Crop) }
+        image?.let { Image(it,"Изображение",modifier,contentScale = if (fit) ContentScale.Fit else ContentScale.Crop) }
             ?: Text("▧",modifier)
     }
 }

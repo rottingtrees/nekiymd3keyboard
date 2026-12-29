@@ -1,0 +1,338 @@
+Basic Latin	Базовая латиница	Письменности	0000..007F
+Latin-1 Supplement	Латиница 1, дополнение	Письменности	0080..00FF
+Latin Extended-A	Расширенная латиница A	Письменности	0100..017F
+Latin Extended-B	Расширенная латиница B	Письменности	0180..024F
+IPA Extensions	Международный фонетический алфавит	Письменности	0250..02AF
+Spacing Modifier Letters	Модификаторы букв	Письменности	02B0..02FF
+Combining Diacritical Marks	Комбинируемые диакритические знаки	Письменности	0300..036F
+Greek and Coptic	Греческое и коптское письмо	Письменности	0370..03FF
+Cyrillic	Кириллица	Письменности	0400..04FF
+Cyrillic Supplement	Кириллица, дополнение	Письменности	0500..052F
+Armenian	Армянское письмо	Письменности	0530..058F
+Hebrew	Иврит	Письменности	0590..05FF
+Arabic	Арабское письмо	Письменности	0600..06FF
+Syriac	Сирийское письмо	Письменности	0700..074F
+Arabic Supplement	Арабское письмо, дополнение	Письменности	0750..077F
+Thaana	Тана	Письменности	0780..07BF
+NKo	Нко	Письменности	07C0..07FF
+Samaritan	Самаритянское письмо	Письменности	0800..083F
+Mandaic	Мандейское письмо	Письменности	0840..085F
+Syriac Supplement	Сирийское письмо, дополнение	Письменности	0860..086F
+Arabic Extended-B	Расширенная арабица B	Письменности	0870..089F
+Arabic Extended-A	Расширенная арабица A	Письменности	08A0..08FF
+Devanagari	Деванагари	Письменности	0900..097F
+Bengali	Бенгальское письмо	Письменности	0980..09FF
+Gurmukhi	Гурмукхи	Письменности	0A00..0A7F
+Gujarati	Гуджарати	Письменности	0A80..0AFF
+Oriya	Ория	Письменности	0B00..0B7F
+Tamil	Тамильское письмо	Письменности	0B80..0BFF
+Telugu	Телугу	Письменности	0C00..0C7F
+Kannada	Каннада	Письменности	0C80..0CFF
+Malayalam	Малаялам	Письменности	0D00..0D7F
+Sinhala	Сингальское письмо	Письменности	0D80..0DFF
+Thai	Тайское письмо	Письменности	0E00..0E7F
+Lao	Лаосское письмо	Письменности	0E80..0EFF
+Tibetan	Тибетское письмо	Письменности	0F00..0FFF
+Myanmar	Бирманское письмо	Письменности	1000..109F
+Georgian	Грузинское письмо	Письменности	10A0..10FF
+Hangul Jamo	Буквы хангыля	Письменности	1100..11FF
+Ethiopic	Эфиопское письмо	Письменности	1200..137F
+Ethiopic Supplement	Эфиопское письмо, дополнение	Письменности	1380..139F
+Cherokee	Чероки	Письменности	13A0..13FF
+Unified Canadian Aboriginal Syllabics	Канадское слоговое письмо	Письменности	1400..167F
+Ogham	Огам	Письменности	1680..169F
+Runic	Руны	Письменности	16A0..16FF
+Tagalog	Тагальское письмо	Письменности	1700..171F
+Hanunoo	Хануну	Письменности	1720..173F
+Buhid	Бухид	Письменности	1740..175F
+Tagbanwa	Тагбанва	Письменности	1760..177F
+Khmer	Кхмерское письмо	Письменности	1780..17FF
+Mongolian	Монгольское письмо	Письменности	1800..18AF
+Unified Canadian Aboriginal Syllabics Extended	Расширенное канадское слоговое письмо	Письменности	18B0..18FF
+Limbu	Лимбу	Письменности	1900..194F
+Tai Le	Тай-лэ	Письменности	1950..197F
+New Tai Lue	Новый тай-лы	Письменности	1980..19DF
+Khmer Symbols	Кхмерские символы	Символы	19E0..19FF
+Buginese	Бугийское письмо	Письменности	1A00..1A1F
+Tai Tham	Тай-тхам	Письменности	1A20..1AAF
+Combining Diacritical Marks Extended	Расширенная диакритика	Письменности	1AB0..1AFF
+Balinese	Балийское письмо	Письменности	1B00..1B7F
+Sundanese	Сунданское письмо	Письменности	1B80..1BBF
+Batak	Батакское письмо	Письменности	1BC0..1BFF
+Lepcha	Лепча	Письменности	1C00..1C4F
+Ol Chiki	Ол-чики	Письменности	1C50..1C7F
+Cyrillic Extended-C	Расширенная кириллица C	Письменности	1C80..1C8F
+Georgian Extended	Расширенное грузинское письмо	Письменности	1C90..1CBF
+Sundanese Supplement	Сунданское письмо, дополнение	Письменности	1CC0..1CCF
+Vedic Extensions	Ведические знаки	Письменности	1CD0..1CFF
+Phonetic Extensions	Фонетические знаки	Письменности	1D00..1D7F
+Phonetic Extensions Supplement	Фонетические знаки, дополнение	Письменности	1D80..1DBF
+Combining Diacritical Marks Supplement	Диакритика, дополнение	Письменности	1DC0..1DFF
+Latin Extended Additional	Расширенная латиница, дополнение	Письменности	1E00..1EFF
+Greek Extended	Расширенное греческое письмо	Письменности	1F00..1FFF
+General Punctuation	Основная пунктуация	Пунктуация	2000..206F
+Superscripts and Subscripts	Верхние и нижние индексы	Математика	2070..209F
+Currency Symbols	Знаки валют	Символы	20A0..20CF
+Combining Diacritical Marks for Symbols	Диакритика для символов	Символы	20D0..20FF
+Letterlike Symbols	Буквоподобные символы	Математика	2100..214F
+Number Forms	Числовые формы	Математика	2150..218F
+Arrows	Стрелки	Технические	2190..21FF
+Mathematical Operators	Математические операторы	Математика	2200..22FF
+Miscellaneous Technical	Технические символы	Технические	2300..23FF
+Control Pictures	Изображения управляющих знаков	Технические	2400..243F
+Optical Character Recognition	Оптическое распознавание знаков	Технические	2440..245F
+Enclosed Alphanumerics	Буквы и цифры в рамках	Символы	2460..24FF
+Box Drawing	Линии и рамки	Технические	2500..257F
+Block Elements	Блочные элементы	Технические	2580..259F
+Geometric Shapes	Геометрические фигуры	Символы	25A0..25FF
+Miscellaneous Symbols	Разные символы	Символы	2600..26FF
+Dingbats	Декоративные знаки	Символы	2700..27BF
+Miscellaneous Mathematical Symbols-A	Математические символы A	Математика	27C0..27EF
+Supplemental Arrows-A	Дополнительные стрелки A	Технические	27F0..27FF
+Braille Patterns	Шрифт Брайля	Письменности	2800..28FF
+Supplemental Arrows-B	Дополнительные стрелки B	Технические	2900..297F
+Miscellaneous Mathematical Symbols-B	Математические символы B	Математика	2980..29FF
+Supplemental Mathematical Operators	Дополнительные операторы	Математика	2A00..2AFF
+Miscellaneous Symbols and Arrows	Символы и стрелки	Технические	2B00..2BFF
+Glagolitic	Глаголица	Письменности	2C00..2C5F
+Latin Extended-C	Расширенная латиница C	Письменности	2C60..2C7F
+Coptic	Коптское письмо	Письменности	2C80..2CFF
+Georgian Supplement	Грузинское письмо, дополнение	Письменности	2D00..2D2F
+Tifinagh	Тифинаг	Письменности	2D30..2D7F
+Ethiopic Extended	Расширенное эфиопское письмо	Письменности	2D80..2DDF
+Cyrillic Extended-A	Расширенная кириллица A	Письменности	2DE0..2DFF
+Supplemental Punctuation	Дополнительная пунктуация	Пунктуация	2E00..2E7F
+CJK Radicals Supplement	Ключи ККЯ, дополнение	Письменности	2E80..2EFF
+Kangxi Radicals	Ключи Канси	Письменности	2F00..2FDF
+Ideographic Description Characters	Описание идеограмм	Технические	2FF0..2FFF
+CJK Symbols and Punctuation	Символы и пунктуация ККЯ	Пунктуация	3000..303F
+Hiragana	Хирагана	Письменности	3040..309F
+Katakana	Катакана	Письменности	30A0..30FF
+Bopomofo	Чжуинь	Письменности	3100..312F
+Hangul Compatibility Jamo	Совместимые буквы хангыля	Письменности	3130..318F
+Kanbun	Канбун	Письменности	3190..319F
+Bopomofo Extended	Расширенный чжуинь	Письменности	31A0..31BF
+CJK Strokes	Черты иероглифов ККЯ	Письменности	31C0..31EF
+Katakana Phonetic Extensions	Фонетические расширения катаканы	Письменности	31F0..31FF
+Enclosed CJK Letters and Months	Буквы и месяцы ККЯ в рамках	Символы	3200..32FF
+CJK Compatibility	Совместимые символы ККЯ	Письменности	3300..33FF
+CJK Unified Ideographs Extension A	Иероглифы ККЯ, расширение A	Письменности	3400..4DBF
+Yijing Hexagram Symbols	Гексаграммы Ицзин	Символы	4DC0..4DFF
+CJK Unified Ideographs	Унифицированные иероглифы ККЯ	Письменности	4E00..9FFF
+Yi Syllables	Слоги и	Письменности	A000..A48F
+Yi Radicals	Ключи и	Письменности	A490..A4CF
+Lisu	Лису	Письменности	A4D0..A4FF
+Vai	Ваи	Письменности	A500..A63F
+Cyrillic Extended-B	Расширенная кириллица B	Письменности	A640..A69F
+Bamum	Бамум	Письменности	A6A0..A6FF
+Modifier Tone Letters	Знаки тона	Письменности	A700..A71F
+Latin Extended-D	Расширенная латиница D	Письменности	A720..A7FF
+Syloti Nagri	Силхети-нагари	Письменности	A800..A82F
+Common Indic Number Forms	Индийские числовые формы	Математика	A830..A83F
+Phags-pa	Письмо Пагба-ламы	Письменности	A840..A87F
+Saurashtra	Саураштра	Письменности	A880..A8DF
+Devanagari Extended	Расширенная деванагари	Письменности	A8E0..A8FF
+Kayah Li	Кая-ли	Письменности	A900..A92F
+Rejang	Реджанг	Письменности	A930..A95F
+Hangul Jamo Extended-A	Расширенные буквы хангыля A	Письменности	A960..A97F
+Javanese	Яванское письмо	Письменности	A980..A9DF
+Myanmar Extended-B	Расширенное бирманское письмо B	Письменности	A9E0..A9FF
+Cham	Чамское письмо	Письменности	AA00..AA5F
+Myanmar Extended-A	Расширенное бирманское письмо A	Письменности	AA60..AA7F
+Tai Viet	Тай-вьет	Письменности	AA80..AADF
+Meetei Mayek Extensions	Расширенное письмо мейтей	Письменности	AAE0..AAFF
+Ethiopic Extended-A	Расширенное эфиопское письмо A	Письменности	AB00..AB2F
+Latin Extended-E	Расширенная латиница E	Письменности	AB30..AB6F
+Cherokee Supplement	Чероки, дополнение	Письменности	AB70..ABBF
+Meetei Mayek	Мейтей-майек	Письменности	ABC0..ABFF
+Hangul Syllables	Слоги хангыля	Письменности	AC00..D7AF
+Hangul Jamo Extended-B	Расширенные буквы хангыля B	Письменности	D7B0..D7FF
+CJK Compatibility Ideographs	Совместимые иероглифы ККЯ	Письменности	F900..FAFF
+Alphabetic Presentation Forms	Алфавитные формы представления	Письменности	FB00..FB4F
+Arabic Presentation Forms-A	Арабские формы представления A	Письменности	FB50..FDFF
+Variation Selectors	Селекторы вариантов	Технические	FE00..FE0F
+Vertical Forms	Вертикальные формы	Пунктуация	FE10..FE1F
+Combining Half Marks	Комбинируемые половинные знаки	Письменности	FE20..FE2F
+CJK Compatibility Forms	Совместимые формы ККЯ	Письменности	FE30..FE4F
+Small Form Variants	Малые формы	Пунктуация	FE50..FE6F
+Arabic Presentation Forms-B	Арабские формы представления B	Письменности	FE70..FEFF
+Halfwidth and Fullwidth Forms	Полуширинные и полноширинные формы	Письменности	FF00..FFEF
+Specials	Специальные знаки	Технические	FFF0..FFFF
+Linear B Syllabary	Линейное письмо Б, слоги	Письменности	10000..1007F
+Linear B Ideograms	Линейное письмо Б, идеограммы	Письменности	10080..100FF
+Aegean Numbers	Эгейские числа	Математика	10100..1013F
+Ancient Greek Numbers	Древнегреческие числа	Математика	10140..1018F
+Ancient Symbols	Древние символы	Символы	10190..101CF
+Phaistos Disc	Фестский диск	Письменности	101D0..101FF
+Lycian	Ликийское письмо	Письменности	10280..1029F
+Carian	Карийское письмо	Письменности	102A0..102DF
+Coptic Epact Numbers	Коптские числа	Математика	102E0..102FF
+Old Italic	Древнеиталийское письмо	Письменности	10300..1032F
+Gothic	Готское письмо	Письменности	10330..1034F
+Old Permic	Древнепермское письмо	Письменности	10350..1037F
+Ugaritic	Угаритское письмо	Письменности	10380..1039F
+Old Persian	Древнеперсидское письмо	Письменности	103A0..103DF
+Deseret	Дезерет	Письменности	10400..1044F
+Shavian	Алфавит Шоу	Письменности	10450..1047F
+Osmanya	Османья	Письменности	10480..104AF
+Osage	Осейдж	Письменности	104B0..104FF
+Elbasan	Эльбасанское письмо	Письменности	10500..1052F
+Caucasian Albanian	Кавказско-албанское письмо	Письменности	10530..1056F
+Vithkuqi	Виткуки	Письменности	10570..105BF
+Todhri	Тодри	Письменности	105C0..105FF
+Linear A	Линейное письмо А	Письменности	10600..1077F
+Latin Extended-F	Расширенная латиница F	Письменности	10780..107BF
+Cypriot Syllabary	Кипрское слоговое письмо	Письменности	10800..1083F
+Imperial Aramaic	Имперское арамейское письмо	Письменности	10840..1085F
+Palmyrene	Пальмирское письмо	Письменности	10860..1087F
+Nabataean	Набатейское письмо	Письменности	10880..108AF
+Hatran	Хатранское письмо	Письменности	108E0..108FF
+Phoenician	Финикийское письмо	Письменности	10900..1091F
+Lydian	Лидийское письмо	Письменности	10920..1093F
+Sidetic	Сидетское письмо	Письменности	10940..1095F
+Meroitic Hieroglyphs	Мероитские иероглифы	Письменности	10980..1099F
+Meroitic Cursive	Мероитский курсив	Письменности	109A0..109FF
+Kharoshthi	Кхароштхи	Письменности	10A00..10A5F
+Old South Arabian	Древнее южноаравийское письмо	Письменности	10A60..10A7F
+Old North Arabian	Древнее североаравийское письмо	Письменности	10A80..10A9F
+Manichaean	Манихейское письмо	Письменности	10AC0..10AFF
+Avestan	Авестийское письмо	Письменности	10B00..10B3F
+Inscriptional Parthian	Парфянское письмо	Письменности	10B40..10B5F
+Inscriptional Pahlavi	Эпиграфический пехлеви	Письменности	10B60..10B7F
+Psalter Pahlavi	Псалтирный пехлеви	Письменности	10B80..10BAF
+Old Turkic	Древнетюркское письмо	Письменности	10C00..10C4F
+Old Hungarian	Древневенгерское письмо	Письменности	10C80..10CFF
+Hanifi Rohingya	Ханифи рохинджа	Письменности	10D00..10D3F
+Garay	Гарай	Письменности	10D40..10D8F
+Rumi Numeral Symbols	Цифры руми	Математика	10E60..10E7F
+Yezidi	Езидское письмо	Письменности	10E80..10EBF
+Arabic Extended-C	Расширенная арабица C	Письменности	10EC0..10EFF
+Old Sogdian	Древнесогдийское письмо	Письменности	10F00..10F2F
+Sogdian	Согдийское письмо	Письменности	10F30..10F6F
+Old Uyghur	Древнеуйгурское письмо	Письменности	10F70..10FAF
+Chorasmian	Хорезмийское письмо	Письменности	10FB0..10FDF
+Elymaic	Элимаидское письмо	Письменности	10FE0..10FFF
+Brahmi	Брахми	Письменности	11000..1107F
+Kaithi	Кайтхи	Письменности	11080..110CF
+Sora Sompeng	Сора-сомпенг	Письменности	110D0..110FF
+Chakma	Чакма	Письменности	11100..1114F
+Mahajani	Махаджани	Письменности	11150..1117F
+Sharada	Шарада	Письменности	11180..111DF
+Sinhala Archaic Numbers	Древние сингальские числа	Математика	111E0..111FF
+Khojki	Ходжки	Письменности	11200..1124F
+Multani	Мултани	Письменности	11280..112AF
+Khudawadi	Худавади	Письменности	112B0..112FF
+Grantha	Грантха	Письменности	11300..1137F
+Tulu-Tigalari	Тулу-тигалари	Письменности	11380..113FF
+Newa	Нева	Письменности	11400..1147F
+Tirhuta	Тирхута	Письменности	11480..114DF
+Siddham	Сиддхам	Письменности	11580..115FF
+Modi	Моди	Письменности	11600..1165F
+Mongolian Supplement	Монгольское письмо, дополнение	Письменности	11660..1167F
+Takri	Такри	Письменности	11680..116CF
+Myanmar Extended-C	Расширенное бирманское письмо C	Письменности	116D0..116FF
+Ahom	Ахом	Письменности	11700..1174F
+Dogra	Догра	Письменности	11800..1184F
+Warang Citi	Варанг-кшити	Письменности	118A0..118FF
+Dives Akuru	Дивес-акуру	Письменности	11900..1195F
+Nandinagari	Нандинагари	Письменности	119A0..119FF
+Zanabazar Square	Квадратное письмо Дзанабадзара	Письменности	11A00..11A4F
+Soyombo	Соёмбо	Письменности	11A50..11AAF
+Unified Canadian Aboriginal Syllabics Extended-A	Канадское слоговое письмо, расширение A	Письменности	11AB0..11ABF
+Pau Cin Hau	Пау-чин-хау	Письменности	11AC0..11AFF
+Devanagari Extended-A	Расширенная деванагари A	Письменности	11B00..11B5F
+Sharada Supplement	Шарада, дополнение	Письменности	11B60..11B7F
+Sunuwar	Сунувар	Письменности	11BC0..11BFF
+Bhaiksuki	Бхайкшуки	Письменности	11C00..11C6F
+Marchen	Марчен	Письменности	11C70..11CBF
+Masaram Gondi	Масарам гонди	Письменности	11D00..11D5F
+Gunjala Gondi	Гунджала гонди	Письменности	11D60..11DAF
+Tolong Siki	Толонг-сики	Письменности	11DB0..11DEF
+Makasar	Макасарское письмо	Письменности	11EE0..11EFF
+Kawi	Кави	Письменности	11F00..11F5F
+Lisu Supplement	Лису, дополнение	Письменности	11FB0..11FBF
+Tamil Supplement	Тамильское письмо, дополнение	Письменности	11FC0..11FFF
+Cuneiform	Клинопись	Письменности	12000..123FF
+Cuneiform Numbers and Punctuation	Клинописные числа и пунктуация	Пунктуация	12400..1247F
+Early Dynastic Cuneiform	Раннединастическая клинопись	Письменности	12480..1254F
+Cypro-Minoan	Кипро-минойское письмо	Письменности	12F90..12FFF
+Egyptian Hieroglyphs	Египетские иероглифы	Письменности	13000..1342F
+Egyptian Hieroglyph Format Controls	Форматирование египетских иероглифов	Технические	13430..1345F
+Egyptian Hieroglyphs Extended-A	Египетские иероглифы, расширение A	Письменности	13460..143FF
+Anatolian Hieroglyphs	Анатолийские иероглифы	Письменности	14400..1467F
+Gurung Khema	Гурунг-хема	Письменности	16100..1613F
+Bamum Supplement	Бамум, дополнение	Письменности	16800..16A3F
+Mro	Мро	Письменности	16A40..16A6F
+Tangsa	Тангса	Письменности	16A70..16ACF
+Bassa Vah	Басса-вах	Письменности	16AD0..16AFF
+Pahawh Hmong	Пахау-хмонг	Письменности	16B00..16B8F
+Kirat Rai	Кират-раи	Письменности	16D40..16D7F
+Medefaidrin	Медефайдрин	Письменности	16E40..16E9F
+Beria Erfe	Берия-эрфе	Письменности	16EA0..16EDF
+Miao	Мяо	Письменности	16F00..16F9F
+Ideographic Symbols and Punctuation	Идеографические символы и пунктуация	Пунктуация	16FE0..16FFF
+Tangut	Тангутское письмо	Письменности	17000..187FF
+Tangut Components	Компоненты тангутских знаков	Письменности	18800..18AFF
+Khitan Small Script	Малое киданьское письмо	Письменности	18B00..18CFF
+Tangut Supplement	Тангутское письмо, дополнение	Письменности	18D00..18D7F
+Tangut Components Supplement	Тангутские компоненты, дополнение	Письменности	18D80..18DFF
+Kana Extended-B	Расширенная кана B	Письменности	1AFF0..1AFFF
+Kana Supplement	Кана, дополнение	Письменности	1B000..1B0FF
+Kana Extended-A	Расширенная кана A	Письменности	1B100..1B12F
+Small Kana Extension	Расширенная малая кана	Письменности	1B130..1B16F
+Nushu	Нюйшу	Письменности	1B170..1B2FF
+Duployan	Стенография Дюплуайе	Письменности	1BC00..1BC9F
+Symbols for Legacy Computing Supplement	Старые вычислительные системы, дополнение	Технические	1CC00..1CEBF
+Miscellaneous Symbols Supplement	Разные символы, дополнение	Символы	1CEC0..1CEFF
+Znamenny Musical Notation	Знаменная нотация	Символы	1CF00..1CFCF
+Byzantine Musical Symbols	Византийские нотные знаки	Символы	1D000..1D0FF
+Musical Symbols	Музыкальные символы	Символы	1D100..1D1FF
+Ancient Greek Musical Notation	Древнегреческая нотация	Символы	1D200..1D24F
+Kaktovik Numerals	Цифры Кактовика	Математика	1D2C0..1D2DF
+Mayan Numerals	Цифры майя	Математика	1D2E0..1D2FF
+Tai Xuan Jing Symbols	Символы Тай сюань цзин	Символы	1D300..1D35F
+Counting Rod Numerals	Счётные палочки	Математика	1D360..1D37F
+Mathematical Alphanumeric Symbols	Математические буквы и цифры	Математика	1D400..1D7FF
+Sutton SignWriting	Жестовое письмо Саттон	Письменности	1D800..1DAAF
+Latin Extended-G	Расширенная латиница G	Письменности	1DF00..1DFFF
+Glagolitic Supplement	Глаголица, дополнение	Письменности	1E000..1E02F
+Cyrillic Extended-D	Расширенная кириллица D	Письменности	1E030..1E08F
+Nyiakeng Puachue Hmong	Ньякенг-пуачуэ-хмонг	Письменности	1E100..1E14F
+Toto	Тото	Письменности	1E290..1E2BF
+Wancho	Ванчо	Письменности	1E2C0..1E2FF
+Nag Mundari	Наг-мундари	Письменности	1E4D0..1E4FF
+Ol Onal	Ол-онал	Письменности	1E5D0..1E5FF
+Tai Yo	Тай-йо	Письменности	1E6C0..1E6FF
+Ethiopic Extended-B	Расширенное эфиопское письмо B	Письменности	1E7E0..1E7FF
+Mende Kikakui	Менде кикакуи	Письменности	1E800..1E8DF
+Adlam	Адлам	Письменности	1E900..1E95F
+Indic Siyaq Numbers	Индийские числа сияк	Математика	1EC70..1ECBF
+Ottoman Siyaq Numbers	Османские числа сияк	Математика	1ED00..1ED4F
+Arabic Mathematical Alphabetic Symbols	Арабские математические буквы	Математика	1EE00..1EEFF
+Mahjong Tiles	Кости маджонга	Символы	1F000..1F02F
+Domino Tiles	Кости домино	Символы	1F030..1F09F
+Playing Cards	Игральные карты	Символы	1F0A0..1F0FF
+Enclosed Alphanumeric Supplement	Буквы и цифры в рамках, дополнение	Символы	1F100..1F1FF
+Enclosed Ideographic Supplement	Идеограммы в рамках, дополнение	Символы	1F200..1F2FF
+Miscellaneous Symbols and Pictographs	Символы и пиктограммы	Символы	1F300..1F5FF
+Emoticons	Смайлики	Символы	1F600..1F64F
+Ornamental Dingbats	Декоративные орнаменты	Символы	1F650..1F67F
+Transport and Map Symbols	Транспорт и карты	Символы	1F680..1F6FF
+Alchemical Symbols	Алхимические символы	Символы	1F700..1F77F
+Geometric Shapes Extended	Расширенные геометрические фигуры	Символы	1F780..1F7FF
+Supplemental Arrows-C	Дополнительные стрелки C	Технические	1F800..1F8FF
+Supplemental Symbols and Pictographs	Дополнительные символы и пиктограммы	Символы	1F900..1F9FF
+Chess Symbols	Шахматные символы	Символы	1FA00..1FA6F
+Symbols and Pictographs Extended-A	Символы и пиктограммы, расширение A	Символы	1FA70..1FAFF
+Symbols for Legacy Computing	Знаки старых вычислительных систем	Технические	1FB00..1FBFF
+CJK Unified Ideographs Extension B	Иероглифы ККЯ, расширение B	Письменности	20000..2A6DF
+CJK Unified Ideographs Extension C	Иероглифы ККЯ, расширение C	Письменности	2A700..2B73F
+CJK Unified Ideographs Extension D	Иероглифы ККЯ, расширение D	Письменности	2B740..2B81F
+CJK Unified Ideographs Extension E	Иероглифы ККЯ, расширение E	Письменности	2B820..2CEAF
+CJK Unified Ideographs Extension F	Иероглифы ККЯ, расширение F	Письменности	2CEB0..2EBEF
+CJK Unified Ideographs Extension I	Иероглифы ККЯ, расширение I	Письменности	2EBF0..2EE5F
+CJK Compatibility Ideographs Supplement	Совместимые иероглифы ККЯ, дополнение	Письменности	2F800..2FA1F
+CJK Unified Ideographs Extension G	Иероглифы ККЯ, расширение G	Письменности	30000..3134F
+CJK Unified Ideographs Extension H	Иероглифы ККЯ, расширение H	Письменности	31350..323AF
+CJK Unified Ideographs Extension J	Иероглифы ККЯ, расширение J	Письменности	323B0..3347F
+Variation Selectors Supplement	Селекторы вариантов, дополнение	Технические	E0100..E01EF

@@ -69,15 +69,15 @@ fun Editor.Gallery(choose: ((Look) -> Unit)? = null) {
 
 @Composable
 fun Editor.ToolbarEditor() {
-    val sequence = toolSequence(p[toolbarOrder])
+    val sequence = visibleTools(p[toolbarOrder])
     val count = p[quickCount] ?: 5
     val c = keyboardColors(p,MaterialTheme.colorScheme)
     Row(Modifier.fillMaxWidth().background(c.board,RoundedCornerShape(22.dp)).padding(6.dp)) {
         sequence.take(count).forEach { tool ->
             Box(Modifier.weight(1f).height(40.dp).background(
-                if (tool == Tool.BOARD) c.action else Color.Transparent,RoundedCornerShape(14.dp)),
+                c.key,RoundedCornerShape(14.dp)),
                 contentAlignment = Alignment.Center) {
-                KeyLabel(tool.glyph,if (tool == Tool.BOARD) c.symbol else c.board.ink())
+                KeyLabel(tool.glyph,c.ink)
             }
         }
     }
@@ -88,7 +88,7 @@ fun Editor.ToolbarEditor() {
     }
     val activePreset = ToolPreset.entries.indexOfFirst { sequence.take(count) == it.tools.take(count) }
     Options(ToolPreset.entries.map { it.title },activePreset) { index ->
-        save(toolbarOrder,ToolPreset.entries[index].applyTo(sequence,count).encoded())
+        save(toolbarOrder,ToolPreset.entries[index].applyTo(sequence,count).toolbarValue())
     }
     TextButton({ change { remove(toolbarOrder); remove(quickCount) } }) { Text("Исходный порядок") }
     Group {
@@ -98,14 +98,14 @@ fun Editor.ToolbarEditor() {
                 Text(tool.title,Modifier.searchAnchor("На панели · "+tool.title).weight(1f).padding(start = 10.dp))
                 IconButton({
                     val dest = if (i < count) count else count-1
-                    save(toolbarOrder,sequence.moving(i,dest).encoded())
+                    save(toolbarOrder,sequence.moving(i,dest).toolbarValue())
                 }) {
                     Glyph(if (i < count) R.drawable.ic_close else R.drawable.ic_pin,
                         if (i < count) "Убрать с панели · "+tool.title else "Закрепить · "+tool.title)
                 }
                 for (step in listOf(-1,1)) {
                     IconButton({
-                        save(toolbarOrder,sequence.moving(i,i+step).encoded())
+                        save(toolbarOrder,sequence.moving(i,i+step).toolbarValue())
                     },enabled = i+step in sequence.indices) {
                         Glyph(if (step < 0) R.drawable.ic_left else R.drawable.ic_right,
                             tool.title + if (step < 0) " влево" else " вправо")

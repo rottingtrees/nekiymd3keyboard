@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import android.view.KeyEvent
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -142,47 +143,62 @@ internal fun BoardFrame(ime: Keyboard,p: Preferences,content: @Composable (Board
 }
 
 @Composable
-internal fun TextTools(ime: Keyboard,area: Dp,close: () -> Unit) {
+internal fun TextTools(ime: Keyboard,area: Dp) {
     var selecting by remember { mutableStateOf(false) }
-    val colors = MaterialTheme.colorScheme
-    @Composable fun RowScope.item(text: String,active: Boolean = false,click: () -> Unit) {
-        Surface(onClick = click,modifier = Modifier.weight(1f).fillMaxHeight(),
-            color = if (active) colors.primary else colors.surfaceContainerHigh,
-            shape = RoundedCornerShape(16.dp)) {
-            Box(contentAlignment = Alignment.Center) {
-                Text(text,fontSize = if (text.length == 1) 22.sp else 12.sp,textAlign = TextAlign.Center,maxLines = 2)
+    val c = LocalKeyColors.current
+    BoxWithConstraints(Modifier.fillMaxWidth().height(area).padding(horizontal = 4.dp)) {
+        val compact = maxWidth < 333.dp
+        val row = ((area-66.dp)/4).coerceIn(36.dp,55.dp)
+        @Composable fun RowScope.action(label: String,weight: Float = 1f,active: Boolean = false,click: () -> Unit) {
+            val min = if (label.length == 1) 38.dp else (label.length*6+16).dp
+            val place = if (compact && label.length > 1) Modifier.widthIn(min = min)
+                else Modifier.weight(weight)
+            Surface(onClick = click,modifier = place.height(row),
+                color = if (active) c.enter else c.key,contentColor = if (active) c.enter.ink() else c.ink,
+                shape = RoundedCornerShape(if (active) 50 else 30)) {
+                Box(Modifier.padding(horizontal = 4.dp),contentAlignment = Alignment.Center) {
+                    Text(label,style = MaterialTheme.typography.labelMedium,
+                        fontSize = if (label.length == 1) 20.sp else 11.sp,textAlign = TextAlign.Center,maxLines = 2)
+                }
             }
         }
-    }
-    Column(Modifier.height(area).padding(4.dp),verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.weight(1f),horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            item("↶") { selecting = false; ime.editorAction(android.R.id.undo) }
-            item("В начало") { ime.navigate(KeyEvent.KEYCODE_MOVE_HOME,selecting) }
-            item("↑") { ime.navigate(KeyEvent.KEYCODE_DPAD_UP,selecting) }
-            item("В конец") { ime.navigate(KeyEvent.KEYCODE_MOVE_END,selecting) }
-            item("↷") { selecting = false; ime.editorAction(android.R.id.redo) }
+        @Composable fun buttons(minWidth: Dp,content: @Composable RowScope.() -> Unit) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                .width(maxOf(maxWidth,minWidth)),horizontalArrangement = Arrangement.spacedBy(4.dp,
+                    Alignment.CenterHorizontally),content = content)
         }
-        Row(Modifier.weight(1f),horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            item("‹ слово") { ime.navigate(KeyEvent.KEYCODE_DPAD_LEFT,selecting,byWord = true) }
-            item("←") { ime.navigate(KeyEvent.KEYCODE_DPAD_LEFT,selecting) }
-            item("↓") { ime.navigate(KeyEvent.KEYCODE_DPAD_DOWN,selecting) }
-            item("→") { ime.navigate(KeyEvent.KEYCODE_DPAD_RIGHT,selecting) }
-            item("слово ›") { ime.navigate(KeyEvent.KEYCODE_DPAD_RIGHT,selecting,byWord = true) }
-        }
-        Row(Modifier.weight(1f),horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            item("Выделять",selecting) { selecting = !selecting }
-            if (ime.allowsTypingAssistance) {
-                item("Слово") { selecting = false; ime.selectWord() }
-                item("Строка") { selecting = false; ime.selectLine() }
+        Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            PanelSection("Курсор")
+            buttons(295.dp) {
+                action("↶") { selecting = false; ime.editorAction(android.R.id.undo) }
+                action("В начало",1.7f) { ime.navigate(KeyEvent.KEYCODE_MOVE_HOME,selecting) }
+                action("↑") { ime.navigate(KeyEvent.KEYCODE_DPAD_UP,selecting) }
+                action("В конец",1.7f) { ime.navigate(KeyEvent.KEYCODE_MOVE_END,selecting) }
+                action("↷") { selecting = false; ime.editorAction(android.R.id.redo) }
             }
-            item("Выбрать всё") { selecting = false; ime.editorAction(android.R.id.selectAll) }
-            item("К буквам",true,close)
-        }
-        Row(Modifier.weight(1f),horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            item("Копировать") { selecting = false; ime.editorAction(android.R.id.copy) }
-            item("Вырезать") { selecting = false; ime.editorAction(android.R.id.cut) }
-            item("Вставить") { selecting = false; ime.editorAction(android.R.id.paste) }
-            item("Без стиля") { selecting = false; ime.editorAction(android.R.id.pasteAsPlainText) }
+            buttons(284.dp) {
+                action("‹ слово",1.6f) { ime.navigate(KeyEvent.KEYCODE_DPAD_LEFT,selecting,byWord = true) }
+                action("←") { ime.navigate(KeyEvent.KEYCODE_DPAD_LEFT,selecting) }
+                action("↓") { ime.navigate(KeyEvent.KEYCODE_DPAD_DOWN,selecting) }
+                action("→") { ime.navigate(KeyEvent.KEYCODE_DPAD_RIGHT,selecting) }
+                action("слово ›",1.6f) { ime.navigate(KeyEvent.KEYCODE_DPAD_RIGHT,selecting,byWord = true) }
+            }
+            PanelSection(if (selecting) "Выделение включено" else "Выделение")
+            buttons(320.dp) {
+                action("Выделять",1.25f,selecting) { selecting = !selecting }
+                if (ime.allowsTypingAssistance) {
+                    action("Слово") { selecting = false; ime.selectWord() }
+                    action("Строка") { selecting = false; ime.selectLine() }
+                }
+                action("Выбрать всё",1.55f) { selecting = false; ime.editorAction(android.R.id.selectAll) }
+            }
+            PanelSection("Буфер обмена")
+            buttons(332.dp) {
+                action("Копировать",1.2f) { selecting = false; ime.editorAction(android.R.id.copy) }
+                action("Вырезать") { selecting = false; ime.editorAction(android.R.id.cut) }
+                action("Вставить") { selecting = false; ime.editorAction(android.R.id.paste) }
+                action("Без стиля",1.1f) { selecting = false; ime.editorAction(android.R.id.pasteAsPlainText) }
+            }
         }
     }
 }

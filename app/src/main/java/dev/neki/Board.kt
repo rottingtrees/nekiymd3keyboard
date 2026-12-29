@@ -46,7 +46,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
     val hand = mode.takeIf { it == 1 || it == 2 } ?: 0
     val handFraction = (p[keys.hand] ?: keys.defaultHand)/100f
     val wide = keys.wide && p[wideCustom] != false
-    val barHeight = if (wide) 36.dp else 46.dp
+    val barHeight = if (wide) 36.dp else if (panel.isNotEmpty()) 40.dp else 46.dp
     fun changeMode(next: Int) = ime.boardSetting(keys.mode,next)
     var style by remember(ime.session) { mutableStateOf<Int?>(null) }
     val followLanguage = style?.let(::usesCurrentLayout) ?: true
@@ -59,6 +59,8 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
     var target by remember(ime.session) { mutableStateOf("clips") }
     var group by remember(ime.session) { mutableStateOf(UNICODE_HOME) }
     val search = panel == "search"
+    var cyrillic by remember(ime.session) { mutableStateOf(false) }
+    fun closePanel() { query = ""; panel = "" }
     val catalog = if (search) target else panel
     val symbols = catalog == "emoji" || catalog == "unicode"
     val pad = when {
@@ -127,16 +129,17 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
         else -> p[height] ?: DEFAULT_ROW_HEIGHT
     }
     // Keep the search keys stationary as results arrive and respect the IME height cap.
-    val resultsHeight = if (symbols && search)
+    val resultsHeight = if ((symbols || catalog == "fonts") && search)
         (available - 30*rowCount).coerceIn(40f,if (wide) 48f else 96f).dp else 0.dp
     val size = minOf(desired,((available-resultsHeight.value)/rowCount).toInt().coerceAtLeast(
-        if (symbols && search) 26 else 30)).dp
+        if (resultsHeight > 0.dp) 26 else 30)).dp
     // A local callable reference can compare equal across input sessions even
     // when it closes over a different Shift state. Share the current lambda.
+    val limit = if (target == "clips" || target == "translate") Int.MAX_VALUE else 256
     val type: (String) -> Unit = { text ->
         val value = if (layer != 0) text else if (upper()) text.keyUpper() else text.lowercase()
         when {
-            search -> if (target == "clips" || target == "translate" || query.length < 256) query += value
+            search -> if (query.length + value.length <= limit) query += value
             text.length == 1 && (text[0] in punctuationMarks || text[0] in closingMarks) -> ime.typePunctuation(text[0])
             text == " " -> ime.typeSpace()
             style != null -> ime.send(decorate(value,requireNotNull(style)))
@@ -232,6 +235,31 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                         choose = { group = it; query = ""; panel = catalog },
                         search = ::startSearch,clear = { query = "" },
                         close = { query = ""; panel = "" })
+                } else if (panel.isNotEmpty()) {
+                    val title = when (catalog) {
+                        "tools" -> "Инструменты"
+                        "fonts" -> "Ввести фразу"
+                        "clips" -> "Поиск в буфере"
+                        "translate" -> if (search) "Введите текст" else "Переводчик"
+                        "macros" -> "Поиск шаблонов"
+                        else -> Tool.entries.firstOrNull { it.id == catalog }?.title.orEmpty()
+                    }
+                    val canSearch = search || catalog in listOf("clips","fonts","macros")
+                    PanelBar(barHeight,query.takeLast(32).takeIf { canSearch && it.isNotEmpty() } ?: title,
+                        back = { if (search) panel = target else closePanel() },
+                        backLabel = if (search) "Назад к панели" else "К буквам",
+                        openSearch = if (canSearch) ({ if (search) panel = target else startSearch() }) else null,
+                        searchLabel = title,clear = if (canSearch && query.isNotEmpty()) ({ query = "" }) else null,
+                        exit = if (search) ::closePanel else null) {
+                        if (catalog == "macros" && !search && ime.supportsMacros && ime.availableMacros.size < 100)
+                            PanelIcon(R.drawable.ic_plus,"Создать шаблон",true) { ime.editTemplate() }
+                        if (!search && panel != "tools") PanelIcon(R.drawable.ic_tools,"Инструменты") {
+                            query = ""; panel = "tools"
+                        }
+                    }
+                    if (search && catalog == "fonts") PanelSurface(resultsHeight) {
+                        DecorativePanel(resultsHeight,query,cyrillic,{ cyrillic = it },true,{ ime.send(it) }) {}
+                    }
                 } else if (activeStyle != null) {
                     Row(Modifier.fillMaxWidth().height(barHeight).padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically) {
@@ -240,13 +268,12 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                             color = LocalKeyColors.current.board.ink(),maxLines = 1)
                         FilledTonalButton({ style = null }) { Text("Обычный") }
                     }
-                } else Toolbar(ime, barHeight, panel, query, target, if (gap > 0.dp) 4 else hand, p[toolbarOrder],p[quickCount] ?: 5) { id ->
+                } else Toolbar(ime, barHeight, panel, if (gap > 0.dp) 4 else hand, p[toolbarOrder],p[quickCount] ?: 5) { id ->
                     when (id) {
                         "float" -> changeMode(if (floating) 0 else 3)
                         "hand" -> changeMode(if (gap > 0.dp) 0 else (hand + 1) % 3)
                         "settings" -> ime.startActivity(Intent(ime,MainActivity::class.java)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                        "return" -> panel = target
                         "favorites" -> {
                             query = ""
                             group = "Избранное"
@@ -268,22 +295,22 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                     alpha = 1f - (kotlin.math.abs(shiftX.value) + kotlin.math.abs(shiftY.value)) * .021f
                 } else Modifier)) {
                     when (panel) {
-                        "macros" -> Surface(shape = RoundedCornerShape(20.dp)) {
-                            QuickMacros(ime,area) { panel = "" }
+                        "macros" -> PanelSurface(area) {
+                            QuickMacros(ime,area,query,::closePanel)
                         }
-                        "themes" -> Surface(shape = RoundedCornerShape(20.dp)) {
-                            QuickThemes(ime,p,area) { panel = "" }
+                        "themes" -> PanelSurface(area) {
+                            QuickThemes(ime,p,area,::closePanel)
                         }
-                        "translate" -> Surface(shape = RoundedCornerShape(20.dp)) {
+                        "translate" -> PanelSurface(area) {
                             TranslationPanel(ime,p,area,query,{ query = it },::startSearch) {
                                 query = ""
                                 panel = ""
                             }
                         }
-                        "edit" -> Surface(shape = RoundedCornerShape(20.dp)) {
-                            TextTools(ime,area) { panel = "" }
+                        "edit" -> PanelSurface(area) {
+                            TextTools(ime,area)
                         }
-                        "tools" -> Surface(shape = RoundedCornerShape(20.dp)) {
+                        "tools" -> PanelSurface(area) {
                             ToolGrid(area,p[toolbarOrder],p[quickCount] ?: 5,{ ime.boardSetting(toolbarOrder,it) }) { tool ->
                                 query = ""
                                 when (tool) {
@@ -299,16 +326,16 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                                 }
                             }
                         }
-                        "fonts" -> Surface(shape = RoundedCornerShape(20.dp)) {
-                            DecorativePanel(area,query,::startSearch,{ query = "" },{ ime.send(it) }) {
+                        "fonts" -> PanelSurface(area) {
+                            DecorativePanel(area,query,cyrillic,{ cyrillic = it },false,{ ime.send(it) }) {
                                 style = it
                                 query = ""
                                 panel = ""
                                 layer = 0
                             }
                         }
-                        "clips" -> Surface(shape = RoundedCornerShape(18.dp)) {
-                            Clips(ime,area,query,clipFilters,::startSearch,{ query = "" })
+                        "clips" -> PanelSurface(area) {
+                            Clips(ime,area,query,clipFilters)
                         }
                         "unicode","emoji" -> Unit
                         else -> if (pad != null) {
@@ -356,10 +383,15 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                                             width = split?.scale(j) ?: 1f,splitGap = gap,
                                             alternatives = if (displayShift > 0) options.keyUpper() else options,
                                             layout = layout,edge = edges?.rows?.get(i)?.get(j),
-                                            previewSwipe = { ime.beginGlidePreview(upper(),shift == 2) },
-                                            swipe = if (page == 0 && !search && style == null && p[glideEnabled] == true && ime.allowsTypingAssistance) {
+                                            previewSwipe = if (search) null else { { ime.beginGlidePreview(upper(),shift == 2) } },
+                                            swipe = if (page == 0 && style == null && p[glideEnabled] == true && (search || ime.allowsTypingAssistance)) {
                                                 { path ->
-                                                    if (ime.glide(path,upper(),shift == 2)) {
+                                                    val accepted = if (search) {
+                                                        val word = ime.glideQuery(path,query,upper(),shift == 2)
+                                                        if (word != null) query = query.withSearchWord(word,limit)
+                                                        word != null
+                                                    } else ime.glide(path,upper(),shift == 2)
+                                                    if (accepted) {
                                                         if (shift == 1) shift = 0
                                                         suppressAuto = false
                                                         last = 0L
@@ -369,7 +401,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                                     }
                                     if (i == 2) Key("⌫",size,sideWeight*(split?.rightScale ?: 1f),true,
                                         gesture = "delete",edge = edges?.delete,adjacentTap = type,up = upAction(Shortcut.DELETE),move = { delta ->
-                                        if (search) repeat(-delta) { query = query.trimEnd().dropLastWhile { !it.isWhitespace() } }
+                                        if (search) repeat((-delta).coerceAtLeast(0)) { query = query.trimEnd().dropLastWhile { !it.isWhitespace() } }
                                         else ime.eraseWord(-delta)
                                     }) {
                                         if (search) query = query.withoutLastCodePoint()
@@ -429,7 +461,7 @@ internal fun bottomInset(): Dp {
 private val emptyHints = Hints()
 
 @Composable
-private fun Toolbar(ime: Keyboard, barHeight: Dp, panel: String, query: String, target: String, hand: Int, order: String?, count: Int, select: (String) -> Unit) {
+private fun Toolbar(ime: Keyboard, barHeight: Dp, panel: String, hand: Int, order: String?, count: Int, select: (String) -> Unit) {
     val c = LocalKeyColors.current
     val ink = c.board.ink()
     val preview = if (panel.isEmpty()) ime.previewWord else ""
@@ -469,12 +501,6 @@ private fun Toolbar(ime: Keyboard, barHeight: Dp, panel: String, query: String, 
         .background(lerp(c.board,ink,.065f).copy(alpha = .86f),RoundedCornerShape(50)),
         verticalAlignment = Alignment.CenterVertically) {
         when {
-            panel == "search" -> {
-                IconButton({ select("return") }) { KeyLabel(if (target == "clips") "▤" else "⌕",ink) }
-                Text((if (target == "translate") query.takeLast(32) else query).ifEmpty { when (target) { "clips" -> "Поиск в буфере"; "fonts" -> "Введите фразу"; "translate" -> "Введите текст для перевода"; else -> "Название, код или текст" } }, Modifier.weight(1f).clickable { select("return") }, color = ink,
-                    maxLines = 1,overflow = TextOverflow.Ellipsis)
-                IconButton({ select("return") }) { KeyLabel("✓",ink) }
-            }
             hasContent -> {
                 FilledTonalIconButton({ select("tools") }, Modifier.size(38.dp),
                     colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = c.action, contentColor = c.symbol)) {
@@ -519,14 +545,8 @@ private fun Toolbar(ime: Keyboard, barHeight: Dp, panel: String, query: String, 
                 }
             }
             else -> {
-                val pinned = remember(order,count) { toolSequence(order).take(count) }
-                val showBack = panel.isNotEmpty() && panel != "tools" && Tool.BOARD !in pinned
-                if (showBack) {
-                    FilledTonalIconButton({ select("") },Modifier.size(38.dp)) {
-                        KeyLabel("⌨",LocalContentColor.current)
-                    }
-                }
-                pinned.take(if (showBack) count-1 else count).forEach { tool ->
+                val pinned = remember(order,count) { visibleTools(order).take(count) }
+                pinned.forEach { tool ->
                     val id = tool.id
                     val title = tool.icon(hand)
                     val active = panel == id || (tool == Tool.HAND && hand != 0)
@@ -548,30 +568,6 @@ private fun Toolbar(ime: Keyboard, barHeight: Dp, panel: String, query: String, 
                     Modifier.padding(start = 4.dp).size(38.dp),
                     colors = IconButtonDefaults.filledIconButtonColors(containerColor = c.enter,contentColor = c.enter.ink())) {
                     KeyLabel(if (panel == "tools") "✕" else "⋯",LocalContentColor.current)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DecorativePanel(area: Dp, query: String, search: () -> Unit, clear: () -> Unit,
-                            insert: (String) -> Unit, select: (Int) -> Unit) {
-    Column(Modifier.fillMaxWidth().height(area).verticalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(if (query.isEmpty()) "Стили текста · кириллица ниже" else "Вставить фразу",Modifier.weight(1f),
-                style = MaterialTheme.typography.labelMedium)
-            TextButton(search) { Text(if (query.isEmpty()) "Ввести текст" else "Изменить") }
-            if (query.isNotEmpty()) IconButton(clear) { Glyph(R.drawable.ic_close,"Сбросить фразу") }
-        }
-        writingStyles.forEachIndexed { index,title ->
-            val sample = remember(index,query) { decorate(query.ifEmpty { writingSample(index) },index) }
-            Surface(onClick = { if (query.isEmpty()) select(index) else insert(sample) },
-                modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
-                shape = RoundedCornerShape(16.dp),color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                Row(Modifier.height(46.dp).padding(horizontal = 14.dp),verticalAlignment = Alignment.CenterVertically) {
-                    Text(sample,Modifier.weight(1f),maxLines = 1,overflow = TextOverflow.Ellipsis)
-                    Text(title,style = MaterialTheme.typography.labelMedium)
                 }
             }
         }

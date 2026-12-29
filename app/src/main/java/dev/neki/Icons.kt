@@ -16,7 +16,8 @@ import androidx.compose.ui.unit.dp
 private val icons = mapOf(
     "◉" to (R.drawable.ic_palette to "Темы"),
     "/…" to (R.drawable.ic_words to "Шаблоны"),
-    "✎" to (R.drawable.ic_text to "Правка текста"),
+    "Aa" to (R.drawable.ic_text to "Шрифты"),
+    "✎" to (R.drawable.ic_edit to "Правка текста"),
     "▣" to (R.drawable.ic_picture to "Плавающая клавиатура"),
     "⋯" to (R.drawable.ic_tools to "Инструменты"),
     "⌨" to (R.drawable.ic_keyboard to "Клавиатура"),

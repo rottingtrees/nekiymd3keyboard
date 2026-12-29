@@ -144,7 +144,7 @@ internal object Backup {
             val items = Macro.decode(root.getJSONArray("macros").toString())
             result[macroData] = Macro.encode(items)
         } else old[macroData]?.let { result[macroData] = it }
-        for (key in listOf(recent,symbolHistory)) old[key]?.let { result[key] = it }
+        for (key in listOf(recent,symbolHistory,emojiHistory,unicodeHistory)) old[key]?.let { result[key] = it }
         result[personalWords] = (if ("words" in selection) data else old)[personalWords].orEmpty()
         if ("symbols" in selection) {
             fun checked(array: JSONArray) = List(array.length()) { i ->
