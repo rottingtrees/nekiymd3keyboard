@@ -190,7 +190,9 @@ private fun EmojiFeed(sections: List<Section>,grid: LazyGridState,columns: Int,h
     Row(Modifier.fillMaxWidth().height(40.dp).background(lerp(c.board,c.board.ink(),.05f),RoundedCornerShape(50)),
         verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         Chip("АБВ",click = close)
-        LazyRow(Modifier.weight(1f),state = strip,horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        LazyRow(Modifier.weight(1f).semantics {
+            contentDescription = "Категории эмодзи · " + sections.getOrNull(selected)?.title.orEmpty()
+        },state = strip,horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             items(sections.size) { i ->
                 val title = sections[i].title
                 Chip(categories[title] ?: title,Modifier.width(38.dp).semantics { role = Role.Tab },active = i == selected,description = title) {

@@ -897,19 +897,33 @@ public final class KeyboardCheck extends Instrumentation {
         long jumpStart = SystemClock.uptimeMillis();
         tap(category);
         boardControl("Люди и жесты");
+        boardControl("Категории эмодзи · Люди");
         long jumpTime = SystemClock.uptimeMillis()-jumpStart;
         AccessibilityNodeInfo grid = waitFor("emoji scrolling",() -> {
             refreshNodes();
             return find(keyboard(),n -> "Сетка эмодзи".equals(n.getContentDescription()) && n.isScrollable());
         });
+        Rect bounds = new Rect();
+        grid.getBoundsInScreen(bounds);
+        PointF finger = new PointF(bounds.centerX(),bounds.top + bounds.height()*.22f);
         long scrollStart = SystemClock.uptimeMillis();
-        require(grid.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD),"Cannot scroll emoji");
-        waitFor("scrolled past people header",() -> {
+        inject(scrollStart,MotionEvent.ACTION_DOWN,finger);
+        for (int step=1; step<=10; step++) {
+            SystemClock.sleep(25);
+            finger.y = bounds.top + bounds.height()*(.22f+.06f*step);
+            inject(scrollStart,MotionEvent.ACTION_MOVE,finger);
+        }
+        SystemClock.sleep(150);
+        inject(scrollStart,MotionEvent.ACTION_UP,finger);
+        waitFor("previous emoji above people",() -> {
             refreshNodes();
-            AccessibilityNodeInfo root = keyboard();
-            return find(root,n -> "Люди и жесты".equals(n.getText())) == null &&
-                    find(root,n -> "Люди".equals(n.getContentDescription()) && (n.isSelected() || n.isChecked())) != null ? root : null;
+            AccessibilityNodeInfo header = find(keyboard(),n -> "Люди и жесты".equals(n.getText()));
+            if (header == null) return null;
+            Rect moved = new Rect();
+            header.getBoundsInScreen(moved);
+            return moved.top > bounds.top + bounds.height()*.15f ? header : null;
         });
+        boardControl("Категории эмодзи · Лица");
         Bundle timing = new Bundle();
         timing.putString("stream","Neki: emoji category and scroll verified including UI automation, jump "
                 + jumpTime + "ms, scroll " + (SystemClock.uptimeMillis()-scrollStart) + "ms\n");
