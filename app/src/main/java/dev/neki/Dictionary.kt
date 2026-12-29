@@ -760,18 +760,24 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
                 if (candidate.length in 2..32 && sameAlphabet(previous,candidate)) result.add(candidate)
             }
         }
-        val specific = predictions[triple] ?: predictions[pair]
+        // Punctuation can separate two clauses even on one line. A phrase
+        // must be contiguous before it can influence spelling or swiping.
+        val pairWords = if (last >= 1 && context.endsWith(pair) && canCorrect(context,pair)) predictions[pair] else null
+        val specific = if (last >= 2 && context.endsWith(triple) && canCorrect(context,triple))
+            predictions[triple] ?: pairWords else pairWords
         if (specific != null) result.addAll(specific)
         repeated(true)
-        predictions[pair]?.let { result.addAll(it) }
+        pairWords?.let { result.addAll(it) }
         result.addAll(learned)
         repeated(false)
         result.addAll(single)
         val options = result.toList()
         // A habitual completion may outrank a stock phrase in the strip, but
         // it must not introduce another automatic spelling correction.
-        val longer = if (last >= 2 && context.endsWith(triple)) history[triple] else null
-        val shorter = if (last >= 1 && context.endsWith(pair)) history[pair] else null
+        fun exactHabit(key: String) = if (context.endsWith(key) && canCorrect(context,key)) history[key] else null
+        val longest = if (last >= 3 && history.isNotEmpty()) exactHabit("${words[last-3]} $triple") else null
+        val longer = if (last >= 2) exactHabit(triple) else null
+        val shorter = if (last >= 1) exactHabit(pair) else null
         // Case after в/на depends on movement versus location. Only rank
         // suggestions, and never bridge punctuation or an address boundary.
         val places = if (language == Language.RU && last >= 1 && previous in placeForms &&
@@ -791,6 +797,7 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
             full ?: history[normalized]
         } else null
         val priority = when {
+            longest != null -> (longest + longer.orEmpty() + shorter.orEmpty()).distinct()
             longer != null && shorter != null -> (longer + shorter).distinct()
             longer != null -> longer
             shorter != null -> shorter

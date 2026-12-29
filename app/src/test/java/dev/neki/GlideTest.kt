@@ -16,7 +16,7 @@ class GlideTest {
                 val raw = org.json.JSONObject(assets.resolve("words.json").readText()).getString("en")
                 LocalDictionary(WordIndex(commonWords(lang,raw),layout))
             } else null
-            for (word in words) for (samples in listOf(5,6,12,20)) {
+            for (word in words) for (samples in listOf(4,5,6,12,20)) {
                 val path = buildList {
                     for ((i,c) in word.withIndex()) {
                         val p = layout.center(c)!!
@@ -64,6 +64,16 @@ class GlideTest {
                     Knot(end.x+.36f*kotlin.math.cos(angle).toFloat(),end.y+.25f*kotlin.math.sin(angle).toFloat())
                 }
                 assertEquals(two,d.publicGlide(path + loop + end,!language.latin))
+            }
+            // Closed backtracking across the same key is not a circular gesture.
+            val side = Knot(end.x+.32f,end.y)
+            val top = Knot(end.x,end.y-.24f)
+            val back = Knot(end.x-.32f,end.y)
+            assertEquals(one,d.publicGlide(path + listOf(side,top,back,top,side,end),!language.latin))
+            for (direction in listOf(-1,1)) {
+                val sparse = listOf(side,Knot(end.x,end.y-.24f*direction),back,
+                    Knot(end.x,end.y+.24f*direction),Knot(side.x+.02f,side.y))
+                assertEquals(two,d.publicGlide(path + sparse + end,!language.latin))
             }
             assertEquals(one,d.publicGlide(path + List(16) { end },!language.latin))
             val repeated = if (language == Language.EN) listOf("book","still","hello") else listOf("класс","ванна","группа")

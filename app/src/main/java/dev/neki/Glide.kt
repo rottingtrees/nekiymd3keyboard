@@ -69,6 +69,30 @@ object Glide {
         return total
     }
 
+    // A short out-and-back entirely inside the release key adds distance
+    // without visiting a letter. Only trim when both halves retrace each
+    // other, so a closed circle or a turn toward a neighbour stays intact.
+    private fun trimRetrace(trace: List<Knot>): List<Knot> {
+        val last = trace.lastIndex
+        if (last < 5 || trace[last-1].distance(trace[last]) > .44f) return trace
+        for (half in minOf(6,(last-1)/2) downTo 2) {
+            val start = last - 2*half
+            if (trace[start].distance(trace[last]) > .08f) continue
+            var travel = 0f
+            var valid = true
+            for (i in 1..half) {
+                val point = trace[start+i]
+                if (point.distance(trace[last]) > .44f || point.distance(trace[last-i]) > .09f) {
+                    valid = false
+                    break
+                }
+                travel += point.distance(trace[start+i-1])
+            }
+            if (valid && travel > .50f) return trace.subList(0,start+1)
+        }
+        return trace
+    }
+
     // Smooth dense motion samples without changing the first/last key or sparse turns.
     private fun filtered(path: List<Knot>): List<Knot> {
         if (path.size < 8) return path
@@ -134,8 +158,8 @@ object Glide {
         fun accepts(c: Char) = if (layout == null) (c in 'a'..'z') != ru else layout.center(c) != null
         if (trace.size < 2) return emptyList()
         val raw = FloatArray(48)
-        val loop = if (layout != null && trace.size >= 6) findLoops(trace,layout) else null
-        val path = filtered(loop?.path ?: trace)
+        val loop = if (layout != null && trace.size >= 5) findLoops(trace,layout) else null
+        val path = filtered(loop?.path ?: trimRetrace(trace))
         var length = 0f
         for (i in 1 until path.size) length += path[i].distance(path[i-1])
         if (!length.isFinite()) return emptyList()
@@ -318,7 +342,7 @@ object Glide {
         var collapsed: ArrayList<Knot>? = null
         var keys = ""
         var copied = 0
-        for (start in 0 until trace.size-5) {
+        for (start in 0 until trace.size-4) {
             if (start < copied) continue
             val origin = trace[start]
             var left = origin.x
@@ -337,9 +361,21 @@ object Glide {
                 if (width > 1.1f || height > 1.1f) break
                 val prev = trace[end-1]
                 area += (prev.x-origin.x)*(p.y-origin.y) - (prev.y-origin.y)*(p.x-origin.x)
-                if (end-start < 5 || width < .50f || height < .50f ||
-                    minOf(width,height) < .64f*maxOf(width,height) ||
-                    abs(area)*1.45f < width*height*1.31f) continue
+                if (end-start < 4 || width < .50f || height < .50f ||
+                    minOf(width,height) < .64f*maxOf(width,height)) continue
+                if (end-start == 4) {
+                    // A circle sampled at quarter turns can cover only half its
+                    // bounding box. Require opposite points to share a midpoint
+                    // and comparable diameters to reject a backtrack or a hook.
+                    if (origin.distance(p) > .09f || abs(area)*1.45f < width*height*.91f) continue
+                    val a = trace[start+1]
+                    val b = trace[start+2]
+                    val c = trace[start+3]
+                    val u = origin.distance(b)
+                    val v = a.distance(c)
+                    if (minOf(u,v) < .72f*maxOf(u,v) ||
+                        abs(origin.x+b.x-a.x-c.x) > .18f || abs(origin.y+b.y-a.y-c.y) > .13f) continue
+                } else if (abs(area)*1.45f < width*height*1.31f) continue
                 // Sparse arcs need tighter closure to distinguish a loop from a turn.
                 val closure = if (end-start < 7) .13f else .23f
                 if (origin.distance(p) > closure) continue

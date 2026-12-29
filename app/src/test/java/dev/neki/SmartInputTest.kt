@@ -156,6 +156,34 @@ class SmartInputTest {
         assertEquals("thank",d.automaticCorrection("tahnk"))
     }
 
+    @Test fun fiveWordHabitsRespectSentenceAndPrivacyBoundaries() {
+        val ru = Language.RU
+        val context = LearningContext("Сегодня").advance("я").advance("иду").advance("на")
+        val first = learnFiveWords(emptySet(),ru,context,"Танцы")
+        assertTrue(nextWords(first,ru).isEmpty())
+        assertSame(first,learnFiveWords(first,ru,context,"dance"))
+        val twice = learnFiveWords(first,ru,context,"танцы")
+        assertTrue(nextWords(twice,Language.EN).isEmpty())
+        val d = LocalDictionary(WordIndex(listOf("танк","танец"),LetterLayout(ru)))
+        d.learnedNext = nextWords(twice,ru) + mapOf("я иду на" to listOf("работу"),"иду на" to listOf("встречу"))
+        assertEquals(listOf("танцы","работу","встречу"),d.suggest("Сегодня я иду на ").words)
+        assertEquals("танцы",d.suggest("Сегодня я иду на та").words.first())
+        for (prefix in listOf("Завтра","Сегодня,","@сегодня","Сегодня.","Сегодня\n")) {
+            assertFalse(prefix,"танцы" in d.suggest("$prefix я иду на ").words)
+        }
+        assertFalse("танцы" in d.builtIn.suggest("сегодня я иду на ").words)
+        assertNull(d.automaticCorrection("танц",1,"сегодня я иду на танц"))
+        assertTrue(d.suggest("сегодня я иду на ",predict = false).words.isEmpty())
+    }
+
+    @Test fun phraseCorrectionsCannotCrossPunctuation() {
+        val d = LocalDictionary(WordIndex(listOf("week","weak"),LetterLayout(Language.EN)))
+        assertEquals("week",d.automaticCorrection("wek",1,"see you next wek"))
+        for (prefix in listOf("see you, next ","see you / next ","@see you next ")) {
+            assertNull(prefix,d.automaticCorrection("wek",1,prefix + "wek"))
+        }
+    }
+
     @Test fun fourWordPredictionsRequireRepetitionAndRespectBoundaries() {
         val ru = Language.RU
         val context = LearningContext("сегодня").advance("я").advance("иду").advance("на")

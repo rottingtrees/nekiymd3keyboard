@@ -136,7 +136,8 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
                 val words = learnedEntries(state[lang.countsKey()].orEmpty()).filterTo(linkedSetOf(),lang::accepts)
                 val pairs = nextWords(state[learnedPairs].orEmpty(),lang) +
                     nextWords(state[learnedPhrases].orEmpty(),lang) +
-                    nextWords(state[learnedLongPhrases].orEmpty(),lang)
+                    nextWords(state[learnedLongPhrases].orEmpty(),lang) +
+                    nextWords(state[learnedFiveWords].orEmpty(),lang)
                 val choices = nextWords(state[learnedSwipeChoices].orEmpty(),lang)
                 val typed = nextWords(state[learnedTypedChoices].orEmpty(),lang)
                 if (words.toList() == target.learned.toList() && pairs == target.learnedNext &&
@@ -1271,6 +1272,9 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
                     state[learnedPhrases] = learnPhrase(state[learnedPhrases].orEmpty(),lang,left,word)
                     if (left.third != null) {
                         state[learnedLongPhrases] = learnLongPhrase(state[learnedLongPhrases].orEmpty(),lang,left,word)
+                        if (left.fourth != null) {
+                            state[learnedFiveWords] = learnFiveWords(state[learnedFiveWords].orEmpty(),lang,left,word)
+                        }
                     }
                 }
             }

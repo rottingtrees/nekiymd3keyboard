@@ -14,6 +14,16 @@ class RussianContextTest {
         }
     }
 
+    @Test fun similarPrepositionsNeedSpecificNeighbours() {
+        check("Имей ввиду","Имей в виду")
+        check("Я имела ввиду","Я имела в виду")
+        check("Не смотря на дождь","Несмотря на дождь")
+        check("Хочу узнать на счет поездки","Хочу узнать насчёт поездки")
+        check("Спросить на счёт встречи","Спросить насчёт встречи")
+        for (text in listOf("Ввиду дождя","Она шла не смотря на экран","Перевести на счёт",
+            "Имей\nввиду","@имей ввиду","Спросить на счёт")) assertNull(text,phraseSuggestion(text))
+    }
+
     @Test fun particlesDependOnTheirNeighbours() {
         check("Я хочу что бы","Я хочу, чтобы")
         check("Чтобы мне почитать","Что бы мне почитать")
