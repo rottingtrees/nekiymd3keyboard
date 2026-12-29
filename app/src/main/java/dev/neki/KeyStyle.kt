@@ -235,7 +235,8 @@ internal fun gradientBrush(base: Color, end: Color, degrees: Int?): Brush {
 }
 
 @Composable
-fun BoardBackground(p: Preferences, modifier: Modifier = Modifier, animate: Boolean = true, content: @Composable () -> Unit) {
+fun BoardBackground(p: Preferences, modifier: Modifier = Modifier, animate: Boolean = true,
+                    paused: State<Boolean>? = null, content: @Composable () -> Unit) {
     val c = LocalKeyColors.current
     val opacity = (p[boardOpacity] ?: 100) / 100f
     val id = p[picture]
@@ -271,7 +272,7 @@ fun BoardBackground(p: Preferences, modifier: Modifier = Modifier, animate: Bool
             }
         }
         if (animate && p[animations] != false && (p[backgroundMotion] ?: 0) != 0) {
-            MovingBackground(p,opacity,Modifier.matchParentSize())
+            MovingBackground(p,opacity,Modifier.matchParentSize(),paused)
         }
         content()
     }

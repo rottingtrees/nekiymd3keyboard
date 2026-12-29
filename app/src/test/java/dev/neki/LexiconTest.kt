@@ -6,6 +6,28 @@ import org.junit.Test
 import java.io.File
 
 class LexiconTest {
+    @Test fun largeEditBucketsRespectLengthOrderAndEarlyExit() {
+        val words = List(200) { i ->
+            "ab" + ('a'+i/26) + ('a'+i%26) + "x".repeat(i%10) + "cd"
+        } + listOf("ab" + "x".repeat(256) + "cd")
+        val index = WordIndex(words,LetterLayout(Language.EN))
+        val key = "abxxxxxxcd"
+        val expected = words.filter { kotlin.math.abs(it.length-key.length) <= 1 }
+        val prefix = mutableListOf<String>()
+        val suffix = mutableListOf<String>()
+        index.visitEdits(key) { word,first ->
+            if (first) prefix.add(word) else suffix.add(word)
+            true
+        }
+        assertEquals(expected,prefix)
+        assertEquals(expected,suffix)
+        var visits = 0
+        index.visitEdits(key) { _,_ -> ++visits < 2 }
+        assertEquals(2,visits)
+        assertEquals(words,index.starting(key))
+        assertEquals(words,index.ending(key))
+    }
+
     @Test fun compactIndexesKeepMixedAndSingleLetterEntriesInOrder() {
         val words = listOf("а","a","дом","ёжик","ёж","ъезд","hello","жёлтый","ёжики","helloя","аё","ёа")
         for (layout in listOf(null,LetterLayout(Language.RU),LetterLayout(Language.EN))) {

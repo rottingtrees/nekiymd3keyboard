@@ -50,6 +50,8 @@ object FontLibrary {
             lines.map { CatalogFace(it.substringBefore('|'),it.endsWith("|1")) }.toList()
         }.also { catalog = it }
 
+    internal fun releaseCache() = cache.evictAll()
+
     fun cached(id: String, weight: Int) = cache.get("$id/$weight")
 
     fun load(ctx: Context, id: String, weight: Int): FontFamily {

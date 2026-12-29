@@ -121,8 +121,18 @@ class WordIndex(words: List<String>,val layout: LetterLayout? = null,
         return if (first < 0 || last < 0) -1 else 1 + first * alphabet.length + last
     }
 
+    // Most candidates in a common suffix bucket have the wrong length.
+    // Only large buckets get a byte per word to skip those string reads.
+    private class Candidates(capacity: Int) : ArrayList<String>(capacity) {
+        val lengths = if (capacity >= 128) ByteArray(capacity) else null
+        fun append(word: String) {
+            lengths?.set(size,word.length.coerceAtMost(127).toByte())
+            add(word)
+        }
+    }
+
     private inner class Pairs(words: List<String>,val suffix: Boolean) {
-        private val groups = arrayOfNulls<ArrayList<String>>(1 + alphabet.length * alphabet.length)
+        private val groups = arrayOfNulls<Candidates>(1 + alphabet.length * alphabet.length)
         private val other = HashMap<Int,MutableList<String>>()
         private fun offset(word: String) = if (suffix) word.length-2 else 0
         private fun pair(word: String,i: Int) = (word[i].code shl 16) or word[i+1].code
@@ -133,11 +143,11 @@ class WordIndex(words: List<String>,val layout: LetterLayout? = null,
                 val k = slot(word,offset(word))
                 if (k >= 0) counts[k]++
             }
-            for (i in counts.indices) if (counts[i] > 0) groups[i] = ArrayList(counts[i])
+            for (i in counts.indices) if (counts[i] > 0) groups[i] = Candidates(counts[i])
             for (word in words) {
                 val i = offset(word)
                 val k = slot(word,i)
-                if (k >= 0) groups[k]!!.add(word)
+                if (k >= 0) groups[k]!!.append(word)
                 else other.getOrPut(pair(word,i)) { ArrayList() }.add(word)
             }
         }
@@ -151,6 +161,29 @@ class WordIndex(words: List<String>,val layout: LetterLayout? = null,
 
     private val byPair = Pairs(words,false)
     private val byEnding = Pairs(words,true)
+    internal fun visitEdits(key: String,visit: (String,Boolean) -> Boolean) {
+        fun scan(list: List<String>,prefix: Boolean): Boolean {
+            val lengths = (list as? Candidates)?.lengths
+            if (lengths == null || key.length >= 126) {
+                for (word in list) if (!visit(word,prefix)) return false
+            } else {
+                for (i in lengths.indices) {
+                    if (lengths[i] - key.length in -1..1 && !visit(list[i],prefix)) return false
+                }
+            }
+            return true
+        }
+        if (scan(starting(key),true)) scan(ending(key),false)
+    }
+    // A normal pair bucket already guarantees the first two lowercase
+    // letters. Compare only the remaining prefix, preserving rank order.
+    internal inline fun completions(group: List<String>,key: String,prefix: String,add: (String) -> Boolean) {
+        val skip = if (key.length >= 2 && prefix.length == key.length) 2 else 0
+        for (word in group) {
+            if (word.length < prefix.length) continue
+            if (word.regionMatches(skip,prefix,skip,prefix.length-skip,true) && !add(word)) break
+        }
+    }
     internal fun starting(key: String) = byPair[key]
     internal fun ending(key: String) = byEnding[key]
     val frequent = buildSet {
@@ -391,7 +424,19 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
             if (delta !in -1..1) return true
             // The prefix bucket already guarantees the first two letters.
             // Skip its duplicates in the suffix bucket only after the length check.
-            if (!fromPrefix && candidate[0] == key[0] && candidate[1] == key[1]) return true
+            if (!fromPrefix) {
+                if (candidate[0] == key[0]) {
+                    if (candidate[1] == key[1]) return true
+                } else {
+                    // A first-letter edit must realign immediately. Reject
+                    // impossible suffix matches before comparing the tail.
+                    when (delta) {
+                        1 -> if (candidate[1] != key[0]) return true
+                        -1 -> if (candidate[0] != key[1]) return true
+                        else -> if (candidate[1] != key[1] && candidate[1] != key[0]) return true
+                    }
+                }
+            }
             val end = minOf(key.length,candidate.length)
             var i = if (fromPrefix) 2 else 0
             while (i < end && candidate[i] == key[i]) i++
@@ -411,8 +456,7 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
             val swap = "" + key[0] + key[2] + key[1] + key[3]
             if (swap in rank && !visit(swap,Edit.SWAP)) return
         }
-        for (candidate in index.starting(key)) if (!consider(candidate,true)) return
-        for (candidate in index.ending(key)) if (!consider(candidate,false)) return
+        index.visitEdits(key,::consider)
     }
 
     private fun singleEdit(key: String, level: Int, edits: List<Pair<String,Edit>>?): String? {
@@ -635,7 +679,10 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
             prefix.drop(1).none(Char::isUpperCase)) {
             shortMatches(key).forEach(::add)
         }
-        fill(common.orEmpty())
+        if (result.size < 3) index.completions(common.orEmpty(),key,prefix) {
+            add(it)
+            result.size < 3
+        }
         if (fuzzy && automatic == null && result.size < 3) neighbours(key,next,edits).forEach(::add)
         // Include inflections with the same stem when full-prefix matches run out.
         if (predict && result.size < 3 && key.length in 4..24 && key in rank) {
@@ -713,9 +760,11 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         // Preserve the delimiter for canCorrect when a word immediately follows punctuation.
         val offset = (startOfSentence-1).coerceAtLeast(0)
         val context = stem.substring(offset,end).lowercase()
-        val words = ArrayList<String>()
+        // A word needs at least one code unit plus a separator between
+        // neighbours. Keep offsets only, never cache the editor's text.
+        val spans = IntArray(context.length + 1)
+        var count = 0
         var pos = startOfSentence-offset
-        // Skip separators directly instead of creating a regex MatchResult for each word.
         while (pos < context.length) {
             val code = context.codePointAt(pos)
             val start = pos
@@ -726,9 +775,15 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
                 if (!Character.isLetter(letter)) break
                 pos += Character.charCount(letter)
             }
-            words.add(context.substring(start,pos))
+            spans[count++] = start
+            spans[count++] = pos
         }
-        val last = words.lastIndex
+        val last = count / 2 - 1
+        fun word(i: Int) = context.substring(spans[2*i],spans[2*i+1])
+        fun matches(i: Int, value: String): Boolean {
+            val start = spans[2*i]
+            return spans[2*i+1]-start == value.length && context.regionMatches(start,value,0,value.length)
+        }
         val predictions = localized[language] ?: phrases
         val history = learnedNext
         val learned = history[previous].orEmpty()
@@ -740,23 +795,24 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         val familiar = if (right != null && history.isNotEmpty() && learned.isEmpty() && canCorrect(context,previous))
             history[right] else null
         if (last < 1 && learned.isEmpty()) return Continuations(single,personal = familiar ?: chat.orEmpty())
-        val pair = if (last >= 1) "${words[last-1]} $previous" else ""
-        val triple = if (last >= 2) "${words[last-2]} ${words[last-1]} ${words[last]}" else ""
+        val penultimate = if (last >= 1) word(last-1) else ""
+        val pair = if (last >= 1) "${penultimate} $previous" else ""
+        val triple = if (last >= 2) "${word(last-2)} ${penultimate} $previous" else ""
         // Expand chat spellings only for predictions, never for automatic edits.
         val normalized = if (language == Language.RU && last >= 1 && context.endsWith(pair) &&
             (history.isNotEmpty() || triple !in predictions && pair !in predictions)) {
-            val left = chatBase(words[last-1])
-            if (left == null && right == null) null else "${left ?: words[last-1]} ${right ?: previous}"
+            val left = chatBase(penultimate)
+            if (left == null && right == null) null else "${left ?: penultimate} ${right ?: previous}"
         } else null
         val expanded = if (normalized != null && last >= 2 && context.endsWith(triple))
-            "${words[last-2]} $normalized" else null
+            "${word(last-2)} $normalized" else null
         val conversational = if (normalized != null && triple !in predictions && pair !in predictions)
             expanded?.let { predictions[it] } ?: predictions[normalized] else null
         val result = LinkedHashSet<String>()
         fun repeated(pairMatch: Boolean) {
             for (i in last-1 downTo 0) {
-                if (words[i] != previous || (i > 0 && words[i-1] == words[last-1]) != pairMatch) continue
-                val candidate = words[i+1]
+                if (!matches(i,previous) || (i > 0 && matches(i-1,penultimate)) != pairMatch) continue
+                val candidate = word(i+1)
                 if (candidate.length in 2..32 && sameAlphabet(previous,candidate)) result.add(candidate)
             }
         }
@@ -775,14 +831,14 @@ class LocalDictionary(private val index: WordIndex, private val pairedIndex: Wor
         // A habitual completion may outrank a stock phrase in the strip, but
         // it must not introduce another automatic spelling correction.
         fun exactHabit(key: String) = if (context.endsWith(key) && canCorrect(context,key)) history[key] else null
-        val longest = if (last >= 3 && history.isNotEmpty()) exactHabit("${words[last-3]} $triple") else null
+        val longest = if (last >= 3 && history.isNotEmpty()) exactHabit("${word(last-3)} $triple") else null
         val longer = if (last >= 2) exactHabit(triple) else null
         val shorter = if (last >= 1) exactHabit(pair) else null
         // Case after в/на depends on movement versus location. Only rank
         // suggestions, and never bridge punctuation or an address boundary.
         val places = if (language == Language.RU && last >= 1 && previous in placeForms &&
             context.endsWith(pair) && canCorrect(context,pair)) {
-            val verb = words[last-1]
+            val verb = penultimate
             when (verb) {
                 in motion -> placeForms.getValue(previous).first
                 in location -> placeForms.getValue(previous).second

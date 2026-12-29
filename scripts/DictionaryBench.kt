@@ -14,10 +14,12 @@ private val bean = (ManagementFactory.getThreadMXBean() as? com.sun.management.T
 private inline fun measure(label: String, count: Int, block: (Int) -> Int) {
     val id = Thread.currentThread().id
     val times = LongArray(5)
+    val cpu = LongArray(5)
     var bytes = 0L
     var hash: Int? = null
     repeat(times.size + 2) { run ->
         var checksum = 0
+        val startCpu = bean?.currentThreadCpuTime ?: -1L
         val initial = bean?.getThreadAllocatedBytes(id)
         val elapsed = measureNanoTime {
             repeat(count) { checksum = 31 * checksum + block(it) }
@@ -26,12 +28,13 @@ private inline fun measure(label: String, count: Int, block: (Int) -> Int) {
         check(hash == null || hash == checksum) { "Unstable results for $label" }
         hash = checksum
         if (run >= 2) {
+            if (startCpu >= 0L) cpu[run-2] = (requireNotNull(bean).currentThreadCpuTime - startCpu)/count
             times[run-2] = elapsed/count
             bytes += allocated
         }
     }
     val average = if (bean == null) "n/a" else (bytes/times.size/count).toString()
-    println("$label  bytes/op=$average  ns/op=${times.sorted()[2]}  checksum=$hash")
+    println("$label  bytes/op=$average  ns/op=${times.sorted()[2]}  cpu-ns/op=${cpu.sorted()[2]}  checksum=$hash")
 }
 
 fun main() {
@@ -47,6 +50,16 @@ fun main() {
     ).flatMap { line -> (1..line.length).map { line.take(it) } }
     measure("RU grammar",100_000) { i ->
         phraseSuggestion(messages[i % messages.size])?.replacement?.hashCode() ?: 0
+    }
+    val patterns = List(4) { depth ->
+        (0 until 256).mapTo(linkedSetOf()) { i ->
+            val key = "word" + ('a'+i/26) + ('a'+i%26) + " next".repeat(depth)
+            "${2+i%7}:en:$key:reply"
+        }
+    }
+    measure("learned phrases",200) {
+        val result = continuationIndex(Language.EN,patterns[0],patterns[1],patterns[2],patterns[3])
+        result.hashCode()
     }
     val editor = EditorBuffer()
     val full = "а".repeat(EditorBuffer.LIMIT)
@@ -90,6 +103,8 @@ fun main() {
         measure("$lang hints",3000) { dictionary.suggest(phrases[it % phrases.size],true,true,1).hashCode() }
         val fullContext = phrases.map { (stem.repeat(6) + it).takeLast(EditorBuffer.LIMIT) }
         measure("$lang full context",3000) { dictionary.suggest(fullContext[it % fullContext.size],true,true,1).hashCode() }
+        val continuous = phrases.map { (stem.replace(".","").repeat(6) + it.substringAfterLast('.')).takeLast(EditorBuffer.LIMIT) }
+        measure("$lang continuous",3000) { dictionary.suggest(continuous[it % continuous.size],true,true,1).hashCode() }
         measure("$lang dense",dense.size) { dictionary.glide(dense[it],!lang.latin,"").hashCode() }
         measure("$lang glide",paths.size) { dictionary.glide(paths[it],!lang.latin,"").hashCode() }
     }

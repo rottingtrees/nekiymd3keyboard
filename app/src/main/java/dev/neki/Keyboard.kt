@@ -134,10 +134,8 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         learnedJob = lifecycleScope.launch {
             val (words,pairs,choices) = withContext(Dispatchers.Default) {
                 val words = learnedEntries(state[lang.countsKey()].orEmpty()).filterTo(linkedSetOf(),lang::accepts)
-                val pairs = nextWords(state[learnedPairs].orEmpty(),lang) +
-                    nextWords(state[learnedPhrases].orEmpty(),lang) +
-                    nextWords(state[learnedLongPhrases].orEmpty(),lang) +
-                    nextWords(state[learnedFiveWords].orEmpty(),lang)
+                val pairs = continuationIndex(lang,state[learnedPairs].orEmpty(),state[learnedPhrases].orEmpty(),
+                    state[learnedLongPhrases].orEmpty(),state[learnedFiveWords].orEmpty())
                 val choices = nextWords(state[learnedSwipeChoices].orEmpty(),lang)
                 val typed = nextWords(state[learnedTypedChoices].orEmpty(),lang)
                 if (words.toList() == target.learned.toList() && pairs == target.learnedNext &&
@@ -262,6 +260,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
                 val previous = profile
                 profile = config.profile()
                 if (previous != profile && active) requestRefreshRate()
+                if (old?.pauseIdleBackground != config.pauseIdleBackground) resetBackgroundTimer()
                 if (recording != config.enabled(7)) {
                     recording = config.enabled(7)
                     if (recording) clipboard.addPrimaryClipChangedListener(listener)
@@ -539,6 +538,17 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
 
     override fun onEvaluateFullscreenMode() = false
 
+    // The drawing layer observes this state without rebuilding the key layout.
+    private val paused = mutableStateOf(false)
+    internal val backgroundPaused: State<Boolean> get() = paused
+    private val backgroundTimeout = DeferredWork(handler) { paused.value = true }
+
+    private fun resetBackgroundTimer() {
+        paused.value = false
+        if (active && prefs?.pauseIdleBackground == true) backgroundTimeout.schedule(REFRESH_IDLE_MS)
+        else backgroundTimeout.cancel()
+    }
+
     // Keep one deadline through a burst. Do not query display modes on
     // every pointer sample or leave an elevated rate on an idle IME window.
     private val refreshTimeout = DeferredWork(handler) { setRefreshRate(0f) }
@@ -572,7 +582,14 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     }
 
     internal fun onBoardMotion(event: android.view.MotionEvent) {
-        if (!active || profile != Profile.FAST) return
+        if (!active) return
+        if (profile == Profile.SAVER) {
+            // Board only installs the motion observer for a visible animated background.
+            paused.value = false
+            backgroundTimeout.schedule(REFRESH_IDLE_MS)
+            return
+        }
+        if (profile != Profile.FAST) return
         if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
             // The input window can be unattached at onStartInputView.
             if (!displayReady) return requestRefreshRate()
@@ -603,6 +620,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
             }
         cadence.reset()
         active = true
+        resetBackgroundTimer()
         if (modelJob == null) prefs?.let { select(it,layout.language) }
         requestRefreshRate()
         val collapsed = info.initialSelStart == info.initialSelEnd
@@ -627,6 +645,7 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         selections.discardPending()
         lifecycle.currentState = Lifecycle.State.CREATED
         active = false
+        backgroundTimeout.cancel()
         requestRefreshRate()
         offers = emptyList()
         policy = FieldPolicy.RAW
@@ -652,6 +671,9 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
             indexes.trimToSize(1)
         } else if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
             indexes.evictAll()
+            // Release cache references only. Visible keyboards may still be drawing these assets.
+            Pictures.releaseCache()
+            FontLibrary.releaseCache()
             // Never interrupt an active composition or gesture. When the
             // keyboard is hidden, reload the current model on the next field.
             if (!active) {

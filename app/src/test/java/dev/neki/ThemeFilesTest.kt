@@ -6,6 +6,23 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ThemeFilesTest {
+    @Test fun pauseOnlyVisibleLiveBackgroundInSaver() {
+        val p = mutablePreferencesOf(backgroundMotion to 1)
+        for (profile in Profile.entries) {
+            p[powerMode] = profile.ordinal
+            assertEquals(profile == Profile.SAVER,p.pauseIdleBackground)
+        }
+        p[powerMode] = Profile.SAVER.ordinal
+        for (key in listOf(boardOpacity,backgroundStrength,backgroundMotion)) {
+            val old = p[key]
+            p[key] = 0
+            assertFalse(p.pauseIdleBackground)
+            if (old == null) p.remove(key) else p[key] = old
+        }
+        p[animations] = false
+        assertFalse(p.pauseIdleBackground)
+    }
+
     @Test fun replaceOnlyAfterConfirmingOriginalName() {
         val shelf = mutablePreferencesOf()
         val first = ThemeFiles.encode(mutablePreferencesOf(radius to 20)).toString()

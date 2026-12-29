@@ -4,6 +4,27 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SmartInputTest {
+    @Test fun combinedLearningIndexPreservesLanguageThresholdFrequencyAndTies() {
+        val pairs = linkedSetOf("2:en:good:morning","2:en:good:evening","4:en:good:night",
+            "1:en:good:luck","8:ru:ночь:темна","broken","2:en:incomplete")
+        val longer = setOf("3:en:have a:good","2:en:have a:nice")
+        val result = continuationIndex(Language.EN,pairs,longer,emptySet(),setOf("9:en:have a good old:time"))
+        assertEquals(listOf("night","morning","evening"),result["good"])
+        assertEquals(listOf("good","nice"),result["have a"])
+        assertEquals(listOf("time"),result["have a good old"])
+        assertEquals(3,result.size)
+        assertEquals(mapOf("ночь" to listOf("темна")),continuationIndex(Language.RU,pairs,longer))
+        assertTrue(continuationIndex(Language.EN,emptySet()).isEmpty())
+    }
+
+    @Test fun compactContextHandlesDenseWordsAndSupplementaryCharacters() {
+        val d = LocalDictionary(WordIndex(listOf("hello","there"),LetterLayout(Language.EN)))
+        assertEquals("echo",d.suggest("a ".repeat(65) + "z echo 🙂 z ").words.first())
+        assertEquals("again",d.suggest("😀 we try again they try later we try ").words.first())
+        assertFalse("again" in d.suggest("we try again. they try ").words)
+        assertEquals("again",d.suggest("go again go ").words.first())
+    }
+
     @Test fun durationFormsRespectTeensCaseAndBoundaries() {
         val d = LocalDictionary(WordIndex(listOf("день","час","минуты"),LetterLayout(Language.RU)))
         for ((number,forms) in mapOf(1 to "минуту час день",2 to "минуты часа дня",

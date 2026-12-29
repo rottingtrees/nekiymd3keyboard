@@ -59,6 +59,8 @@ internal fun Context.putAsset(data: ByteArray, type: String, verify: (File) -> U
 object Pictures {
     private val cache = LruCache<String,Bitmap>(1)
 
+    internal fun releaseCache() = cache.evictAll()
+
     fun cached(id: String) = cache.get(id)
     fun load(ctx: Context, id: String): Bitmap? {
         if (!digestId.matches(id)) return null

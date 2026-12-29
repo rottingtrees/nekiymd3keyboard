@@ -32,7 +32,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 @Composable
 fun Board(ime: Keyboard, p: Preferences) {
     BoardFrame(ime,p) { keys,mode ->
-        val monitor = if (p.profile() == Profile.FAST) Modifier.motionEventSpy(ime::onBoardMotion) else Modifier
+        val monitor = if (p.profile() == Profile.FAST || p.pauseIdleBackground) Modifier.motionEventSpy(ime::onBoardMotion) else Modifier
         KeyHost(p,ime.session,monitor) { KeyboardBody(ime,p,keys,mode) }
     }
 }
@@ -179,7 +179,8 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
             }
         }
     }
-    BoardBackground(p,Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 22.dp,topEnd = 22.dp))) {
+    BoardBackground(p,Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 22.dp,topEnd = 22.dp)),
+        paused = ime.backgroundPaused) {
         Box(Modifier.fillMaxWidth().padding(horizontal = inset.dp).padding(top = 3.dp, bottom = bottom),
             contentAlignment = when (hand) {
                 1 -> AbsoluteAlignment.CenterRight

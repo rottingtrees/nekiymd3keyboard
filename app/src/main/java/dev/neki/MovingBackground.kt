@@ -18,12 +18,16 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.*
 import kotlin.math.*
 
+internal val Preferences.pauseIdleBackground get() = profile() == Profile.SAVER &&
+    this[animations] != false && (this[backgroundMotion] ?: 0) != 0 &&
+    (this[backgroundStrength] ?: 35) > 0 && (this[boardOpacity] ?: 100) > 0
+
 internal val backgroundMotion = intPreferencesKey("backgroundMotion")
 internal val backgroundSpeed = intPreferencesKey("backgroundSpeed")
 internal val backgroundStrength = intPreferencesKey("backgroundStrength")
 
 @Composable
-internal fun MovingBackground(p: Preferences, opacity: Float, modifier: Modifier) {
+internal fun MovingBackground(p: Preferences, opacity: Float, modifier: Modifier, paused: State<Boolean>?) {
     val alpha = opacity * (p[backgroundStrength] ?: 35) / 100f
     if (alpha == 0f) return
     val owner = LocalView.current.findViewTreeLifecycleOwner() ?: return
@@ -32,7 +36,9 @@ internal fun MovingBackground(p: Preferences, opacity: Float, modifier: Modifier
     val colors = LocalKeyColors.current
     var phase by remember { mutableFloatStateOf(0f) }
     val frameDelay = if (p.profile() == Profile.SAVER) 64L else 32L
-    LaunchedEffect(owner,speed,frameDelay) {
+    val frozen = paused?.value == true
+    LaunchedEffect(owner,speed,frameDelay,frozen) {
+        if (frozen) return@LaunchedEffect
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             var last = 0L
             while (isActive && android.animation.ValueAnimator.areAnimatorsEnabled()) {

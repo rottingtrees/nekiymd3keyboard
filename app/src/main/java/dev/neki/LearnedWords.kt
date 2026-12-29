@@ -60,11 +60,26 @@ internal fun learnChoice(entries: Set<String>,language: Language,from: String,to
     return learnPair(if (old == null) entries else entries-old,language,from,to)
 }
 
-internal fun nextWords(entries: Set<String>, language: Language): Map<String,List<String>> {
+internal fun nextWords(entries: Set<String>, language: Language): Map<String,List<String>> =
+    continuationIndex(language,entries)
+
+// Each store has a distinct key length (one to four words). Build one
+// lookup table without copying the preceding maps for each extra word.
+internal fun continuationIndex(language: Language,vararg stores: Set<String>): Map<String,List<String>> {
+    if (stores.all { it.isEmpty() }) return emptyMap()
     val prefix = "${language.code}:"
-    return ranked(entries).filter { it.startsWith(prefix) }
-        .map { it.substring(prefix.length) }
-        .groupBy({ it.substringBefore(':') },{ it.substringAfter(':') })
+    val result = LinkedHashMap<String,MutableList<String>>()
+    for (entries in stores) {
+        if (entries.isEmpty()) continue
+        for (record in ranked(entries)) {
+            if (!record.startsWith(prefix)) continue
+            val split = record.indexOf(':',prefix.length)
+            if (split <= prefix.length || split == record.lastIndex) continue
+            val key = record.substring(prefix.length,split)
+            result.getOrPut(key) { ArrayList(1) }.add(record.substring(split+1))
+        }
+    }
+    return result
 }
 
 // Context is constructed only from words completed by the user in this session.
