@@ -135,6 +135,11 @@ public final class KeyboardCheck extends Instrumentation {
             waitFor("corner editor",() -> text("Сверху слева"));
             clickText("Повернуть на 90°");
             waitFor("rotated first corner",() -> text("4 %"));
+            clickText("По рядам");
+            waitFor("linked row",() -> {
+                AccessibilityNodeInfo chip = control("По рядам");
+                return chip != null && (chip.isChecked() || chip.isSelected()) ? chip : null;
+            });
             launch();
             clickText("Оформление");
             clickText("Фон");
@@ -1886,7 +1891,7 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void checkThemeLibrary() {
         launch();
-        clickText("2.4.0");
+        clickText("2.4.1");
         waitFor("change log",() -> text("Что нового"));
         clickText("Проверить подпись APK");
         waitFor("installed certificate",() -> {

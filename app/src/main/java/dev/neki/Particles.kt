@@ -110,7 +110,7 @@ internal val touchEffect = intPreferencesKey("touchEffect")
 internal val touchRadius = intPreferencesKey("touchRadius")
 internal val touchTime = intPreferencesKey("touchTime")
 internal val touchIntensity = intPreferencesKey("touchIntensity")
-internal val touchNames = listOf("Выкл.","Рябь","Лучи")
+internal val touchNames = listOf("Выкл.","Рябь","Лучи","Орбита","Ромбы")
 internal val Preferences.hasParticles get() = this[particles] == true && (this[particleOpacity] ?: 100) > 0
 internal val Preferences.hasReaction get() = (this[touchEffect] ?: 0) > 0 && (this[touchIntensity] ?: 65) > 0
 
@@ -124,7 +124,7 @@ internal fun Preferences.particleSettings() = listOf(
     this[particleSpeed],this[particleCount],this[particleSize],this[particleMotion],
     this[particleGravity],this[particleSpin],this[particleOpacity],this[particlePalette],
     this[particleSpread],this[particleWind],this[particleFade],
-    this[touchEffect],this[touchRadius],this[touchTime],this[touchIntensity]
+    this[powerMode],this[touchEffect],this[touchRadius],this[touchTime],this[touchIntensity]
 )
 
 private class Speck {
@@ -137,7 +137,16 @@ private class Speck {
     var scale = 1f
 }
 
-// One reusable pool per visible keyboard. The frame clock sleeps between bursts.
+private fun DrawScope.diamond(center: Offset, radius: Float, color: Color, alpha: Float, width: Float) {
+    val x = Offset(radius,0f)
+    val y = Offset(0f,radius)
+    drawLine(color,center - x,center - y,width,StrokeCap.Round,alpha = alpha)
+    drawLine(color,center - y,center + x,width,StrokeCap.Round,alpha = alpha)
+    drawLine(color,center + x,center + y,width,StrokeCap.Round,alpha = alpha)
+    drawLine(color,center + y,center - x,width,StrokeCap.Round,alpha = alpha)
+}
+
+// The frame clock sleeps between bursts.
 internal class Burst(val prefs: Preferences) {
     private var colorIndex = 0
     private val wake = Channel<Unit>(Channel.CONFLATED)
@@ -155,13 +164,15 @@ internal class Burst(val prefs: Preferences) {
     private val spread = (prefs[particleSpread] ?: 100) / 100f
     private val wind = (prefs[particleWind] ?: 0).toFloat()
     private val fade = 100f / (prefs[particleFade] ?: 50)
-    private val count = if (prefs.hasParticles) prefs[particleCount] ?: 6 else 0
+    private val saver = prefs.profile() == Profile.SAVER
+    private val count = burstCount(if (prefs.hasParticles) prefs[particleCount] ?: 6 else 0,saver)
     private val pulseTime = (prefs[touchTime] ?: 420).toLong()
     private val pulses = if (prefs.hasReaction) ParticlePool(pulseTime,20,::Pulse) else null
     private val lifetime = maxOf(if (count > 0) duration else 0L, if (pulses != null) pulseTime else 0L)
     private val pulseRadius = (prefs[touchRadius] ?: 76).dp
     private val intensity = (prefs[touchIntensity] ?: 65) / 100f
-    private val rays = if (prefs[touchEffect] == 2) Array(10) {
+    private val effect = prefs[touchEffect]
+    private val rays = if (effect == 2) Array(10) {
         val angle = it * PI.toFloat() / 5f
         Offset(cos(angle),sin(angle))
     } else null
@@ -222,7 +233,10 @@ internal class Burst(val prefs: Preferences) {
                 // A pause may have interrupted a burst after consuming its wake signal.
                 clock = SystemClock.uptimeMillis()
                 while (isActive) {
-                    while (clock < until) withFrameNanos { clock = SystemClock.uptimeMillis() }
+                    while (clock < until) {
+                        withFrameNanos { clock = SystemClock.uptimeMillis() }
+                        if (saver && clock < until) delay(minOf(24L,until - clock))
+                    }
                     wake.receive()
                 }
             }
@@ -241,11 +255,28 @@ internal class Burst(val prefs: Preferences) {
                     val alpha = intensity * (1f - t)
                     val radius = reach * (.1f + .9f * t * (2f - t))
                     val center = pulse.origin
-                    if (rays == null) {
-                        drawCircle(c.enter,radius,center,alpha,style = ring)
-                        drawCircle(c.enter,radius * .72f,center,alpha * .45f,style = ring)
-                    } else {
-                        for (ray in rays) {
+                    when {
+                        effect == 3 -> {
+                            val angle = t * 4.7f
+                            val x = radius * cos(angle)
+                            val y = radius * sin(angle)
+                            val a = Offset(x,y)
+                            val b = Offset(-y,x)
+                            val dot = ring.width * (2.2f - t)
+                            drawCircle(c.enter,dot,center + a,alpha)
+                            drawCircle(c.enter,dot,center - a,alpha)
+                            drawCircle(c.ink,dot * .7f,center + b,alpha)
+                            drawCircle(c.ink,dot * .7f,center - b,alpha)
+                        }
+                        effect == 4 -> {
+                            diamond(center,radius,c.enter,alpha,ring.width)
+                            diamond(center,radius * .6f,c.ink,alpha * .6f,ring.width)
+                        }
+                        rays == null -> {
+                            drawCircle(c.enter,radius,center,alpha,style = ring)
+                            drawCircle(c.enter,radius * .72f,center,alpha * .45f,style = ring)
+                        }
+                        else -> for (ray in rays) {
                             val end = ray * radius
                             drawLine(c.enter,center + end * (.55f + .45f*t),center + end,
                                 ring.width,StrokeCap.Round,alpha = alpha)

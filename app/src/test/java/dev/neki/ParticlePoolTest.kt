@@ -4,6 +4,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ParticlePoolTest {
+    @Test fun saverCapsOnlyLargeBurstsAndKeepsDisabledParticlesOff() {
+        for (count in 0..16) {
+            assertEquals(count,burstCount(count,false))
+            assertEquals(if (count <= 4) count else 4,burstCount(count,true))
+        }
+    }
+
     @Test fun growthPreservesWrappedBirthOrder() {
         var made = 0
         val pool = ParticlePool(64,70) { ++made }

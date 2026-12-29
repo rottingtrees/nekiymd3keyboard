@@ -61,3 +61,5 @@ internal fun particleAxis(start: Float, delta: Float, extent: Float, radius: Flo
     val distance = room - tail*tail/(tail+excess)
     return if (delta < 0f) origin-distance else origin+distance
 }
+
+internal fun burstCount(requested: Int, saver: Boolean) = if (saver) minOf(4,requested) else requested

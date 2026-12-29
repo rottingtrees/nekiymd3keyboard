@@ -74,6 +74,45 @@ class ThemeFilesTest {
         assertEquals(10,defaults[cutCorners])
     }
 
+    @Test fun linkedEditsOnlyChangeTheChosenCorners() {
+        val groups = mapOf(
+            CornerGroup.SINGLE to listOf(1,2,4,8),
+            CornerGroup.ROW to listOf(3,3,12,12),
+            CornerGroup.COLUMN to listOf(9,6,6,9),
+            CornerGroup.DIAGONAL to listOf(5,10,5,10),
+            CornerGroup.ALL to listOf(15,15,15,15)
+        )
+        for ((group,masks) in groups) for (i in corners.indices) {
+            val values = mutablePreferencesOf(shapeKey to CUSTOM_SHAPE,cornerType to 2)
+            values[corners[i]] = 49
+            values.linkSize(i,group)
+            for (index in corners.indices) {
+                if (masks[i] and (1 shl index) != 0) assertEquals(49,values[corners[index]])
+                else assertNull(values[corners[index]])
+            }
+            values.setCornerCut(i,group,true)
+            assertEquals(5 or masks[i],values[cutCorners])
+            values.setCornerCut(i,group,false)
+            assertEquals(5 and masks[i].inv(),values[cutCorners])
+            assertEquals(values,ThemeFiles.decode(ThemeFiles.encode(values)))
+        }
+    }
+
+    @Test fun newEffectsSurviveExportAndRefreshWhenSwitchingPowerModes() {
+        assertEquals(listOf("Выкл.","Рябь","Лучи","Орбита","Ромбы"),touchNames)
+        for (effect in 3..4) {
+            val data = mutablePreferencesOf(touchEffect to effect,particleCount to 16,particles to true)
+            val settings = data.particleSettings()
+            data[powerMode] = Profile.SAVER.ordinal
+            assertNotEquals(settings,data.particleSettings())
+            val restored = ThemeFiles.decode(ThemeFiles.encode(data))
+            assertEquals(effect,restored[touchEffect])
+            assertEquals(16,restored[particleCount])
+            assertNull(restored[powerMode])
+            assertTrue(restored.hasReaction)
+        }
+    }
+
     @Test fun templatesRemainEditableAndPortable() {
         val data = mutablePreferencesOf(shapeKey to CUSTOM_SHAPE, radius to 27)
         for (template in CornerTemplate.entries) {

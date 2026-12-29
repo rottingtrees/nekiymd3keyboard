@@ -33,11 +33,34 @@ internal enum class CornerTransform(val source: List<Int>) {
     FLIP_VERTICAL(listOf(3,2,1,0))
 }
 
+// Grouping is an editing tool. Only the resulting four corners belong to the theme.
+internal enum class CornerGroup(val title: String, private val partner: Int) {
+    SINGLE("По одному",0), ROW("По рядам",1), COLUMN("По столбцам",3),
+    DIAGONAL("По диагонали",2), ALL("Все вместе",0);
+
+    fun mask(i: Int) = if (this == ALL) 15 else (1 shl i) or (1 shl (i xor partner))
+}
+
+internal fun MutablePreferences.linkSize(i: Int, group: CornerGroup) {
+    val value = this[corners[i]] ?: cornerDefaults[i]
+    val mask = group.mask(i)
+    corners.forEachIndexed { index,key -> if (mask and (1 shl index) != 0) this[key] = value }
+}
+
+internal fun MutablePreferences.setCornerCut(i: Int, group: CornerGroup, cut: Boolean) {
+    val old = this[cutCorners] ?: 5
+    val mask = group.mask(i)
+    this[cutCorners] = if (cut) old or mask else old and mask.inv()
+}
+
 // Templates expand to ordinary corner values so old theme files stay compatible.
 internal enum class CornerTemplate(val title: String, val sizes: List<Int>, val cuts: Int) {
     PILLOW("Подушечка",listOf(35,35,35,35),0),
     DIAGONAL("Диагональ",listOf(42,12,42,12),5),
-    TAG("Ярлык",listOf(10,32,32,10),6)
+    TAG("Ярлык",listOf(10,32,32,10),6),
+    ARCH("Окошко",listOf(50,50,8,8),12),
+    SHARD("Осколок",listOf(36,6,36,6),10),
+    TICKET("Талон",listOf(22,22,22,22),15)
 }
 
 internal fun MutablePreferences.applyCorners(template: CornerTemplate) {

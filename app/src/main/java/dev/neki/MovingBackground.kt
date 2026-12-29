@@ -31,7 +31,8 @@ internal fun MovingBackground(p: Preferences, opacity: Float, modifier: Modifier
     val effect = p[backgroundMotion]
     val colors = LocalKeyColors.current
     var phase by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(owner,speed) {
+    val frameDelay = if (p.profile() == Profile.SAVER) 64L else 32L
+    LaunchedEffect(owner,speed,frameDelay) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             var last = 0L
             while (isActive && android.animation.ValueAnimator.areAnimatorsEnabled()) {
@@ -39,7 +40,7 @@ internal fun MovingBackground(p: Preferences, opacity: Float, modifier: Modifier
                     if (last != 0L) phase = (phase + (now-last)*speed/16_000_000_000f) % 1f
                     last = now
                 }
-                delay(32)
+                delay(frameDelay)
             }
         }
     }

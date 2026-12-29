@@ -139,14 +139,17 @@ fun Editor.KeyEditor() {
             }
         }
         if (chosen == CUSTOM_SHAPE) {
+            var group by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(CornerGroup.SINGLE) }
+            SectionTitle("Связать углы")
+            Options(CornerGroup.entries.map { it.title },group.ordinal) { group = CornerGroup.entries[it] }
             Options(listOf("Скругление","Срез","Смешать"),p[cornerType] ?: 0) { save(cornerType,it) }
             listOf("Сверху слева","Сверху справа","Снизу справа","Снизу слева").forEachIndexed { i,title ->
-                Slide(title,corners[i],cornerDefaults[i],0..50,"%")
+                Slide(title,corners[i],cornerDefaults[i],0..50,"%") { linkSize(i,group) }
                 if (p[cornerType] == 2) {
                     val mask = p[cutCorners] ?: 5
                     val bit = 1 shl i
                     Options(listOf("Дуга","Срез"),if (mask and bit == 0) 0 else 1) { choice ->
-                        save(cutCorners,if (choice == 0) mask and bit.inv() else mask or bit)
+                        change { setCornerCut(i,group,choice == 1) }
                     }
                 }
             }
@@ -277,7 +280,7 @@ fun Editor.PerformancePage() {
                 Column(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(option.title,style = MaterialTheme.typography.titleMedium,fontWeight = FontWeight.Bold)
                     Text(when (option) {
-                        Profile.SAVER -> "Реже обновляет подсказки и сверяет текст с редактором."
+                        Profile.SAVER -> "Реже обновляет подсказки, сверяет текст с редактором и перерисовывает эффекты. До четырёх частиц за нажатие."
                         Profile.NORMAL -> "Без свайп-ввода касание центра буквы без альтернатив сразу вводит её. Быстрые подсказки. Частоту экрана выбирает система."
                         Profile.FAST -> "Без свайп-ввода касание центра буквы без альтернатив сразу вводит её. Чаще обновляет подсказки при быстром наборе и запрашивает максимальную частоту экрана на время ввода. Через 3 секунды без касаний частоту снова выбирает система."
                     },style = MaterialTheme.typography.bodyMedium)
