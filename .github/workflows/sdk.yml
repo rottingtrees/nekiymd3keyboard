@@ -1,0 +1,35 @@
+name: Compare online APKs
+on:
+  push:
+    branches: [analysis/2.5.9-sdk]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          gh api repos/rottingtrees/nekiymd3keyboard/actions/artifacts/18223781707/zip > before.apk
+          gh api repos/rottingtrees/nekiymd3keyboard/actions/artifacts/18233700392/zip > after.apk
+          sha256sum *.apk
+          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" apk compare before.apk after.apk > compare.txt
+          head -16 compare.txt
+          python3 - <<'PY'
+          import zipfile, collections, os
+          for path in ['before.apk','after.apk']:
+              sizes=collections.Counter()
+              for f in zipfile.ZipFile(path).infolist():
+                  name=f.filename
+                  key='DEX' if name.endswith('.dex') else '/'.join(name.split('/')[:2]) if name.startswith('lib/') else 'res' if name.startswith(('res/','resources.arsc')) else 'assets' if name.startswith('assets/') else 'other'
+                  sizes[key]+=f.compress_size
+              print('APK bytes',path,dict(sizes),os.stat(path).st_size-sum(sizes.values()))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk-compare
+          path: compare.txt
+
