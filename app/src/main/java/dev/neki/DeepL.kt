@@ -25,7 +25,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import javax.net.ssl.HttpsURLConnection
 
-internal val onlineBuild get() = BuildConfig.BUILD_TYPE == "online"
+internal val onlineBuild get() = BuildConfig.BUILD_TYPE == "online" || BuildConfig.BUILD_TYPE == "arm64"
 
 private object Token {
     private const val alias = "neki.deepl"

@@ -175,7 +175,11 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
         else -> p[height] ?: DEFAULT_ROW_HEIGHT
     }
     // Keep the search keys stationary as results arrive and respect the IME height cap.
-    val resultsHeight = if ((symbols || searchable) && search)
+    val translating = catalog == "translate"
+    val inlineTranslation = translating && search && translationPage == null
+    val resultsHeight = if (inlineTranslation)
+        (available - 30*rowCount).coerceIn(62f,148f).dp
+    else if ((symbols || searchable) && search)
         (available - 30*rowCount).coerceIn(40f,if (wide) 48f else 96f).dp else 0.dp
     val size = minOf(desired,((available-resultsHeight.value)/rowCount).toInt().coerceAtLeast(
         if (resultsHeight > 0.dp) 26 else 30)).dp
@@ -281,6 +285,12 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                         choose = { group = it; query = ""; panel = catalog },
                         search = ::startSearch,clear = { query = "" },
                         rootBack = ::back,fromTools = fromTools)
+                } else if (translating) key(ime.session) {
+                    val height = barHeight + if (inlineTranslation) resultsHeight else size * rowCount
+                    PanelSurface(height) {
+                        TranslationPanel(ime,p,height,translationPage,{ translationPage = it },query,{ query = it },
+                            search,::startSearch,::back,if (fromTools) "К инструментам" else "К буквам",::closePanel)
+                    }
                 } else if (editing != null) {
                     PanelBar(barHeight,editing.label,{ editing.cancel(query,::finishDraft) },"Отменить шаблон") {
                         if (!editing.discard) PanelChip("Сохранить",active = true) { editing.save(ime,query,::finishDraft) }
@@ -290,7 +300,6 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                         "tools" -> "Инструменты"
                         "fonts" -> "Ввести фразу"
                         "clips" -> "Поиск в буфере"
-                        "translate" -> if (search) "Введите текст" else "Переводчик"
                         "macros" -> "Поиск шаблонов"
                         else -> Tool.entries.firstOrNull { it.id == catalog }?.title.orEmpty()
                     }
@@ -356,16 +365,11 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                             }
                         }
                     }
-                    when (panel) {
+                    when (if (translating && translationPage != null) "translate" else panel) {
                         "themes" -> PanelSurface(area) {
                             QuickThemes(ime,p,area,::closePanel)
                         }
-                        "translate" -> key(ime.session) { PanelSurface(area) {
-                            TranslationPanel(ime,p,area,translationPage,{ translationPage = it },query,{ query = it },::startSearch) {
-                                query = ""
-                                panel = ""
-                            }
-                        } }
+                        "translate" -> Unit
                         "edit" -> PanelSurface(area) {
                             TextTools(ime,area)
                         }

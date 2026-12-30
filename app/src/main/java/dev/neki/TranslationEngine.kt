@@ -6,7 +6,7 @@ internal enum class Engine(val title: String) {
     ML("Google ML Kit (офлайн)"), SYSTEM("Система"), DEEPL("DeepL")
 }
 
-internal enum class TranslationPage { SOURCE, TARGET, PACKAGES }
+internal enum class TranslationPage { SOURCE, TARGET, PACKAGES, ENGINES, INFO, ACTIONS }
 
 // Stable text languages supported by the existing DeepL integration.
 internal val deepLanguages = "ar bg cs da de el en es et fi fr hu id it ja ko lt lv nb nl pl pt ro ru sk sl sv tr uk zh".split(" ").toSet()
@@ -41,6 +41,7 @@ internal data class Direction(val from: String,val to: String) {
 
 internal interface ModelProvider {
     val badge: Int? get() = null
+    val darkBadge: Int? get() = badge
     fun errorCode(error: Throwable): Int? = null
     val languages: Set<String>
     suspend fun installed(): Set<String>

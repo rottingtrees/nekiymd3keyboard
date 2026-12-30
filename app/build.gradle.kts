@@ -12,8 +12,8 @@ android {
         applicationId = "dev.neki"
         minSdk = 26
         targetSdk = 35
-        versionCode = 99
-        versionName = "2.5.8"
+        versionCode = 100
+        versionName = "2.5.9"
         testInstrumentationRunner = "dev.neki.test.KeyboardCheck"
     }
     buildTypes {
@@ -28,7 +28,13 @@ android {
             initWith(getByName("release"))
             matchingFallbacks += "release"
         }
+        create("arm64") {
+            initWith(getByName("online"))
+            matchingFallbacks += "release"
+            ndk.abiFilters.add("arm64-v8a")
+        }
     }
+    sourceSets.getByName("arm64").setRoot("src/online")
     // Only the opt-in network variant compiles the ML Kit provider.
     listOf("debug","release").forEach {
         sourceSets.getByName(it).java.srcDir("src/offline/java")
@@ -45,7 +51,7 @@ android {
 }
 
 dependencies {
-    add("onlineImplementation","com.google.mlkit:translate:17.0.3")
+    for (variant in listOf("online","arm64")) add(variant+"Implementation","com.google.mlkit:translate:17.0.3")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("androidx.documentfile:documentfile:1.0.1")
     testImplementation("junit:junit:4.13.2")

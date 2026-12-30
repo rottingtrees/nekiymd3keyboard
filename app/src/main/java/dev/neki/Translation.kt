@@ -14,6 +14,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.*
@@ -90,9 +94,11 @@ private fun Keyboard.copyTranslation(text: String) {
 
 @Composable
 internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,page: TranslationPage?,
-    navigate: (TranslationPage?) -> Unit,input: String,setInput: (String) -> Unit,edit: () -> Unit,close: () -> Unit) {
+    navigate: (TranslationPage?) -> Unit,input: String,setInput: (String) -> Unit,
+    typing: Boolean,edit: () -> Unit,back: () -> Unit,exitLabel: String,close: () -> Unit) {
     if (!ime.allowHistory) {
-        Box(Modifier.fillMaxWidth().height(area),contentAlignment = Alignment.Center) {
+        Column {
+            PanelIcon(R.drawable.ic_back,exitLabel,click = back)
             Text("В защищённом поле и инкогнито перевод отключён")
         }
         return
@@ -101,7 +107,7 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,page: Transl
     val engines = if (onlineBuild) Engine.entries.toList() else listOf(Engine.SYSTEM)
     var engine by remember(session) { mutableStateOf(engines.find { it.name == p[engineKey] } ?: engines.first()) }
     val manager = if (engine == Engine.ML) packages else null
-    LaunchedEffect(manager,page) { manager?.refresh() }
+    LaunchedEffect(manager) { manager?.refresh() }
     val system by rememberLoaded<Set<Direction>?>(null,engine) {
         if (engine != Engine.SYSTEM || Build.VERSION.SDK_INT < 31) emptySet() else try {
             ime.systemDirections()
@@ -124,9 +130,9 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,page: Transl
     val installed = manager?.state?.collectAsState()?.value
     val missing = if (engine == Engine.ML && available.isNotEmpty()) pair.required() - installed?.installed.orEmpty() else emptySet()
     val scope = rememberCoroutineScope()
-    var job by remember(session) { mutableStateOf<Job?>(null) }
+    var job by remember(session,input,engine,pair) { mutableStateOf<Job?>(null) }
     var result by remember(session,engine,pair,input) { mutableStateOf("") }
-    var showTerms by remember(engine) { mutableStateOf(false) }
+    DisposableEffect(input,engine,pair) { onDispose { job?.cancel() } }
     var notice by remember(session,engine,pair,input) { mutableStateOf("") }
     fun valid() = ime.allowHistory && ime.session == session && ime.isInputViewShown
     fun stop() { job?.cancel(); job = null }
@@ -171,14 +177,94 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,page: Transl
         }
         job?.start()
     }
-    Column(Modifier.fillMaxWidth().height(area).padding(horizontal = 6.dp),verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    val c = LocalKeyColors.current
+    val ink = c.board.ink()
+    val highlight = lerp(c.key,c.action,.28f)
+    val dark = c.board.luminance() < .32f
+    val badge = if (engine != Engine.ML || result.isEmpty()) null else if (dark) modelProvider?.darkBadge else modelProvider?.badge
+    val hint = when {
+        notice.isNotEmpty() -> notice
+        job != null -> "Переводим…"
+        engine == Engine.SYSTEM && Build.VERSION.SDK_INT < 31 -> "Системный перевод доступен с Android 12."
+        engine == Engine.SYSTEM && system?.isEmpty() == true -> "Нет доступных системных языковых пар"
+        engine == Engine.ML && available.isEmpty() -> modelFailure
+        engine == Engine.ML && installed?.busy != null -> installed.message
+        missing.isNotEmpty() -> "Нужны пакеты: " + missing.joinToString { languageTitle(it) }
+        engine == Engine.DEEPL -> "Отправка в DeepL только по нажатию"
+        else -> "Перевод"
+    }
+    LaunchedEffect(input,engine,pair,typing,page,missing) {
+        if (typing && page == null && engine == Engine.ML && missing.isEmpty() &&
+            input.isNotBlank() && result.isEmpty()) {
+            delay(450)
+            translate()
+        }
+    }
+    fun selectedText() {
+        if (!valid()) return
+        val selected = ime.currentInputConnection?.getSelectedText(0)?.toString()
+        if (selected.isNullOrBlank()) notice = "Сначала выделите текст в приложении"
+        else { stop(); setInput(selected); notice = "" }
+    }
+    fun insert() { if (valid() && result.isNotEmpty() && ime.send(result)) close() }
+    fun more(next: TranslationPage) { stop(); navigate(next) }
+    Column(Modifier.fillMaxWidth().height(area).padding(horizontal = 5.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        if (page != null) {
+            PanelBar(36.dp,when (page) {
+                TranslationPage.PACKAGES -> "Языковые пакеты"
+                TranslationPage.SOURCE -> "Исходный язык"
+                TranslationPage.TARGET -> "Язык перевода"
+                TranslationPage.ENGINES -> "Движок перевода"
+                TranslationPage.ACTIONS -> "Действия"
+                TranslationPage.INFO -> "О машинном переводе"
+            },back,"К переводчику")
+        }
+        if (page == TranslationPage.INFO) {
+            Text("Перевод может содержать ошибки.\nTHIS SERVICE MAY CONTAIN TRANSLATIONS POWERED BY GOOGLE. GOOGLE DISCLAIMS ALL WARRANTIES RELATED TO THE TRANSLATIONS, EXPRESS OR IMPLIED, INCLUDING ANY WARRANTIES OF ACCURACY, RELIABILITY, AND ANY IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.",
+                Modifier.verticalScroll(rememberScrollState()),style = MaterialTheme.typography.bodySmall)
+            return@Column
+        }
+        if (page == TranslationPage.ENGINES) {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                engines.forEach { option ->
+                    PanelChip(option.title,Modifier.fillMaxWidth(),option == engine) {
+                        engine = option
+                        ime.boardSetting(engineKey,option.name)
+                        navigate(null)
+                    }
+                }
+            }
+            return@Column
+        }
+        if (page == TranslationPage.ACTIONS) {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                PanelChip("Из выделения",Modifier.fillMaxWidth()) { navigate(null); selectedText() }
+                if (input.isNotEmpty()) {
+                    PanelChip("Копировать оригинал",Modifier.fillMaxWidth()) { if (valid()) ime.copyTranslation(input); navigate(null) }
+                    PanelChip("Очистить",Modifier.fillMaxWidth()) { setInput(""); navigate(null) }
+                }
+                if (result.isNotEmpty()) PanelChip("Копировать",Modifier.fillMaxWidth()) { if (valid()) ime.copyTranslation(result); navigate(null) }
+            if (input.isNotBlank() && input.length <= 32000) PanelChip("В другое приложение") {
+                if (valid()) {
+                    val intent = Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain")
+                        .putExtra(Intent.EXTRA_PROCESS_TEXT,input).putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY,true)
+                    try {
+                        ime.startActivity(Intent.createChooser(intent,"Передать текст переводчику")
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    } catch (_: RuntimeException) { notice = "Не удалось открыть другое приложение" }
+                }
+            }
+
+            }
+            return@Column
+        }
         if (page == TranslationPage.PACKAGES && manager != null) {
             PackageManagerPanel(manager,available,pair)
             return@Column
         }
         if (page == TranslationPage.SOURCE || page == TranslationPage.TARGET) {
             val source = page == TranslationPage.SOURCE
-            PanelSection(if (source) "Исходный язык" else "Язык перевода")
             val choices = remember(available,source,pair) {
                 (if (engine != Engine.SYSTEM) available else if (source) system.orEmpty().map { it.from }
                 else system.orEmpty().filter { it.from == pair.from }.map { it.to })
@@ -195,98 +281,89 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,page: Transl
             }
             return@Column
         }
-        if (onlineBuild) Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            engines.forEach { option ->
-                PanelChip(option.title,active = option == engine) {
-                    stop()
-                    engine = option
-                    ime.boardSetting(engineKey,option.name)
-                }
-            }
+        Row(verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            PanelIcon(R.drawable.ic_back,if (typing) "Назад к панели" else exitLabel,click = back)
+            if (available.isNotEmpty()) {
+                PanelChip(languageTitle(pair.from)+"  ⌄",Modifier.weight(1f)) { more(TranslationPage.SOURCE) }
+                if (engine != Engine.SYSTEM || pair.swap() in system.orEmpty())
+                    PanelChip("⇄",description = "Сменить направление",modifier = Modifier.width(36.dp)) { change(pair.swap()) }
+                PanelChip(languageTitle(pair.to)+"  ⌄",Modifier.weight(1f)) { more(TranslationPage.TARGET) }
+            } else Text("Переводчик",Modifier.weight(1f),color = ink)
+            PanelChip("⋮",Modifier.width(32.dp),description = "Действия перевода") { more(TranslationPage.ACTIONS) }
         }
-        if (available.isNotEmpty()) Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
-            PanelChip(languageTitle(pair.from),Modifier.weight(1f)) { stop(); navigate(TranslationPage.SOURCE) }
-            if (engine != Engine.SYSTEM || pair.swap() in system.orEmpty())
-                PanelChip("⇄",description = "Сменить направление") { change(pair.swap()) }
-            PanelChip(languageTitle(pair.to),Modifier.weight(1f)) { stop(); navigate(TranslationPage.TARGET) }
-            if (manager != null) PanelChip("Пакеты") { stop(); navigate(TranslationPage.PACKAGES) }
-        }
-        if (job != null) LinearProgressIndicator(Modifier.fillMaxWidth())
-        val scroll = rememberScrollState()
-        LaunchedEffect(result,notice,engine) { scroll.scrollTo(0) }
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)) {
-            if (result.isNotEmpty()) {
-                Surface(Modifier.fillMaxWidth(),shape = RoundedCornerShape(14.dp),color = MaterialTheme.colorScheme.secondaryContainer) {
-                    Column(Modifier.padding(8.dp)) {
-                        if (engine == Engine.ML) modelProvider?.badge?.let { badge ->
-                            Image(androidx.compose.ui.res.painterResource(badge),"Powered by Google Translate",
-                                Modifier.background(androidx.compose.ui.graphics.Color.White).clickable {
-                                    try {
-                                        ime.startActivity(Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://translate.google.com/"))
-                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                                    } catch (_: RuntimeException) { notice = "Не удалось открыть Google Translate" }
-                                }.padding(4.dp))
-                        }
-                        Text(result)
-                        if (engine == Engine.ML) {
-                            TextButton({ showTerms = !showTerms }) { Text("О машинном переводе") }
-                            if (showTerms) Text("Перевод может содержать ошибки.\nTHIS SERVICE MAY CONTAIN TRANSLATIONS POWERED BY GOOGLE. GOOGLE DISCLAIMS ALL WARRANTIES RELATED TO THE TRANSLATIONS, EXPRESS OR IMPLIED, INCLUDING ANY WARRANTIES OF ACCURACY, RELIABILITY, AND ANY IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.",
-                                style = MaterialTheme.typography.bodySmall)
-                        }
+        // Retain the keys even at the smallest floating/landscape height.
+        val compact = area < 190.dp
+        Column(Modifier.weight(1f).then(if (compact) Modifier.verticalScroll(rememberScrollState()).height(156.dp) else Modifier),
+            verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            if (onlineBuild) Surface(shape = RoundedCornerShape(18.dp),color = lerp(c.board,c.key,.65f),contentColor = c.ink) {
+                Row(Modifier.fillMaxWidth().height(31.dp),verticalAlignment = Alignment.CenterVertically) {
+                    Text(engine.title+"  ⌄",Modifier.weight(1f).clickable { more(TranslationPage.ENGINES) }
+                        .semantics { contentDescription = engine.title }.padding(horizontal = 10.dp,vertical = 5.dp),
+                        style = MaterialTheme.typography.labelMedium,maxLines = 1,overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    if (manager != null) {
+                        VerticalDivider(Modifier.height(16.dp))
+                        Text("Пакеты",Modifier.clickable { more(TranslationPage.PACKAGES) }.padding(horizontal = 12.dp,vertical = 5.dp),
+                            style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
-            if (notice.isNotEmpty()) Text(notice,style = MaterialTheme.typography.bodySmall)
-            Surface(onClick = { stop(); edit() },shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,modifier = Modifier.fillMaxWidth()) {
-                Text(input.ifEmpty { "Ввести текст" },Modifier.padding(8.dp))
+            val sourceScroll = rememberScrollState()
+            LaunchedEffect(input,typing,sourceScroll.maxValue) {
+                if (typing) sourceScroll.scrollTo(sourceScroll.maxValue)
             }
-            val hint = when {
-                engine == Engine.SYSTEM && Build.VERSION.SDK_INT < 31 -> "Для системного перевода нужен Android 12 или новее."
-                engine == Engine.SYSTEM && system?.isEmpty() == true -> "Система не сообщила о доступных языковых парах."
-                engine == Engine.ML && available.isEmpty() -> modelFailure
-                engine == Engine.ML && installed?.busy != null -> installed.message
-                missing.isNotEmpty() -> "Нужны пакеты: " + missing.joinToString { languageTitle(it) }
-                engine == Engine.DEEPL -> "Текст будет отправлен в DeepL только по нажатию."
-                else -> ""
-            }
-            if (hint.isNotEmpty()) Text(hint,style = MaterialTheme.typography.bodySmall)
-        }
-        Row(Modifier.horizontalScroll(rememberScrollState()),verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (job != null) {
-                PanelChip("Отмена",click = ::stop)
-                return@Row
-            }
-            if (result.isNotEmpty()) {
-                PanelChip("Вставить перевод",active = true) { if (valid() && ime.send(result)) close() }
-                PanelChip("Копировать") { if (valid()) ime.copyTranslation(result) }
-            } else if (missing.isNotEmpty()) {
-                PanelChip("Управление пакетами",active = true) { navigate(TranslationPage.PACKAGES) }
-            } else if (available.isNotEmpty()) {
-                PanelChip(when (engine) {
-                    Engine.ML -> "Перевести с Google"
-                    Engine.DEEPL -> "Отправить в DeepL"
-                    Engine.SYSTEM -> "Перевести"
-                },active = input.isNotBlank(),click = ::translate)
-            }
-            PanelChip("Из выделения") {
-                if (valid()) {
-                    val selected = ime.currentInputConnection?.getSelectedText(0)?.toString()
-                    if (selected.isNullOrBlank()) notice = "Сначала выделите текст в приложении"
-                    else { setInput(selected); notice = "" }
+            Surface(Modifier.fillMaxWidth().weight(1f),shape = RoundedCornerShape(18.dp,18.dp,7.dp,7.dp),
+                color = c.key,contentColor = c.ink) {
+                Row(Modifier.padding(horizontal = 6.dp),verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).fillMaxHeight().clickable(enabled = !typing) { stop(); edit() }
+                        .padding(horizontal = 5.dp,vertical = 2.dp),verticalArrangement = Arrangement.Center) {
+                        if (!compact) Text("Оригинал",style = MaterialTheme.typography.labelSmall,color = c.ink.copy(alpha = .76f))
+                        Text(input.ifEmpty { "Ввести текст" },Modifier.verticalScroll(sourceScroll),
+                            style = MaterialTheme.typography.bodyMedium)
+                    }
+                    if (!typing) PanelIcon(R.drawable.ic_edit,"Редактировать оригинал") { stop(); edit() }
+                    if (!typing && input.isNotEmpty() && area >= 215.dp)
+                        PanelIcon(R.drawable.ic_clipboard,"Копировать оригинал") { if (valid()) ime.copyTranslation(input) }
+                    if (input.isNotEmpty()) PanelIcon(R.drawable.ic_close,if (typing) "Очистить поиск" else "Очистить оригинал") {
+                        stop(); setInput("")
+                    }
                 }
             }
-            if (input.isNotEmpty()) PanelChip("Очистить") { setInput("") }
-            if (input.isNotBlank() && input.length <= 32000) PanelChip("В другое приложение") {
-                if (valid()) {
-                    val intent = Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain")
-                        .putExtra(Intent.EXTRA_PROCESS_TEXT,input).putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY,true)
-                    try {
-                        ime.startActivity(Intent.createChooser(intent,"Передать текст переводчику")
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    } catch (_: RuntimeException) { notice = "Не удалось открыть другое приложение" }
+            Surface(Modifier.fillMaxWidth().weight(if (typing) .92f else 1.1f),shape = RoundedCornerShape(7.dp,7.dp,18.dp,18.dp),
+                color = highlight,contentColor = highlight.ink()) {
+                Row(Modifier.padding(horizontal = 8.dp),verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(vertical = 2.dp),verticalArrangement = Arrangement.Center) {
+                        if (!compact && result.isNotEmpty()) Text("Перевод",style = MaterialTheme.typography.labelSmall)
+                        key(result,hint) {
+                            Text(result.ifEmpty { hint },Modifier.verticalScroll(rememberScrollState()),
+                                style = if (result.isEmpty()) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                    if (result.isNotEmpty()) {
+                        if (typing) PanelIcon(R.drawable.ic_done,"Вставить перевод",true,::insert)
+                        else PanelIcon(R.drawable.ic_clipboard,"Копировать") { if (valid()) ime.copyTranslation(result) }
+                    } else if (typing && job == null && engine != Engine.ML && available.isNotEmpty())
+                        PanelChip("Перевести",active = true,click = ::translate)
+                    if (job != null) PanelChip("Отмена",click = ::stop)
                 }
+            }
+            if (!typing) Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (result.isNotEmpty()) PanelChip("Вставить перевод",Modifier.weight(1.3f),true,click = ::insert)
+                else if (missing.isEmpty() && available.isNotEmpty() && job == null)
+                    PanelChip(if (engine == Engine.ML) "Перевести с Google" else "Перевести",
+                        Modifier.weight(1.35f),input.isNotBlank(),click = ::translate)
+                PanelChip("Из выделения",Modifier.weight(1f),click = ::selectedText)
+            }
+            if (badge != null) Row(Modifier.fillMaxWidth().height(25.dp),verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceEvenly) {
+                Image(androidx.compose.ui.res.painterResource(badge),"Powered by Google Translate",
+                    Modifier.background(if (dark) Color.Black else Color.White,RoundedCornerShape(6.dp)).clickable {
+                        try {
+                            ime.startActivity(Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://translate.google.com/"))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        } catch (_: RuntimeException) { notice = "Не удалось открыть Google Translate" }
+                    }.padding(horizontal = 4.dp,vertical = 3.dp))
+                Text("О машинном переводе",Modifier.clickable { more(TranslationPage.INFO) }.padding(3.dp),color = ink,
+                    style = MaterialTheme.typography.labelSmall,maxLines = 1,textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)
             }
         }
     }

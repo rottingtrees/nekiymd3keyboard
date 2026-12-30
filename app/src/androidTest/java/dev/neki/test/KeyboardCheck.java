@@ -227,7 +227,7 @@ public final class KeyboardCheck extends Instrumentation {
         openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
         tool("Переводчик");
         boardControl("Google ML Kit (офлайн)");
-        boardControl("Управление пакетами");
+        boardControl("Пакеты");
         picture("missing");
         panelTap("Пакеты");
         boardControl("Скачать ru");
@@ -255,12 +255,26 @@ public final class KeyboardCheck extends Instrumentation {
             openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0,source);
             runOnMainSync(() -> typedInput.selectAll());
             tool("Переводчик");
+            if (!english) {
+                panelTap("Google ML Kit (офлайн)");
+                boardControl("Система");
+                panelTap("DeepL");
+                boardControl("Отправка в DeepL только по нажатию");
+                panelTap("DeepL");
+                panelTap("Google ML Kit (офлайн)");
+            }
             if (english) panelTap("Сменить направление");
             panelTap("Из выделения");
             boardControl(source);
-            panelTap("Перевести с Google");
+            if (english) panelTap("Перевести с Google");
+            else panelTap("Редактировать оригинал");
             boardControl("Powered by Google Translate");
             boardControl("Вставить перевод");
+            if (!english) {
+                picture("translation-input");
+                panelTap("Назад к панели");
+                boardControl(source);
+            }
             picture(english ? "en-ru" : "ru-en");
             panelTap("Копировать");
             String copied = waitFor("translated clipboard",() -> {
@@ -274,15 +288,28 @@ public final class KeyboardCheck extends Instrumentation {
             panelTap("Вставить перевод");
             expectEditor(copied);
         }
-        openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
+        StringBuilder phrase = new StringBuilder();
+        for (int n=0; n<18; n++) phrase.append("A long line in the editor.\n");
+        openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0,phrase.toString());
+        runOnMainSync(() -> typedInput.selectAll());
         tool("Переводчик");
+        panelTap("Из выделения");
+        panelTap("Пакеты");
+        panelTap("К переводчику");
+        panelTap("Копировать оригинал");
+        waitFor("untruncated original",() -> {
+            android.content.ClipData clip = host.getSystemService(android.content.ClipboardManager.class).getPrimaryClip();
+            return clip != null && phrase.toString().contentEquals(clip.getItemAt(0).getText()) ? clip : null;
+        });
+        picture("long-original");
+        expectEditor(phrase.toString());
         panelTap("Пакеты");
         panelTap("Удалить ru");
         panelTap("Удалить пакет");
         boardControl("Скачать ru");
         picture("deleted");
         panelTap("К переводчику");
-        boardControl("Управление пакетами");
+        boardControl("Пакеты");
         openTypedField(android.text.InputType.TYPE_CLASS_TEXT,
             android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         tool("Переводчик");
