@@ -2196,7 +2196,8 @@ public final class KeyboardCheck extends Instrumentation {
                 boardControl("к");
                 longTap("к");
                 boardControl("Изменить шаблон");
-                panelTap("я");
+                panelTap("ф");
+                boardControl("кф│");
                 panelTap("Отменить шаблон");
                 boardControl("Не сохранено");
                 panelTap("Выйти");
