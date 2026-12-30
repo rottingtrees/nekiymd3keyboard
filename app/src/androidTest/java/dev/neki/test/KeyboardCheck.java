@@ -1905,6 +1905,27 @@ public final class KeyboardCheck extends Instrumentation {
         panelTap("Очистить поиск");
     }
 
+    private void typeSum() {
+        panelTap("?123");
+        panelTap("2");
+        // Both one-handed and floating controls also have a "+" button.
+        // The arithmetic key is in the symbol row with the ampersand.
+        PointF before = boardControl("&"), after = boardControl("/");
+        PointF plus = center(waitFor("arithmetic plus key",() -> {
+            refreshNodes();
+            return find(keyboard(),node -> {
+                if (!"+".equals(String.valueOf(node.getText()))) return false;
+                Rect bounds = new Rect();
+                node.getBoundsInScreen(bounds);
+                return bounds.top <= before.y && before.y < bounds.bottom &&
+                    before.x < bounds.centerX() && bounds.centerX() < after.x;
+            });
+        }));
+        tap(plus);
+        SystemClock.sleep(350);
+        panelTap("2");
+    }
+
     private void panelGallery() throws Exception {
         symbolScenario = true;
         boolean light = profile.equals("light");
@@ -2086,16 +2107,14 @@ public final class KeyboardCheck extends Instrumentation {
             openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
             panelTap("Буфер обмена");
             panelTap("Поиск в буфере");
-            panelTap("?123");
-            for (String key : new String[]{"2","+","2"}) panelTap(key);
+            typeSum();
             boardControl("2+2");
             panelTap("Русский");
             panelTap("2");
             boardControl("2+2 2");
             checkQueryTarget();
             panelTap("К буквам");
-            panelTap("?123");
-            for (String key : new String[]{"2","+","2"}) panelTap(key);
+            typeSum();
             expectEditor("2+2");
             if (!profile.equals("dark")) boardControl("= 4");
             else {
