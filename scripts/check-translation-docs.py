@@ -49,3 +49,9 @@ with urllib.request.urlopen('https://cloud.google.com/translate/attribution',tim
     for link in re.findall('(?:src|href)="([^"]+)"',page):
         if re.search(r'(?:logo|attribut|badge|translate).*\.(png|svg|zip)$',link,re.I):
             print('Brand asset:',link[:300])
+    print("Required disclaimer:",text.partition("THIS SERVICE")[2][:450])
+    from urllib.parse import urljoin
+    url = urljoin(response.geturl(),'/static/translate/images/google-translate-attribution.zip')
+    print("Official badge package:",url)
+    with urllib.request.urlopen(url,timeout=20) as badges:
+        Path('google-translate-attribution.zip').write_bytes(badges.read())
