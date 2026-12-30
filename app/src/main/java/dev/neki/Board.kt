@@ -73,6 +73,8 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
         panel = target
     }
     val catalog = if (search) target else panel
+    val translating = catalog == "translate"
+    var original by remember(ime.session,translating,ime.allowHistory) { mutableStateOf(TranslationDraft()) }
     val symbols = catalog == "emoji" || catalog == "unicode"
     val searchable = catalog == "clips" || catalog == "macros" || catalog == "fonts"
     var macroCategory by remember(ime.session,catalog) { mutableStateOf("") }
@@ -113,7 +115,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
     }
     var suppressAuto by remember(ime.session,autoCaps,search) { mutableStateOf(false) }
     fun upper() = layer == 0 && (shift > 0 ||
-        (!search && autoCaps && ime.capitalize && !suppressAuto))
+        (autoCaps && !suppressAuto && (if (translating) sentenceStart(original.before) else !search && ime.capitalize)))
     val panelMs = p.panelDuration
     val pageMs = p.pageDuration
     val transition = p[transitionKey] ?: 0
@@ -175,10 +177,9 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
         else -> p[height] ?: DEFAULT_ROW_HEIGHT
     }
     // Keep the search keys stationary as results arrive and respect the IME height cap.
-    val translating = catalog == "translate"
     val inlineTranslation = translating && search && translationPage == null
     val resultsHeight = if (inlineTranslation)
-        (available - 30*rowCount).coerceIn(62f,148f).dp
+        (available - 30*rowCount).coerceIn(84f,180f).dp
     else if ((symbols || searchable) && search)
         (available - 30*rowCount).coerceIn(40f,if (wide) 48f else 96f).dp else 0.dp
     val size = minOf(desired,((available-resultsHeight.value)/rowCount).toInt().coerceAtLeast(
@@ -189,6 +190,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
     val type: (String) -> Unit = { text ->
         val value = if (layer != 0) text else if (upper()) text.keyUpper() else text.lowercase()
         when {
+            translating -> original = ime.typeOriginal(original,value)
             search -> if (query.length + value.length <= limit) query += value
             text.length == 1 && (text[0] in punctuationMarks || text[0] in closingMarks) -> ime.typePunctuation(text[0])
             text == " " -> ime.typeSpace()
@@ -288,7 +290,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                 } else if (translating) key(ime.session) {
                     val height = barHeight + if (inlineTranslation) resultsHeight else size * rowCount
                     PanelSurface(height) {
-                        TranslationPanel(ime,p,height,translationPage,{ translationPage = it },query,{ query = it },
+                        TranslationPanel(ime,p,height,translationPage,{ translationPage = it },original,{ original = it },
                             search,::startSearch,::back,if (fromTools) "К инструментам" else "К буквам",::closePanel)
                     }
                 } else if (editing != null) {
@@ -445,7 +447,11 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                                             previewSwipe = if (search) null else { { ime.beginGlidePreview(upper(),shift == 2) } },
                                             swipe = if (page == 0 && (search || style == null) && p[glideEnabled] == true && (search || ime.allowsTypingAssistance)) {
                                                 { path ->
-                                                    val accepted = if (search) {
+                                                    val accepted = if (translating) {
+                                                        val next = ime.swipeOriginal(original,path,upper(),shift == 2)
+                                                        if (next != null) original = next
+                                                        next != null
+                                                    } else if (search) {
                                                         val word = ime.glideQuery(path,query,upper(),shift == 2)
                                                         if (word != null) query = query.withSearchWord(word,limit)
                                                         word != null
@@ -460,10 +466,12 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                                     }
                                     if (i == 2) Key("⌫",size,sideWeight*(split?.rightScale ?: 1f),true,
                                         gesture = "delete",edge = edges?.delete,adjacentTap = type,up = upAction(Shortcut.DELETE),move = { delta ->
-                                        if (search) repeat((-delta).coerceAtLeast(0)) { query = query.trimEnd().dropLastWhile { !it.isWhitespace() } }
+                                        if (translating) repeat((-delta).coerceAtLeast(0)) { original = original.erase(false,word = true) }
+                                        else if (search) repeat((-delta).coerceAtLeast(0)) { query = query.trimEnd().dropLastWhile { !it.isWhitespace() } }
                                         else ime.eraseWord(-delta)
                                     }) {
-                                        if (search) query = query.withoutLastCodePoint()
+                                        if (translating) original = original.erase(p[eraseGlide] != false)
+                                        else if (search) query = query.withoutLastCodePoint()
                                         else ime.backspace()
                                     }
                                 }
@@ -476,7 +484,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                                 Key("🌐",size,GLOBE_WEIGHT,true,up = upAction(Shortcut.GLOBE)) { language() }
                                 Key(",",size,alternatives = ";:«»",tap = type)
                                 val spaceGesture: (Int) -> Unit = { n ->
-                                    if (n == 0) language() else if (!search) ime.moveCursor(n)
+                                    if (n == 0) language() else if (translating) original = original.move(n) else if (!search) ime.moveCursor(n)
                                 }
                                 Key(lang.title,size,if (gap > 0.dp) SPACE_LEFT else SPACE_WEIGHT,true,
                                     edge = edges?.space,adjacentTap = type,

@@ -10,7 +10,22 @@ import androidx.datastore.preferences.core.Preferences
 
 @Composable
 fun NekiTheme(p: Preferences, content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = nekiScheme(p),content = content)
+    val id = p[interfaceFace] ?: "system"
+    val face = when (id) {
+        FOLLOW_KEYS -> rememberFace(p[mainFace] ?: "system",p[letterWeight] ?: 500)
+        "system" -> androidx.compose.ui.text.font.FontFamily.Default
+        else -> rememberFace(id,400)
+    }
+    val base = MaterialTheme.typography
+    val scale = (p[interfaceSize] ?: 18).coerceIn(14,24)/18f
+    val typography = remember(base,face,scale) {
+        fun ui(style: androidx.compose.ui.text.TextStyle) = style.copy(fontFamily = face,
+            fontSize = style.fontSize * scale,lineHeight = style.lineHeight * scale)
+        base.copy(bodyLarge = ui(base.bodyLarge),bodyMedium = ui(base.bodyMedium),bodySmall = ui(base.bodySmall),
+            labelLarge = ui(base.labelLarge),labelMedium = ui(base.labelMedium),labelSmall = ui(base.labelSmall),
+            titleLarge = ui(base.titleLarge),titleMedium = ui(base.titleMedium),titleSmall = ui(base.titleSmall))
+    }
+    MaterialTheme(colorScheme = nekiScheme(p),typography = typography,content = content)
 }
 
 @Composable

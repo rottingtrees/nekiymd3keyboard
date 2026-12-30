@@ -15,6 +15,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -95,7 +99,7 @@ private fun Keyboard.copyTranslation(text: String) {
 
 @Composable
 internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,page: TranslationPage?,
-    navigate: (TranslationPage?) -> Unit,input: String,setInput: (String) -> Unit,
+    navigate: (TranslationPage?) -> Unit,draft: TranslationDraft,update: (TranslationDraft) -> Unit,
     typing: Boolean,edit: () -> Unit,back: () -> Unit,exitLabel: String,close: () -> Unit) {
     if (!ime.allowHistory) {
         Column {
@@ -104,6 +108,11 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,page: Transl
         }
         return
     }
+    val input = draft.text
+    fun setInput(value: String) = update(TranslationDraft(value))
+    val sourceScroll = rememberScrollState()
+    val resultScroll = rememberScrollState()
+    LaunchedEffect(resultScroll,input) { resultScroll.scrollTo(0) }
     val session = ime.session
     val engines = if (onlineBuild) Engine.entries.toList() else listOf(Engine.SYSTEM)
     var engine by remember(session) { mutableStateOf(engines.find { it.name == p[engineKey] } ?: engines.first()) }
@@ -181,7 +190,8 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,page: Transl
     val c = LocalKeyColors.current
     val ink = c.board.ink()
     val highlight = lerp(c.key,c.action,.28f)
-    val face = LocalKeyStyle.current.face
+    val font = (p[interfaceSize] ?: 18).coerceIn(14,24)
+    val fieldStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = font.sp,lineHeight = (font*1.24f).sp)
     val dark = c.board.luminance() < .32f
     val badge = if (engine != Engine.ML || result.isEmpty()) null else if (dark) modelProvider?.darkBadge else modelProvider?.badge
     val hint = when {
@@ -241,7 +251,8 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,page: Transl
         }
         if (page == TranslationPage.ACTIONS) {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                if (typing) PanelChip("Новая строка",Modifier.fillMaxWidth()) { setInput(input+"\n"); navigate(null) }
+                if (engine == Engine.ML) PanelChip("О машинном переводе",Modifier.fillMaxWidth()) { navigate(TranslationPage.INFO) }
+                if (typing) PanelChip("Новая строка",Modifier.fillMaxWidth()) { update(ime.typeOriginal(draft,"\n")); navigate(null) }
                 PanelChip("Из выделения",Modifier.fillMaxWidth()) { navigate(null); selectedText() }
                 if (input.isNotEmpty()) {
                     PanelChip("Копировать оригинал",Modifier.fillMaxWidth()) { if (valid()) ime.copyTranslation(input); navigate(null) }
@@ -296,7 +307,7 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,page: Transl
         }
         // Retain the keys even at the smallest floating/landscape height.
         val compact = area < 194.dp
-        Column(Modifier.weight(1f).then(if (area < 180.dp) Modifier.verticalScroll(rememberScrollState()).height(144.dp) else Modifier),
+        Column(Modifier.weight(1f).then(if (area < 188.dp) Modifier.verticalScroll(rememberScrollState()).height(150.dp) else Modifier),
             verticalArrangement = Arrangement.spacedBy(3.dp)) {
             if (onlineBuild) Surface(shape = RoundedCornerShape(18.dp),color = lerp(c.board,c.key,.65f),contentColor = c.ink) {
                 Row(Modifier.fillMaxWidth().height(31.dp),verticalAlignment = Alignment.CenterVertically) {
@@ -310,10 +321,16 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,page: Transl
                     }
                 }
             }
-            val sourceScroll = rememberScrollState()
-            var caret by remember(input) { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
-            LaunchedEffect(input,typing,sourceScroll.maxValue) {
-                if (typing) sourceScroll.scrollTo(sourceScroll.maxValue)
+            var layout by remember(input) { mutableStateOf<TextLayoutResult?>(null) }
+            var viewport by remember { mutableIntStateOf(0) }
+            val caret = layout?.getCursorRect(draft.cursor)
+            LaunchedEffect(caret,typing,viewport,sourceScroll.maxValue) {
+                if (typing && caret != null && viewport > 0) {
+                    val top = sourceScroll.value
+                    if (caret.top < top) sourceScroll.scrollTo(caret.top.toInt())
+                    else if (caret.bottom > top+viewport)
+                        sourceScroll.scrollTo(kotlin.math.ceil(caret.bottom).toInt()-viewport)
+                }
             }
             Surface(Modifier.fillMaxWidth().weight(1f),shape = RoundedCornerShape(18.dp,18.dp,7.dp,7.dp),
                 color = c.key,contentColor = c.ink) {
@@ -321,12 +338,17 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,page: Transl
                     Column(Modifier.weight(1f).fillMaxHeight().clickable(enabled = !typing) { stop(); edit() }
                         .padding(horizontal = 5.dp,vertical = 2.dp),verticalArrangement = Arrangement.Center) {
                         if (!compact) Text("Оригинал",style = MaterialTheme.typography.labelSmall,color = c.ink.copy(alpha = .76f))
-                        Text(input.ifEmpty { "Ввести текст" },Modifier.verticalScroll(sourceScroll).padding(end = 2.dp)
+                        val position = if (typing) Modifier.pointerInput(layout,draft) {
+                            detectTapGestures { point ->
+                                layout?.let { update(draft.at(it.getOffsetForPosition(point))) }
+                            }
+                        } else Modifier
+                        Text(input.ifEmpty { "Ввести текст" },Modifier.fillMaxWidth().onSizeChanged { viewport = it.height }
+                            .verticalScroll(sourceScroll).padding(end = 2.dp).then(position)
                             .drawWithContent {
                                 drawContent()
                                 if (typing) caret?.let { drawLine(c.ink,it.topLeft,it.bottomLeft,1.5.dp.toPx()) }
-                            },onTextLayout = { if (typing) caret = it.getCursorRect(input.length) },
-                            style = MaterialTheme.typography.bodyMedium,fontFamily = face)
+                            },onTextLayout = { layout = it },style = fieldStyle)
                     }
                     if (!typing) PanelIcon(R.drawable.ic_edit,"Редактировать оригинал") { stop(); edit() }
                     if (!typing && input.isNotEmpty() && area >= 215.dp)
@@ -342,8 +364,8 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,page: Transl
                     Column(Modifier.weight(1f).padding(vertical = 2.dp),verticalArrangement = Arrangement.Center) {
                         if (!compact && result.isNotEmpty()) Text("Перевод",style = MaterialTheme.typography.labelSmall)
                         key(result,hint) {
-                            Text(result.ifEmpty { hint },Modifier.verticalScroll(rememberScrollState()),
-                                style = if (result.isEmpty()) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,fontFamily = face)
+                            Text(result.ifEmpty { hint },Modifier.fillMaxWidth().verticalScroll(resultScroll),
+                                style = if (result.isEmpty()) MaterialTheme.typography.bodySmall else fieldStyle)
                         }
                     }
                     if (result.isNotEmpty()) {
@@ -361,17 +383,15 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,page: Transl
                         Modifier.weight(1.35f),input.isNotBlank(),click = ::translate)
                 PanelChip("Из выделения",Modifier.weight(1f),click = ::selectedText)
             }
-            if (badge != null) Row(Modifier.fillMaxWidth().height(25.dp),verticalAlignment = Alignment.CenterVertically,
+            if (engine == Engine.ML) Row(Modifier.fillMaxWidth().height(22.dp),verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceEvenly) {
-                Image(androidx.compose.ui.res.painterResource(badge),"Powered by Google Translate",
+                if (badge != null) Image(androidx.compose.ui.res.painterResource(badge),"Powered by Google Translate",
                     Modifier.background(if (dark) Color.Black else Color.White,RoundedCornerShape(6.dp)).clickable {
                         try {
                             ime.startActivity(Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://translate.google.com/"))
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                         } catch (_: RuntimeException) { notice = "Не удалось открыть Google Translate" }
                     }.padding(horizontal = 4.dp,vertical = 3.dp))
-                Text("О машинном переводе",Modifier.clickable { more(TranslationPage.INFO) }.padding(3.dp),color = ink,
-                    style = MaterialTheme.typography.labelSmall,maxLines = 1,textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)
             }
         }
     }

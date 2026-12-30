@@ -131,6 +131,8 @@ internal val settingsCatalog: List<SettingHit> by lazy {
         item("На устройстве","шрифт файл")
         tab = 1
         item("Размер подсказок","мелкие буквы")
+        tab = 2
+        item("Размер текста интерфейса","переводчик шрифт меню")
         tab = 0
         section = Page.THEMES
         item("Перенос темы","импорт экспорт json")

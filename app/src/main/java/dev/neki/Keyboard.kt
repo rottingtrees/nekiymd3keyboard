@@ -951,6 +951,34 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
         return guess?.let { glideCase(it,capital,caps,false) }
     }
 
+    // The local editor reads the same dictionary and preferences but has no
+    // application edit, history or calculator side effects.
+    private fun localJoin(prefix: String,part: String): Boolean {
+        if (layout.language != Language.RU || prefs?.enabled(6) != true || prefs?.get(correctionLevel) == 0) return false
+        val base = RussianParticles.separated(prefix,part) ?: return false
+        return !declined("$base $part","$base-$part")
+    }
+
+    internal fun typeOriginal(draft: TranslationDraft,value: String): TranslationDraft {
+        if (!allowHistory) return draft
+        return draft.type(value,SystemClock.uptimeMillis(),prefs?.enabled(9) == true,::spacingEnabled) { before ->
+            if (prefs?.enabled(6) != true) return@type null
+            val word = before.takeLastWhile(Char::isLetter)
+            if (!canCorrect(before,word)) return@type null
+            val prefix = before.dropLast(word.length)
+            if (localJoin(prefix,word)) return@type prefix.dropLast(1)+"-"+word
+            inputWords.automaticCorrection(word,prefs?.get(correctionLevel) ?: 1,before)
+                ?.takeUnless { declined(word,it) }?.let { prefix+it }
+        }
+    }
+
+    internal fun swipeOriginal(draft: TranslationDraft,trace: List<Knot>,capital: Boolean,caps: Boolean): TranslationDraft? {
+        if (!allowHistory) return null
+        val decoded = glideQuery(trace,draft.before,capital,caps) ?: return null
+        val word = glideCase(decoded,capital,caps,prefs?.enabled(8) == true)
+        return draft.swipe(word,prefs?.get(glideSpace) != false,::spacingEnabled,::localJoin)
+    }
+
     fun glide(trace: List<Knot>, capital: Boolean, caps: Boolean): Boolean {
         if (!allowsTypingAssistance) return false
         val words = if (!dictionary.ready) {

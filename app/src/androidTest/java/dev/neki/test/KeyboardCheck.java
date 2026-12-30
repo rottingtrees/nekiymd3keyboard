@@ -302,6 +302,14 @@ public final class KeyboardCheck extends Instrumentation {
             return clip != null && phrase.toString().contentEquals(clip.getItemAt(0).getText()) ? clip : null;
         });
         picture("long-original");
+        panelTap("Перевести с Google");
+        boardControl("Powered by Google Translate");
+        picture("long-translation");
+        panelTap("Действия перевода");
+        picture("translation-actions");
+        panelTap("О машинном переводе");
+        boardControl("К переводчику");
+        panelTap("К переводчику");
         expectEditor(phrase.toString());
         panelTap("Пакеты");
         panelTap("Удалить ru");
@@ -2122,6 +2130,10 @@ public final class KeyboardCheck extends Instrumentation {
         openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
         boardControl("Русский");
         picture("board");
+        panelTap("?123");
+        boardControl("ABC");
+        picture("symbols-layout");
+        panelTap("ABC");
         panelTap("Инструменты");
         picture("tools");
         panelTap("К буквам");
@@ -2147,6 +2159,7 @@ public final class KeyboardCheck extends Instrumentation {
             panelTap("Каомодзи");
             panelTap("Фильтры каомодзи");
             panelTap("До 8 знаков");
+            boardControl("Радость");
             picture("kaomoji-filters");
             panelTap("Готово");
             panelTap("Радость");
@@ -2158,6 +2171,7 @@ public final class KeyboardCheck extends Instrumentation {
             panelTap("Закрыть поиск");
             panelTap("К категориям");
             panelTap("Отображение");
+            boardControl("Создать коллекцию");
             picture("emoji-settings");
             panelTap("Отображение");
             panelTap("Создать коллекцию");
@@ -2226,6 +2240,10 @@ public final class KeyboardCheck extends Instrumentation {
             panelTap("Стрелки");
             boardControl("←");
             picture("arrows");
+            panelTap("Только доступные в шрифте");
+            boardControl("←");
+            picture("unicode-filters");
+            panelTap("Готово");
             longTap("←");
             boardControl("LEFTWARDS ARROW");
             boardControl("U+2190");
@@ -2322,7 +2340,20 @@ public final class KeyboardCheck extends Instrumentation {
             }
             if (light && page[1].equals("translate")) {
                 panelTap("Ввести текст");
-                searchGesture("привет","Русский");
+                boardControl("Русский");
+                traceWord("привет","Привет",false);
+                boardControl("Привет ");
+                panelTap(",");
+                boardControl("Привет, ");
+                checkQueryTarget();
+                panelTap("Очистить поиск");
+                panelTap("Сменить язык");
+                traceWord("hello","Hello",false);
+                boardControl("Hello ");
+                panelTap("Удалить");
+                boardControl("Ввести текст");
+                checkQueryTarget();
+                panelTap("Сменить язык");
             }
             if (light && page[1].equals("macros")) {
                 panelTap("Создать шаблон");

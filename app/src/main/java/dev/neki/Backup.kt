@@ -27,7 +27,7 @@ internal object Backup {
     private val magic = "NEKI-1\n".toByteArray()
     private const val MB = 1024 * 1024
     private val integers = mapOf(
-        pageTime to 80..320, clipPreviewSeconds to 1..15, clipExpiry to expiryHours.indices, correctionLevel to 0..2,
+        interfaceSize to 14..24, pageTime to 80..320, clipPreviewSeconds to 1..15, clipExpiry to expiryHours.indices, correctionLevel to 0..2,
         holdTime to 200..800, deleteSpeed to 50..175, strength to 1..100, touchOffset to -2..2,
         languageDistance to 28..80, eraseStep to 24..72, upwardDistance to 18..52,
         powerMode to 0..2, cursorStep to 7..28, glideThreshold to 50..110, traceWidth to 2..12,
@@ -42,6 +42,7 @@ internal object Backup {
         integers.keys.forEach { k -> p[k]?.let { config.put(k.name,it) } }
         switches.forEach { k -> p[k]?.let { config.put(k.name,it) } }
         (rowKeys.values + languageOrder).forEach { k -> p[k]?.let { config.put(k.name,it) } }
+        p[interfaceFace]?.let { config.put(interfaceFace.name,it) }
         p[toolbarOrder]?.let { config.put(toolbarOrder.name,it) }
         return JSONObject().put("format","neki-backup-1").put("theme",ThemeFiles.encode(p))
             .put("settings",config).put("dictionary",JSONArray(p[personalWords].orEmpty().sorted()))
@@ -57,6 +58,11 @@ internal object Backup {
                 require(value is Int && value in range)
                 result[key] = value
             }
+        }
+        if (config.has(interfaceFace.name)) {
+            val id = config.getString(interfaceFace.name)
+            require(id == FOLLOW_KEYS || id in builtInFonts || Regex("[a-f0-9]{64}").matches(id))
+            result[interfaceFace] = id
         }
         switches.forEach { key ->
             if (config.has(key.name)) result[key] = config.get(key.name) as Boolean
@@ -100,8 +106,8 @@ internal object Backup {
         fun collect(p: Preferences) {
             p[particleImage]?.let { add("$it.png") }
             p[picture]?.let { add("$it.jpg") }
-            for (key in listOf(mainFace,smallFace)) p[key]?.let {
-                if (it !in builtInFonts) add("$it.font")
+            for (key in listOf(mainFace,smallFace,interfaceFace)) p[key]?.let {
+                if (it != FOLLOW_KEYS && it !in builtInFonts) add("$it.font")
             }
         }
         collect(decode(root))

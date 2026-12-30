@@ -45,18 +45,26 @@ private val icons = mapOf(
     "⬆" to (R.drawable.ic_shift to "Заглавные включены")
 )
 
+// Fractions use the padded key face, not the device screen or hit target.
+internal fun labelScale(width: Int,height: Int,contentWidth: Int,contentHeight: Int,
+                        mode: Boolean,digit: Boolean): Float {
+    val w = when { mode -> .70f; digit -> .52f; else -> .84f }
+    val h = when { mode -> .43f; digit -> .57f; else -> .69f }
+    return minOf(1f,width*w/contentWidth.coerceAtLeast(1),height*h/contentHeight.coerceAtLeast(1))
+}
+
 @Composable
 fun KeyLabel(label: String, tint: Color, size: androidx.compose.ui.unit.TextUnit = 21.sp,
              family: FontFamily = FontFamily.Default, transform: TextGeometricTransform? = null, modifier: Modifier = Modifier) {
     val icon = icons[label]
     if (icon == null) {
-        val switchPage = label == "?123" || label == "=\\<" || label == "ABC"
+        val switchPage = label == "?123" || label == "=\\<" || label == "ABC" || label == "123" || label == "*#"
         val textSize = if (switchPage) 14.sp else if (label.length > 2) 13.sp else size
         // Fit the painted label, keeping the parent key and its hit box intact.
-        val fit = if (!switchPage && label.singleOrNull()?.isDigit() != true) modifier else modifier.layout { child, limits ->
+        val fit = modifier.layout { child, limits ->
             val text = child.measure(androidx.compose.ui.unit.Constraints())
-            val scale = minOf(1f,limits.maxWidth*.86f/text.width.coerceAtLeast(1),
-                limits.maxHeight*.76f/text.height.coerceAtLeast(1))
+            val scale = labelScale(limits.maxWidth,limits.maxHeight,text.width,text.height,
+                switchPage,label.singleOrNull()?.isDigit() == true)
             val w = (text.width*scale).roundToInt()
             val h = (text.height*scale).roundToInt()
             layout(w,h) {
@@ -70,7 +78,7 @@ fun KeyLabel(label: String, tint: Color, size: androidx.compose.ui.unit.TextUnit
     } else {
         Icon(painterResource(icon.first),icon.second,modifier.then(Modifier.layout { measurable,limits ->
             val side = minOf(23.dp.roundToPx(),size.value.dp.roundToPx(),
-                (minOf(limits.maxWidth,limits.maxHeight)*.56f).roundToInt())
+                (limits.maxWidth*.56f).roundToInt(),(limits.maxHeight*.53f).roundToInt())
             val child = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(side,side))
             layout(side,side) { child.place(0,0) }
         }),tint)

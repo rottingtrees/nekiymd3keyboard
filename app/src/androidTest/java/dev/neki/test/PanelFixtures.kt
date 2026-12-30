@@ -26,6 +26,7 @@ object PanelFixtures {
             p[mode] = when (profile) { "light" -> 1; "wide" -> 3; else -> 2 }
             p[height] = if (profile == "light") 58 else 48
             p[portraitMode.mode] = when (profile) { "dark" -> 2; "custom" -> 3; else -> 0 }
+            p[interfaceSize] = if (profile == "custom" || profile == "wide") 22 else 18
             p[portraitMode.row] = 43
             p[portraitMode.width] = 78
             p[landscapeMode.mode] = if (profile == "wide") 4 else 0

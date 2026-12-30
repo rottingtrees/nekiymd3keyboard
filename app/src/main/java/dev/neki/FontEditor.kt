@@ -32,8 +32,9 @@ fun Editor.FontsPage() {
         builtInFonts + installed.asMap().entries.associate { it.key.name to it.value.toString() }
     }
     val searchTab = LocalSearch.current?.hit?.tab
-    var hints by rememberSaveable { mutableStateOf(searchTab == 1) }
-    val target = if (hints) smallFace else mainFace
+    var tab by rememberSaveable { mutableIntStateOf(searchTab ?: 0) }
+    val hints = tab == 1
+    val target = when (tab) { 1 -> smallFace; 2 -> interfaceFace; else -> mainFace }
     val chosen = p[target] ?: if (hints) null else "system"
     var catalog by rememberSaveable { mutableStateOf(false) }
     var loading by remember { mutableStateOf<String?>(null) }
@@ -65,10 +66,23 @@ fun Editor.FontsPage() {
         if (uri != null) importFont(uri = uri)
     }
 
-    Options(listOf("Буквы","Подсказки на клавишах"), if (hints) 1 else 0) { hints = it == 1 }
+    Options(listOf("Буквы","Подсказки","Интерфейс"),tab) { tab = it }
     Group {
         Text(names[chosen] ?: "Как у букв", style = MaterialTheme.typography.titleMedium)
-        if (hints) {
+        if (tab == 2) {
+            Options(listOf("Системный","Как на клавишах","Свой"),
+                when (chosen) { "system" -> 0; FOLLOW_KEYS -> 1; else -> 2 }) {
+                save(target,when (it) {
+                    0 -> "system"
+                    1 -> FOLLOW_KEYS
+                    else -> chosen?.takeUnless { id -> id == "system" || id == FOLLOW_KEYS }
+                        ?: names.keys.first { id -> id != "system" }
+                })
+            }
+            Slide("Размер текста интерфейса",interfaceSize,18,14..24,"sp")
+            Text("Привет, мой друг!",fontSize = (p[interfaceSize] ?: 18).sp)
+            Note("Для своего шрифта выберите вариант ниже или загрузите файл.")
+        } else if (hints) {
             Slide("Размер подсказок",hintSize,9,7..12,"sp")
             if (chosen != null) TextButton({ change { remove(smallFace) } }) { Text("Как у букв") }
         } else {
@@ -112,12 +126,14 @@ fun Editor.FontsPage() {
     }
     Note("Если в шрифте нет русских букв, Android подставит системные. Насыщенность зависит от файла шрифта.")
     OutlinedButton({ change {
+        if (tab == 2) { remove(interfaceFace); remove(interfaceSize) } else {
         remove(mainFace)
         remove(smallFace)
         remove(letterWeight)
         remove(keyFont)
         remove(hintSize)
         remove(slanted)
+        }
     } },Modifier.fillMaxWidth()) { Text("Вернуть системный шрифт") }
 
     if (catalog) {

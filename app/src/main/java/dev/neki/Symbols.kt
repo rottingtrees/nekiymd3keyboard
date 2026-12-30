@@ -323,10 +323,29 @@ private fun BoxScope.ContextCard(held: Held,origin: Offset,catalog: Catalog,sets
 }
 
 @Composable
-private fun GlyphFilter(filter: Boolean,toggle: () -> Unit) {
-    PanelChip((if (filter) "✓ " else "○ ")+"Только доступные в шрифте",active = filter,click = toggle)
-    Text("Проверяется шрифт Android. В другом приложении тот же знак может выглядеть иначе.",
-        style = MaterialTheme.typography.labelSmall)
+private fun FilterStrip(filter: Boolean,toggle: () -> Unit,tone: Int? = null,setTone: (Int) -> Unit = {},
+                        shortOnly: Boolean? = null,short: (Boolean) -> Unit = {},done: () -> Unit) {
+    val c = LocalKeyColors.current
+    Surface(Modifier.fillMaxWidth(),shape = RoundedCornerShape(14.dp),color = lerp(c.board,c.key,.65f)) {
+        Row(Modifier.padding(horizontal = 3.dp,vertical = 2.dp),verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                PanelChip(if (filter) "✓ Шрифт Android" else "Шрифт Android",
+                    Modifier.semantics { contentDescription = "Только доступные в шрифте Android" },filter,click = toggle)
+                if (shortOnly != null) {
+                    PanelChip("До 8 знаков",active = shortOnly) { short(!shortOnly) }
+                }
+                if (tone != null) {
+                    PanelChip("Все тона",active = tone == 6) { setTone(6) }
+                    tones.forEachIndexed { i,skin ->
+                        PanelChip("👍$skin",Modifier.width(38.dp),tone == i) { setTone(i) }
+                    }
+                }
+            }
+            PanelIcon(R.drawable.ic_done,"Готово",true,done)
+        }
+    }
 }
 
 @Composable
@@ -338,30 +357,20 @@ private fun Personal(emoji: Boolean,switch: (Boolean) -> Unit,index: EmojiIndex,
             PanelChip("Символы",Modifier.weight(1f),!emoji) { switch(false) }
             PanelIcon(R.drawable.ic_settings,"Отображение",settings,showSettings)
         }
-        if (!settings) Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                listOfNotNull(HISTORY,STARS,KAOMOJI.takeIf { emoji }).forEach { label -> PanelChip(label) { choose(label) } }
-            }
-        }
-        if (settings) {
-            Surface(shape = RoundedCornerShape(14.dp),color = LocalKeyColors.current.key) {
-                Column(Modifier.verticalScroll(rememberScrollState()).padding(4.dp)) {
-                    if (emoji) Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                        tones.forEachIndexed { i,skin -> PanelChip("👍$skin",Modifier.width(38.dp),tone == i) { setTone(i) } }
-                        PanelChip("Все тона",active = tone == 6) { setTone(6) }
-                    }
-                    GlyphFilter(filter,toggle)
-                }
-            }
-            return@Column
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            PanelSection("Коллекции",Modifier.weight(1f))
-            PanelIcon(R.drawable.ic_plus,"Создать коллекцию",true,create)
-        }
-        if (sets.length() == 0) PanelChip("Добавить коллекцию",Modifier.fillMaxWidth(),click = create)
+        if (settings) FilterStrip(filter,toggle,tone.takeIf { emoji },setTone,done = showSettings)
         LazyVerticalGrid(GridCells.Adaptive(158.dp),horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),modifier = Modifier.weight(1f)) {
+          item(span = { GridItemSpan(maxLineSpan) }) {
+              Row(verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                  Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                      listOfNotNull(HISTORY,STARS,KAOMOJI.takeIf { emoji }).forEach { label -> PanelChip(label) { choose(label) } }
+                  }
+                  PanelIcon(R.drawable.ic_plus,"Создать коллекцию",true,create)
+              }
+          }
+          if (sets.length() == 0) item(span = { GridItemSpan(maxLineSpan) }) {
+              PanelChip("Добавить коллекцию",Modifier.fillMaxWidth(),click = create)
+          }
           items(sets.keys().asSequence().toList()) { name ->
             val values = sets.getJSONArray(name)
             PanelTile(Modifier.fillMaxWidth().height(56.dp),click = { choose("◆ $name") }) {
@@ -618,9 +627,9 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,entryEmoji
                     searchLabel = searchLabel,clear = if (query.isNotEmpty()) clear else null) {
                     if (!input && group == KAOMOJI) {
                         PanelIcon(R.drawable.ic_settings,"Фильтры каомодзи",settings) { settings = !settings }
-                    } else if (!input && !emoji && group != MINE) {
-                        PanelIcon(R.drawable.ic_settings,"Только доступные в шрифте",filter) {
-                            edit { this[supportedOnly] = !filter }
+                    } else if (!searching && !creating && group != MINE && group != BLOCKS) {
+                        PanelIcon(R.drawable.ic_settings,"Только доступные в шрифте",settings || filter) {
+                            settings = !settings
                         }
                     }
                     if (!live && !creating && (!emoji || !browse))
@@ -639,7 +648,12 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,entryEmoji
                 BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 5.dp)) {
                     val columns = ((maxWidth.value+4)/47).toInt().coerceAtLeast(1)
                     val current = feed
-                    Column(Modifier.fillMaxSize()) {
+                    val filtered = settings && !searching && !creating && group != MINE
+                    val viewport = if (filtered) (maxHeight-41.dp).coerceAtLeast(1.dp) else maxHeight
+                    Column(Modifier.fillMaxSize(),verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        if (filtered) FilterStrip(filter,{ edit { this[supportedOnly] = !filter } },
+                            tone.takeIf { emoji && group != KAOMOJI },{ edit { this[toneKey] = it } },
+                            shortOnly.takeIf { group == KAOMOJI },{ shortOnly = it },{ settings = false })
                         when {
                             creating -> {
                                 val name = query.trim()
@@ -655,25 +669,15 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,entryEmoji
                             }
                             catalog?.isFailure == true || failed -> Text("Не удалось загрузить символы")
                             source == null -> LinearProgressIndicator()
-                            browse && !emoji -> UnicodeHome(area,::open)
+                            browse && !emoji -> UnicodeHome(viewport,::open)
                             browse && current != null && recentItems != null -> {
                                 val sections = remember(current,recentItems,columns) {
                                     val row = recentItems.take(columns)
                                     if (row.isEmpty()) current else listOf(Section(HISTORY,row)) + current
                                 }
-                                EmojiFeed(sections,grid,columns,area,::insert,{ detail = it },::open,{ feedGroup = it },ime::backspace)
+                                EmojiFeed(sections,grid,columns,viewport,::insert,{ detail = it },::open,{ feedGroup = it },ime::backspace)
                             }
                             browse -> LinearProgressIndicator()
-                            !searching && group == KAOMOJI && settings -> {
-                                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        PanelChip("Все",active = !shortOnly) { shortOnly = false }
-                                        PanelChip("До 8 знаков",active = shortOnly) { shortOnly = true }
-                                        PanelChip("Готово") { settings = false }
-                                    }
-                                    GlyphFilter(filter) { edit { this[supportedOnly] = !filter } }
-                                }
-                            }
                             !searching && group == MINE -> Personal(emoji,{ personalEmoji = it; settings = false },source.index,sets,tone,filter,
                                 { edit { this[toneKey] = it } },settings,{ settings = !settings },{ edit { this[supportedOnly] = !filter } },::open,::newCollection)
                             group == BLOCKS -> if (blocks != null) {
@@ -681,10 +685,10 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,entryEmoji
                                     blockGroup,{ blockGroup = it },::open)
                             }
                             else -> {
-                                if (!searching && group == "Типографика") {
+                                if (!searching && !filtered && group == "Типографика") {
                                     PanelChip("Невидимые знаки",Modifier.fillMaxWidth()) { open("Невидимые знаки") }
                                 }
-                                if (!searching && tabs.isNotEmpty()) {
+                                if (!searching && tabs.isNotEmpty() && (!filtered || viewport >= 88.dp)) {
                                     Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                         (listOf(ALL_EMOJI)+tabs).forEach { PanelChip(it,active = it == subcategory) { filters[group] = it } }
                                     }
