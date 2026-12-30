@@ -21,7 +21,8 @@ internal class TemplateDraft(private val original: Macro?,category: String) {
     var discard by mutableStateOf(false)
     fun cancel(text: String,done: () -> Unit) {
         select(field,text)
-        if (discard || value == (original ?: Macro("","","",value.category))) done() else discard = true
+        if (discard) { discard = false; return }
+        if (value == (original ?: Macro("","","",value.category))) done() else discard = true
     }
     val label get() = if (original == null) "Новый шаблон" else "Изменить шаблон"
 

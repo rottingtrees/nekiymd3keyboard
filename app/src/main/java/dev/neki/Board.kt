@@ -141,7 +141,10 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
     val showDigits = if (wide) p[wideDigits] == true else p.enabled(2)
     val digits = layer == 0 && pad == null && showDigits
     fun enter() {
-        if (editing != null) { if (editing.field == 2) query += "\n" else query = editing.select(editing.field+1,query) }
+        if (editing != null) {
+            if (editing.field != 2) query = editing.select(editing.field+1,query)
+            else if (query.length < 4096) query += "\n"
+        }
         else if (search) panel = target
         else {
             ime.resetEdits()
@@ -294,7 +297,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                     val canSearch = !clipDetail && (search || searchable)
                     PanelBar(barHeight,(if (catalog == "fonts") query else query.takeLast(32)).takeIf { canSearch && it.isNotEmpty() } ?: if (clipDetail) "Буфер обмена" else title,
                         back = ::back,
-                        backLabel = when { search -> "Назад к панели"; clipDetail -> "К записям"; fromTools && panel != "tools" -> "К инструментам"; else -> "К буквам" },
+                        backLabel = when { selectingLanguage != null -> "К переводчику"; search -> "Назад к панели"; clipDetail -> "К записям"; fromTools && panel != "tools" -> "К инструментам"; else -> "К буквам" },
                         openSearch = if (canSearch) ({ if (!search) startSearch() }) else null,
                         editing = catalog == "fonts",cursor = catalog == "fonts" && search,searchLabel = title,clear = if (canSearch && query.isNotEmpty()) ({ query = "" }) else null) {
                         if (catalog == "clips" && !search && !clipDetail)

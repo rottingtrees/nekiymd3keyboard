@@ -205,7 +205,7 @@ private fun EmojiFeed(sections: List<Section>,grid: LazyGridState,columns: Int,h
     }
     Row(Modifier.fillMaxWidth().height(36.dp).background(lerp(c.board,c.board.ink(),.05f),RoundedCornerShape(50)),
         verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        PanelChip("(＾▽＾)",Modifier.width(56.dp)) { choose(KAOMOJI) }
+        PanelChip("(^‿^)",Modifier.width(54.dp)) { choose(KAOMOJI) }
         LazyRow(Modifier.weight(1f).clipToBounds().semantics {
             contentDescription = "Категории эмодзи · " + sections.getOrNull(selected)?.title.orEmpty()
         },state = strip,contentPadding = PaddingValues(end = 6.dp),horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -222,7 +222,7 @@ private fun EmojiFeed(sections: List<Section>,grid: LazyGridState,columns: Int,h
 }
 
 @Composable
-private fun Results(data: List<Symbol>?,height: Dp,columns: Int,live: Boolean,
+private fun Results(data: List<Symbol>?,height: Dp,columns: Int,live: Boolean,state: LazyGridState,
                     insert: (String) -> Unit,hold: (Held) -> Unit) {
     if (data == null) LinearProgressIndicator(Modifier.fillMaxWidth())
     else if (data.isEmpty()) Text("Нет совпадений. Измените запрос или фильтр.",style = MaterialTheme.typography.bodySmall)
@@ -234,7 +234,7 @@ private fun Results(data: List<Symbol>?,height: Dp,columns: Int,live: Boolean,
             val cellHeight = panelRowHeight(maxHeight,if (live) 38.dp else 41.dp,35.dp)
             val faceGrid = data.first().value in faces && data.all { it.value in faces }
             val half = maxWidth.value / 2
-            LazyVerticalGrid(GridCells.Fixed(if (faceGrid) 2 else columns),horizontalArrangement = Arrangement.spacedBy(4.dp),
+            LazyVerticalGrid(GridCells.Fixed(if (faceGrid) 2 else columns),state = state,horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(data.size,span = { GridItemSpan(if (data[it].value in faces && (!faceGrid || data[it].value.length * 15 + 8 > half)) maxLineSpan else 1) }) {
                     Cell(data[it],cellHeight,insert,hold)
@@ -339,9 +339,11 @@ private fun Personal(emoji: Boolean,sets: JSONObject,tone: Int,filter: Boolean,s
             PanelTile(Modifier.fillMaxWidth().height(56.dp),click = { choose("◆ $name") }) {
                 Column {
                     Text("$name · ${values.length()}",maxLines = 1,overflow = TextOverflow.Ellipsis)
-                    if (values.length() > 0) Text((0 until minOf(3,values.length())).joinToString(" ") {
-                        displaySymbol(values.getString(it))
-                    },maxLines = 1,overflow = TextOverflow.Ellipsis)
+                    val preview = remember(values,filter) {
+                        (0 until values.length()).asSequence().map { values.getString(it) }
+                            .filter { !filter || checker.hasGlyph(it) }.take(3).joinToString(" ",transform = ::displaySymbol)
+                    }
+                    if (preview.isNotEmpty()) Text(preview,maxLines = 1,overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -464,10 +466,12 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,emoji: Boo
     }
     val searching = live || query.isNotBlank()
     val grid = rememberLazyGridState()
+    val savedGrids = remember { mutableMapOf<Pair<String,String>,LazyGridState>() }
     var feedGroup by remember { mutableStateOf<String?>(null) }
     var blockGroup by remember { mutableStateOf(ALL_EMOJI) }
     val tabs = if (group == KAOMOJI) moods.keys else symbolFilters[group].orEmpty().keys
-    var arrow by remember(group) { mutableStateOf(ALL_EMOJI) }
+    val filters = remember { mutableStateMapOf<String,String>() }
+    val subcategory = filters[group] ?: ALL_EMOJI
     val feed by rememberLoaded<List<Section>?>(null,index,tone,filter) {
         withContext(Dispatchers.Default) {
             if (!emoji) null else index?.sections(tone)?.map { Section(it.title,it.cells.available(filter)) }
@@ -486,7 +490,7 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,emoji: Boo
     val browse = group == home && !searching && !creating
     val showResults = !creating && !browse && group != BLOCKS && (searching || group != MINE)
     val scope = if (emoji && group == home) feedGroup ?: home else group
-    val data = remember(source,scope,query,tone,filter,arrow,if (scope == HISTORY || live && query.isBlank()) history else null,
+    val data = remember(source,scope,query,tone,filter,subcategory,if (scope == HISTORY || live && query.isBlank()) history else null,
         if (scope == STARS) favorite else null,if (scope.startsWith("◆ ")) sets else null,showResults) {
         mutableStateOf<List<Symbol>?>(null)
     }
@@ -500,9 +504,9 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,emoji: Boo
                 val subset = when {
                     scope == HISTORY -> history
                     scope == STARS -> favorite.map { Symbol(it) }
-                    scope == KAOMOJI -> kaomojiResults(arrow,query)
+                    scope == KAOMOJI -> kaomojiResults(subcategory,query)
                     scope.startsWith("◆ ") -> strings(sets.optJSONArray(scope.drop(2))?.toString()).map { Symbol(it) }
-                    arrow in tabs -> symbolsOf(symbolFilters.getValue(scope).getValue(arrow))
+                    subcategory in tabs -> symbolsOf(symbolFilters.getValue(scope).getValue(subcategory))
                     else -> source.local[scope]
                 }
                 val list = when {
@@ -555,7 +559,7 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,emoji: Boo
     val backLabel = when {
         creating -> "Отменить создание"
         searching -> "Закрыть поиск"
-        browse -> if (fromTools) "К инструментам" else "Назад к вводу"
+        browse || group == STARS && backStack.isEmpty() -> if (fromTools) "К инструментам" else "Назад к вводу"
         group in blocks?.titles.orEmpty() -> "К списку блоков"
         else -> "К категориям"
     }
@@ -565,7 +569,7 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,emoji: Boo
             settings -> settings = false
             creating -> finishCreation(false)
             searching -> choose(group)
-            browse -> rootBack()
+            browse || group == STARS && backStack.isEmpty() -> rootBack()
             else -> choose(backStack.removeLastOrNull() ?: home)
         }
     }
@@ -636,11 +640,15 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,emoji: Boo
                                 }
                                 if (!searching && tabs.isNotEmpty()) {
                                     Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        (listOf(ALL_EMOJI)+tabs).forEach { PanelChip(it,active = it == arrow) { arrow = it } }
+                                        (listOf(ALL_EMOJI)+tabs).forEach { PanelChip(it,active = it == subcategory) { filters[group] = it } }
                                     }
                                 }
                                 Column(Modifier.weight(1f).fillMaxWidth().padding(vertical = if (live) 0.dp else 3.dp)) {
-                                    key(group,query,arrow,filter) { Results(data.value,area,columns,live,::insert) { detail = it } }
+                                    key(group,query,subcategory,filter) {
+                                        val position = if (searching) rememberLazyGridState()
+                                            else remember(group,subcategory) { savedGrids.getOrPut(group to subcategory) { LazyGridState() } }
+                                        Results(data.value,area,columns,live,position,::insert) { detail = it }
+                                    }
                                 }
 
                             }

@@ -2021,7 +2021,7 @@ public final class KeyboardCheck extends Instrumentation {
                 "Unrenderable recent emoji in supported-only mode");
         }
         if (light) {
-            panelTap("(＾▽＾)");
+            panelTap("(^‿^)");
             boardControl("Радость");
             panelTap("К категориям");
             panelTap("Мои");
@@ -2067,6 +2067,18 @@ public final class KeyboardCheck extends Instrumentation {
             boardControl("Вставить 👋🏽");
             picture("tones");
             panelTap("Закрыть сведения");
+            for (int step=0; step<3; step++) {
+                refreshNodes();
+                AccessibilityNodeInfo strip = find(keyboard(),n ->
+                    String.valueOf(n.getContentDescription()).startsWith("Категории эмодзи ·"));
+                if (strip == null || !strip.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) break;
+                SystemClock.sleep(700);
+            }
+            PointF last = boardControl("Флаги");
+            require(last.x < boardControl("Удалить символ").x,"Last emoji tab overlaps delete");
+            panelTap("Флаги");
+            boardControl("Категории эмодзи · Флаги");
+            picture("flags");
         } else {
             panelTap("Поиск эмодзи");
             for (String key : new String[]{"ц","в","е","т","о","к"}) panelTap(key);
@@ -2160,6 +2172,10 @@ public final class KeyboardCheck extends Instrumentation {
                 panelTap("Кириллица");
                 picture("cyrillic");
                 panelTap("Ввести фразу");
+                for (int i=0;i<34;i++) tap(boardControl("e"));
+                SystemClock.sleep(500);
+                picture("long-phrase");
+                panelTap("Очистить поиск");
                 searchGesture("hello","English");
                 panelTap("Сменить язык");
                 searchGesture("привет","Русский");
@@ -2180,7 +2196,10 @@ public final class KeyboardCheck extends Instrumentation {
                 boardControl("к");
                 longTap("к");
                 boardControl("Изменить шаблон");
+                panelTap("я");
                 panelTap("Отменить шаблон");
+                boardControl("Не сохранено");
+                panelTap("Выйти");
                 checkQueryTarget();
                 panelTap("Общение");
                 panelTap("Поиск шаблонов");
