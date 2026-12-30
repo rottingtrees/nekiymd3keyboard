@@ -252,7 +252,8 @@ public final class KeyboardCheck extends Instrumentation {
         symbolScenario = true;
         for (String source : new String[]{"Привет","Hello"}) {
             boolean english = source.equals("Hello");
-            openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0,source);
+            String selected = english ? source : source + "👩🏽‍💻";
+            openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0,selected);
             runOnMainSync(() -> typedInput.selectAll());
             tool("Переводчик");
             if (!english) {
@@ -265,9 +266,14 @@ public final class KeyboardCheck extends Instrumentation {
             }
             if (english) panelTap("Сменить направление");
             panelTap("Из выделения");
-            boardControl(source);
+            boardControl(selected);
             if (english) panelTap("Перевести с Google");
-            else panelTap("Редактировать оригинал");
+            else {
+                panelTap("Редактировать оригинал");
+                tap(boardControl("Удалить"));
+                boardControl(source);
+                expectEditor(selected);
+            }
             boardControl("Powered by Google Translate");
             boardControl("Вставить перевод");
             if (!english) {
@@ -284,7 +290,7 @@ public final class KeyboardCheck extends Instrumentation {
                 String value = String.valueOf(clip.getItemAt(0).getText());
                 return value.matches(english ? "(?s).*[а-яА-Я].*" : "(?s).*[a-zA-Z].*") ? value : null;
             });
-            expectEditor(source);
+            expectEditor(selected);
             panelTap("Вставить перевод");
             expectEditor(copied);
         }

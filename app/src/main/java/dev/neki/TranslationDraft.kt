@@ -1,32 +1,57 @@
 package dev.neki
 
+import java.text.BreakIterator
+import java.util.Locale
+
+private fun String.characters() = BreakIterator.getCharacterInstance(Locale.ROOT).apply {
+    setText(this@characters)
+}
+
+// Splicing text can join the characters on either side, e.g. two regional indicators.
+private fun String.boundary(offset: Int, forward: Boolean): Int {
+    if (offset <= 0) return 0
+    if (offset >= length) return length
+    val breaks = characters()
+    return when {
+        breaks.isBoundary(offset) -> offset
+        forward -> breaks.following(offset)
+        else -> breaks.preceding(offset)
+    }
+}
+
 // Session-only editor. Never uses InputConnection, learning, macros or calculator.
 internal class TranslationDraft(
     val text: String = "",
-    val cursor: Int = text.length,
+    cursor: Int = text.length,
     private val autoSpace: Boolean = false,
     private val swipeStart: Int? = null,
     private val lastSpace: Long? = null,
     private val undo: TranslationDraft? = null,
     private val correctedBack: Boolean = false
 ) {
+    val cursor = text.boundary(cursor,forward = true)
     val before get() = text.substring(0,cursor)
     private val after get() = text.substring(cursor)
 
     fun at(offset: Int): TranslationDraft {
-        val index = offset.coerceIn(0,text.length)
-        val safe = if (index in 1 until text.length && text[index].isLowSurrogate() &&
-            text[index-1].isHighSurrogate()) index-1 else index
+        val safe = text.boundary(offset,forward = false)
         return if (cursor == safe) this else TranslationDraft(text,safe)
     }
 
     fun move(steps: Int): TranslationDraft {
+        if (steps == 0) return this
+        val breaks = text.characters()
         var pos = cursor
-        repeat(kotlin.math.abs(steps)) {
-            if ((steps < 0 && pos == 0) || (steps > 0 && pos == text.length)) return at(pos)
-            pos = text.offsetByCodePoints(pos,if (steps < 0) -1 else 1)
+        var remaining = steps
+        while (remaining < 0 && pos > 0) {
+            pos = breaks.preceding(pos)
+            remaining++
         }
-        return at(pos)
+        while (remaining > 0 && pos < text.length) {
+            pos = breaks.following(pos)
+            remaining--
+        }
+        return if (pos == cursor) this else TranslationDraft(text,pos)
     }
 
     fun erase(wholeSwipe: Boolean,word: Boolean = false): TranslationDraft {
@@ -35,7 +60,7 @@ internal class TranslationDraft(
         val from = when {
             word -> before.trimEnd().dropLastWhile { !it.isWhitespace() }.length
             wholeSwipe && swipeStart != null -> swipeStart
-            else -> text.offsetByCodePoints(cursor,-1)
+            else -> text.characters().preceding(cursor)
         }
         return TranslationDraft(text.removeRange(from,cursor),from)
     }
