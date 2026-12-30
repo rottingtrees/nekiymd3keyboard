@@ -126,6 +126,7 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,page: Transl
     val scope = rememberCoroutineScope()
     var job by remember(session) { mutableStateOf<Job?>(null) }
     var result by remember(session,engine,pair,input) { mutableStateOf("") }
+    var showTerms by remember(engine) { mutableStateOf(false) }
     var notice by remember(session,engine,pair,input) { mutableStateOf("") }
     fun valid() = ime.allowHistory && ime.session == session && ime.isInputViewShown
     fun stop() { job?.cancel(); job = null }
@@ -217,14 +218,21 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,page: Transl
             if (result.isNotEmpty()) {
                 Surface(Modifier.fillMaxWidth(),shape = RoundedCornerShape(14.dp),color = MaterialTheme.colorScheme.secondaryContainer) {
                     Column(Modifier.padding(8.dp)) {
+                        if (engine == Engine.ML) modelProvider?.badge?.let { badge ->
+                            Image(androidx.compose.ui.res.painterResource(badge),"Powered by Google Translate",
+                                Modifier.background(androidx.compose.ui.graphics.Color.White).clickable {
+                                    try {
+                                        ime.startActivity(Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://translate.google.com/"))
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                    } catch (_: RuntimeException) { notice = "Не удалось открыть Google Translate" }
+                                }.padding(4.dp))
+                        }
                         Text(result)
-                        if (engine == Engine.ML) Text("Переведено с помощью Google Translate",
-                            Modifier.clickable {
-                                try {
-                                    ime.startActivity(Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://translate.google.com/"))
-                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                                } catch (_: RuntimeException) { notice = "Не удалось открыть Google Translate" }
-                            }.padding(top = 5.dp),style = MaterialTheme.typography.labelMedium)
+                        if (engine == Engine.ML) {
+                            TextButton({ showTerms = !showTerms }) { Text("О машинном переводе") }
+                            if (showTerms) Text("Перевод может содержать ошибки.\nTHIS SERVICE MAY CONTAIN TRANSLATIONS POWERED BY GOOGLE. GOOGLE DISCLAIMS ALL WARRANTIES RELATED TO THE TRANSLATIONS, EXPRESS OR IMPLIED, INCLUDING ANY WARRANTIES OF ACCURACY, RELIABILITY, AND ANY IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.",
+                                style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                 }
             }
@@ -256,7 +264,11 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,page: Transl
             } else if (missing.isNotEmpty()) {
                 PanelChip("Управление пакетами",active = true) { navigate(TranslationPage.PACKAGES) }
             } else if (available.isNotEmpty()) {
-                PanelChip(if (engine == Engine.DEEPL) "Отправить в DeepL" else "Перевести",active = input.isNotBlank(),click = ::translate)
+                PanelChip(when (engine) {
+                    Engine.ML -> "Перевести с Google"
+                    Engine.DEEPL -> "Отправить в DeepL"
+                    Engine.SYSTEM -> "Перевести"
+                },active = input.isNotBlank(),click = ::translate)
             }
             PanelChip("Из выделения") {
                 if (valid()) {

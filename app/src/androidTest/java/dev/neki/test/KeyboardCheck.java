@@ -240,7 +240,8 @@ public final class KeyboardCheck extends Instrumentation {
             if (english) panelTap("Сменить направление");
             panelTap("Из выделения");
             boardControl(source);
-            panelTap("Перевести");
+            panelTap("Перевести с Google");
+            boardControl("Powered by Google Translate");
             boardControl("Вставить перевод");
             picture(english ? "en-ru" : "ru-en");
             panelTap("Копировать");

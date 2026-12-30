@@ -20,6 +20,7 @@ private suspend fun <T> Task<T>.awaitSdk(): T = suspendCancellableCoroutine { co
 }
 
 private object GoogleModels : ModelProvider {
+    override val badge get() = R.drawable.google_translate
     override val languages by lazy { TranslateLanguage.getAllLanguages().toSet() - "kk" }
     private val manager get() = RemoteModelManager.getInstance()
     private fun model(code: String): TranslateRemoteModel {

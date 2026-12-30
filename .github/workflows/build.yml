@@ -14,16 +14,6 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Check translation documentation links
-        if: contains(github.event.head_commit.message, '[mlkit]')
-        continue-on-error: true
-        run: python3 scripts/check-translation-docs.py
-      - uses: actions/upload-artifact@v4
-        if: contains(github.event.head_commit.message, '[mlkit]')
-        with:
-          name: translation-branding
-          path: google-translate-attribution.zip
-          if-no-files-found: warn
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
