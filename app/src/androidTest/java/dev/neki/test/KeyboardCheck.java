@@ -81,6 +81,8 @@ public final class KeyboardCheck extends Instrumentation {
                 switch (scenario) {
                     case "seedPanels": PanelFixtures.seed(getTargetContext(),profile); break;
                     case "panels": panelGallery(); break;
+                    case "download": checkDownload(); break;
+                    case "offline": checkOfflineTranslation(); break;
                     case "compat": checkCompatibility(); break;
                     case "before": checkUpdate(true); break;
                     case "after": checkUpdate(false); break;
@@ -200,6 +202,70 @@ public final class KeyboardCheck extends Instrumentation {
             result.putString("stream",Log.getStackTraceString(error));
             finish(Activity.RESULT_CANCELED,result);
         }
+    }
+
+    private void checkDownload() throws Exception {
+        symbolScenario = true;
+        openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
+        tool("Переводчик");
+        boardControl("Google ML Kit (офлайн)");
+        boardControl("Управление пакетами");
+        picture("missing");
+        panelTap("Пакеты");
+        boardControl("Скачать ru");
+        picture("packages");
+        panelTap("Скачать ru");
+        picture("downloading");
+        for (int i=0;i<180;i++) {
+            refreshNodes();
+            AccessibilityNodeInfo installed = find(keyboard(),n -> "Удалить ru".equals(n.getContentDescription()));
+            if (installed != null) {
+                picture("installed");
+                return;
+            }
+            if (find(keyboard(),n -> String.valueOf(n.getText()).contains("ML Kit недоступен")) != null) break;
+            SystemClock.sleep(1000);
+        }
+        picture("failed");
+        boardControl("Удалить ru");
+    }
+
+    private void checkOfflineTranslation() throws Exception {
+        symbolScenario = true;
+        for (String source : new String[]{"Привет","Hello"}) {
+            boolean english = source.equals("Hello");
+            openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0,source);
+            runOnMainSync(() -> typedInput.selectAll());
+            tool("Переводчик");
+            if (english) panelTap("Сменить направление");
+            panelTap("Из выделения");
+            boardControl(source);
+            panelTap("Перевести");
+            boardControl("Вставить перевод");
+            picture(english ? "en-ru" : "ru-en");
+            panelTap("Копировать");
+            String copied = waitFor("translated clipboard",() -> {
+                android.content.ClipData clip = host.getSystemService(android.content.ClipboardManager.class).getPrimaryClip();
+                if (clip == null || clip.getDescription().getExtras() == null ||
+                    !clip.getDescription().getExtras().getBoolean("android.content.extra.IS_SENSITIVE")) return null;
+                String value = String.valueOf(clip.getItemAt(0).getText());
+                return value.matches(english ? "(?s).*[а-яА-Я].*" : "(?s).*[a-zA-Z].*") ? value : null;
+            });
+            expectEditor(source);
+            panelTap("Вставить перевод");
+            expectEditor(copied);
+        }
+        tool("Переводчик");
+        panelTap("Пакеты");
+        panelTap("Удалить ru");
+        panelTap("Удалить пакет");
+        boardControl("Скачать ru");
+        panelTap("К переводчику");
+        boardControl("Управление пакетами");
+        openTypedField(android.text.InputType.TYPE_CLASS_TEXT,
+            android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        tool("Переводчик");
+        boardControl("В защищённом поле и инкогнито перевод отключён");
     }
 
     private void checkCompatibility() {

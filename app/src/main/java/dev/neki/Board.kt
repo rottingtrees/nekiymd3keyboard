@@ -64,7 +64,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
     var cyrillic by remember(ime.session) { mutableStateOf(false) }
     var draft by remember(ime.session) { mutableStateOf<TemplateDraft?>(null) }
     val toolScroll = rememberScrollState()
-    var selectingLanguage by remember(ime.session,panel) { mutableStateOf<Boolean?>(null) }
+    var translationPage by remember(ime.session,panel) { mutableStateOf<TranslationPage?>(null) }
     val editing = draft
     fun closePanel() { draft = null; query = ""; panel = "" }
     fun backToPanel() {
@@ -79,7 +79,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
     val clipDetail = catalog == "clips" && !search && clipFilters.nested
     fun back() {
         when {
-            selectingLanguage != null -> selectingLanguage = null
+            translationPage != null -> translationPage = null
             search -> backToPanel()
             clipDetail -> clipFilters.back()
             fromTools && panel != "tools" -> { query = ""; panel = "tools" }
@@ -297,7 +297,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                     val canSearch = !clipDetail && (search || searchable)
                     PanelBar(barHeight,(if (catalog == "fonts") query else query.takeLast(32)).takeIf { canSearch && it.isNotEmpty() } ?: if (clipDetail) "Буфер обмена" else title,
                         back = ::back,
-                        backLabel = when { selectingLanguage != null -> "К переводчику"; search -> "Назад к панели"; clipDetail -> "К записям"; fromTools && panel != "tools" -> "К инструментам"; else -> "К буквам" },
+                        backLabel = when { translationPage != null -> "К переводчику"; search -> "Назад к панели"; clipDetail -> "К записям"; fromTools && panel != "tools" -> "К инструментам"; else -> "К буквам" },
                         openSearch = if (canSearch) ({ if (!search) startSearch() }) else null,
                         editing = catalog == "fonts",cursor = catalog == "fonts" && search,searchLabel = title,clear = if (canSearch && query.isNotEmpty()) ({ query = "" }) else null) {
                         if (catalog == "clips" && !search && !clipDetail)
@@ -361,7 +361,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                             QuickThemes(ime,p,area,::closePanel)
                         }
                         "translate" -> PanelSurface(area) {
-                            TranslationPanel(ime,p,area,selectingLanguage,{ selectingLanguage = it },query,{ query = it },::startSearch) {
+                            TranslationPanel(ime,p,area,translationPage,{ translationPage = it },query,{ query = it },::startSearch) {
                                 query = ""
                                 panel = ""
                             }

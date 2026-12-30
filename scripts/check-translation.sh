@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Disposable Android 15 emulator only. Use the actual R8 online APK and the
+# same signing identity as release. No key for a cloud translation service.
+set -euo pipefail
+[[ $(adb shell getprop ro.kernel.qemu | tr -d '\r') == 1 ]]
+mkdir -p panel-shots
+finish() {
+    adb pull /sdcard/Android/data/dev.neki/files/panel-shots/. panel-shots/ || true
+    adb shell cmd connectivity airplane-mode disable
+    adb shell svc wifi enable
+    adb shell svc data enable
+    adb uninstall dev.neki.test || true
+    adb uninstall dev.neki || true
+}
+trap finish EXIT
+sha256sum optimized/online/app-online.apk
+adb install optimized/online/app-online.apk | grep Success
+adb install app-debug-androidTest.apk | grep Success
+adb shell settings put secure show_ime_with_hard_keyboard 1
+adb shell settings put global animator_duration_scale 1
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard
+adb shell ime enable dev.neki/.Keyboard
+adb shell ime set dev.neki/.Keyboard
+adb shell svc wifi enable
+sleep 5
+check() {
+    timeout 265s adb shell am instrument -w -r -e scenario "$1" -e profile mlkit dev.neki.test/dev.neki.test.KeyboardCheck | tee translation-result.txt
+    grep -Fq "Neki: OK $1 API 35" translation-result.txt
+}
+check download
+adb shell cmd connectivity airplane-mode enable
+adb shell svc wifi disable
+adb shell svc data disable
+sleep 4
+adb shell settings get global airplane_mode_on | grep 1
+if adb shell ip route | grep -q '^default '; then exit 1; fi
+check offline

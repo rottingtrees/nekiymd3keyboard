@@ -73,11 +73,11 @@ internal object DeepL {
         else "https://api.deepl.com/v2/translate"
 
     fun payload(pair: Direction,text: String): ByteArray {
-        if (pair.from in setOf(Language.BE,Language.KK) || pair.to in setOf(Language.BE,Language.KK))
+        if (pair.from !in deepLanguages || pair.to !in deepLanguages || pair.from == pair.to)
             throw TranslationError("Для этой пары используйте системный перевод")
         val body = JSONObject().put("text",JSONArray().put(text))
-            .put("source_lang",pair.from.code.uppercase())
-            .put("target_lang",if (pair.to == Language.EN) "EN-US" else pair.to.code.uppercase())
+            .put("source_lang",pair.from.uppercase())
+            .put("target_lang",when (pair.to) { "en" -> "EN-US"; "pt" -> "PT-PT"; else -> pair.to.uppercase() })
             .toString().toByteArray()
         if (body.size > 128*1024) throw TranslationError("Разделите текст на части. Лимит запроса DeepL — 128 КиБ.")
         return body

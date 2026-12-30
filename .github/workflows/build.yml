@@ -92,6 +92,11 @@ jobs:
               raise SystemExit("Missing or skipped JVM tests")
           PY
           test -s app/build/outputs/mapping/release/mapping.txt
+          if grep -Fq 'com.google.mlkit.' app/build/outputs/mapping/release/mapping.txt; then
+            echo "::error::ML Kit must not be packaged in release"
+            exit 1
+          fi
+          grep -Fq 'com.google.mlkit.nl.translate.' app/build/outputs/mapping/online/mapping.txt
           cert="${NEKI_CERT:-}"
           variants=(debug release online)
           if [[ -f app/build/outputs/apk/upgrade/app-previous.apk ]]; then variants+=(upgrade); fi
@@ -149,13 +154,14 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[device]') || contains(github.event.head_commit.message, '[compat]')
+        if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[device]') || contains(github.event.head_commit.message, '[mlkit]') || contains(github.event.head_commit.message, '[compat]')
         with:
           name: device-tests
           path: |
             app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             app/build/outputs/apk/release/app-release.apk
             app/build/outputs/apk/upgrade/app-previous.apk
+            app/build/outputs/apk/online/app-online.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
@@ -163,7 +169,7 @@ jobs:
           archive: false
           if-no-files-found: error
   device:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[device]') || contains(github.event.head_commit.message, '[compat]')
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[device]') || contains(github.event.head_commit.message, '[mlkit]') || contains(github.event.head_commit.message, '[compat]')
     needs: build
     permissions:
       actions: read

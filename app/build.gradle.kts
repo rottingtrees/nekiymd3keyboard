@@ -12,8 +12,8 @@ android {
         applicationId = "dev.neki"
         minSdk = 26
         targetSdk = 35
-        versionCode = 97
-        versionName = "2.5.6"
+        versionCode = 98
+        versionName = "2.5.7"
         testInstrumentationRunner = "dev.neki.test.KeyboardCheck"
     }
     buildTypes {
@@ -29,6 +29,10 @@ android {
             matchingFallbacks += "release"
         }
     }
+    // Only the opt-in network variant compiles the ML Kit provider.
+    listOf("debug","release").forEach {
+        sourceSets.getByName(it).java.srcDir("src/offline/java")
+    }
     buildFeatures {
         compose = true
         buildConfig = true
@@ -41,6 +45,7 @@ android {
 }
 
 dependencies {
+    add("onlineImplementation","com.google.mlkit:translate:17.0.3")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("androidx.documentfile:documentfile:1.0.1")
     testImplementation("junit:junit:4.13.2")

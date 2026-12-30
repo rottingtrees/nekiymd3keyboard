@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
+if [[ ${CHECK_API:-} == 35 && ${CHECK_MLKIT:-} == true ]]; then
+    bash scripts/check-translation.sh
+    if [[ ${CHECK_FULL:-} != true ]]; then exit 0; fi
+fi
 if [[ -f app-previous.apk ]]; then
     bash scripts/upgrade-ime.sh
     exit 0
