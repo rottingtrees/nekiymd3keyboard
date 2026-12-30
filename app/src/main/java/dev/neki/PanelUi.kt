@@ -109,7 +109,7 @@ internal fun PanelTile(modifier: Modifier,click: () -> Unit,hold: (() -> Unit)? 
     val color = uiColor(if (active) c.action else c.key)
     Surface(modifier.respond(source),shape = MaterialTheme.shapes.medium,color = color,
         contentColor = (if (active) c.symbol else c.ink).readableOn(color)) {
-        Column(Modifier.fillMaxWidth().combinedClickable(interactionSource = source,indication = LocalIndication.current,
+        Column(Modifier.fillMaxSize().combinedClickable(interactionSource = source,indication = LocalIndication.current,
             onClick = click,onLongClick = hold)
             .padding(horizontal = 10.dp,vertical = vertical),verticalArrangement = Arrangement.Center,content = content)
     }

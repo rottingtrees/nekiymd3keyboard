@@ -231,7 +231,6 @@ private fun EmojiFeed(sections: List<Section>,grid: LazyGridState,columns: Int,h
                     select(title)
                     scope.launch {
                         if (motion == 0) grid.scrollToItem(starts[i]) else grid.animateScrollToItem(starts[i])
-                        select(title)
                     }
                 }
             }

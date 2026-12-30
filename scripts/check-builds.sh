@@ -97,6 +97,14 @@ if [[ ${CHECK_API:-} == 35 && -f app-release.apk && -f app-debug-androidTest.apk
                 dev.neki.test/dev.neki.test.KeyboardCheck | tee panel-result.txt
             grep -Fq "Neki: OK $phase API 35" panel-result.txt
         done
+        if [[ $profile == dark ]]; then
+            # Slow the system clock only for the evidence sequence, after the normal-speed test.
+            adb shell settings put global animator_duration_scale 4
+            timeout 90s adb shell am instrument -w -r -e scenario motion -e profile motion \
+                dev.neki.test/dev.neki.test.KeyboardCheck | tee motion-result.txt
+            adb shell settings put global animator_duration_scale 1
+            grep -Fq "Neki: OK motion API 35" motion-result.txt
+        fi
         echo "::notice::IME panel checks passed for $profile"
     done
 fi

@@ -72,7 +72,10 @@ public final class KeyboardCheck extends Instrumentation {
         try {
             ui = getUiAutomation();
             boolean reduced = profile.equals("wide") && (scenario.equals("seedPanels") || scenario.equals("panels"));
-            require(android.animation.ValueAnimator.areAnimatorsEnabled() != reduced,"Unexpected system motion scale");
+            // The process-wide ValueAnimator cache isn't synchronised before the first window.
+            float durationScale = android.provider.Settings.Global.getFloat(getTargetContext().getContentResolver(),
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,1f);
+            require((durationScale == 0f) == reduced,"Unexpected animator scale " + durationScale);
             AccessibilityServiceInfo info = ui.getServiceInfo();
             info.eventTypes = AccessibilityEvent.TYPES_ALL_MASK;
             info.notificationTimeout = 0;
@@ -82,6 +85,7 @@ public final class KeyboardCheck extends Instrumentation {
                 switch (scenario) {
                     case "seedPanels": PanelFixtures.seed(getTargetContext(),profile); break;
                     case "panels": panelGallery(); break;
+                    case "motion": studioMotion(); break;
                     case "appdownload": checkAppDownload(); break;
                     case "download": checkDownload(); break;
                     case "offline": checkOfflineTranslation(); break;
@@ -2142,6 +2146,47 @@ public final class KeyboardCheck extends Instrumentation {
         }
     }
 
+    private void studioMotion() throws Exception {
+        launch();
+        clickText("Оформление");
+        waitFor("builder button",() -> control("Конструктор тем"));
+        SystemClock.sleep(1600);
+        Rect expanded = new Rect();
+        control("Конструктор тем").getBoundsInScreen(expanded);
+        capture("appearance",false);
+        tap(center(waitFor("collapse",() -> described("Свернуть предпросмотр"))));
+        // Capture the display first. PNG encoding between grabs can miss the entire transition.
+        List<android.graphics.Bitmap> sequence = new ArrayList<>();
+        for (int i=0;i<10;i++) {
+            android.graphics.Bitmap image = ui.takeScreenshot();
+            if (image != null) sequence.add(image);
+            SystemClock.sleep(60);
+        }
+        java.io.File dir = new java.io.File(getTargetContext().getExternalFilesDir(null),"panel-shots");
+        for (int i=0;i<sequence.size();i++) {
+            android.graphics.Bitmap image = sequence.get(i);
+            try (java.io.FileOutputStream file = new java.io.FileOutputStream(new java.io.File(dir,"motion-step-"+i+".png"))) {
+                image.compress(android.graphics.Bitmap.CompressFormat.PNG,100,file);
+            }
+            image.recycle();
+        }
+        require(sequence.size() >= 3,"No display frames");
+        waitFor("preview hidden",() -> text("Нажмите любую букву") == null ? Boolean.TRUE : null);
+        capture("collapsed",false);
+        Rect folded = new Rect();
+        control("Конструктор тем").getBoundsInScreen(folded);
+        require(folded.top < expanded.top,"Preview didn't release space");
+        tap(center(waitFor("show preview",() -> described("Показать предпросмотр"))));
+        waitFor("restored builder position",() -> {
+            AccessibilityNodeInfo builder = control("Конструктор тем");
+            if (builder == null) return null;
+            Rect r = new Rect();
+            builder.getBoundsInScreen(r);
+            return Math.abs(r.top-expanded.top) < 3 ? builder : null;
+        });
+        capture("restored",false);
+    }
+
     private void panelGallery() throws Exception {
         symbolScenario = true;
         boolean light = profile.equals("light");
@@ -2157,9 +2202,6 @@ public final class KeyboardCheck extends Instrumentation {
             }
             capture("studio",false);
             tap(center(waitFor("collapse",() -> described("Свернуть предпросмотр"))));
-            if (profile.equals("dark")) {
-                for (int frame=0;frame<5;frame++) saveFrame("collapse-"+frame,false);
-            }
             waitFor("collapsed",() -> described("Показать предпросмотр"));
             capture("shapes",false);
             if (profile.equals("dark")) {
@@ -2191,6 +2233,8 @@ public final class KeyboardCheck extends Instrumentation {
         }
         openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
         boardControl("Русский");
+        if (profile.equals("wide")) require(!android.animation.ValueAnimator.areAnimatorsEnabled(),
+                "Motion not disabled after opening the IME");
         picture("board");
         panelTap("?123");
         boardControl("ABC");

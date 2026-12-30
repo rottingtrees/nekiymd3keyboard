@@ -79,6 +79,11 @@ internal fun Choices(labels: List<String>,selected: Int,icons: List<Int>? = null
                 val left = it.positionInParent().x.roundToInt()
                 bounds = left until left + it.size.width
             }
+            val inset = when {
+                icons == null -> 13.dp
+                !iconsOnly -> 9.dp
+                else -> animateDpAsState(if (picked) 16.dp else 9.dp,spatial(ms,true),label = "tab width").value
+            }
             Surface(checked = picked,onCheckedChange = { choose(i) },
                 modifier = observe.respond(interaction).semantics {
                     role = Role.RadioButton
@@ -88,7 +93,7 @@ internal fun Choices(labels: List<String>,selected: Int,icons: List<Int>? = null
                 color = uiColor(if (picked) c.primary else c.surfaceContainerHigh),
                 contentColor = if (picked) c.onPrimary else c.onSurface,
                 interactionSource = interaction) {
-                Row(Modifier.heightIn(min = 40.dp).padding(horizontal = if (icons == null) 13.dp else 9.dp,vertical = 6.dp),
+                Row(Modifier.heightIn(min = 40.dp).padding(horizontal = inset,vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.Start) {
                     if (icons != null) Glyph(icons[i])
                     if (icons == null) Text(label,style = MaterialTheme.typography.labelLarge,maxLines = 1)
@@ -138,8 +143,19 @@ internal fun NekiField(value: String,change: (String) -> Unit,hint: String,lines
 @Composable
 internal fun NekiDialog(onDismissRequest: () -> Unit,title: @Composable () -> Unit,
     text: @Composable () -> Unit,confirmButton: @Composable () -> Unit,dismissButton: (@Composable () -> Unit)? = null) {
+    // Keep window dismissal native. A visual exit must not postpone the action
+    // or keep a hidden Compose dialog active over the next screen.
     AlertDialog(onDismissRequest = onDismissRequest,modifier = Modifier.arrive(Unit,12.dp,true),shape = MaterialTheme.shapes.extraLarge,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,title = title,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,title = {
+            val parent = androidx.compose.ui.platform.LocalView.current.parent
+            val window = (parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+            val enabled = LocalUiMotion.current > 0
+            DisposableEffect(window,enabled) {
+                window?.setWindowAnimations(if (enabled) android.R.style.Animation_Dialog else 0)
+                onDispose { }
+            }
+            title()
+        },
         text = text,confirmButton = confirmButton,dismissButton = dismissButton)
 }
 

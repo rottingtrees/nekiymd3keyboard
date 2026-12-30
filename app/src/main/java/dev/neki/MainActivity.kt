@@ -6,7 +6,13 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.MotionEvent
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.graphicsLayer
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
@@ -181,8 +187,14 @@ private fun Studio(p: Preferences, selected: Boolean, enabled: Boolean) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp,vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 FilledTonalIconButton({ page = null }) { Glyph(R.drawable.ic_back,"Назад") }
-                Text(if (section.preview && !compactTabs) "Студия тем" else section.title,
-                    Modifier.weight(1f).padding(start = 10.dp),style = MaterialTheme.typography.titleLarge)
+                val title = if (section.preview && !compactTabs) "Студия тем" else section.title
+                val heading = Modifier.weight(1f).padding(start = 10.dp)
+                if (compactTabs && ms > 0) {
+                    AnimatedContent(title,heading,transitionSpec = {
+                        (slideInVertically(spatial(ms,true)) { it / 3 } + fadeIn(tween(ms))) togetherWith
+                            (slideOutVertically(tween(ms/2)) { -it / 3 } + fadeOut(tween(ms/2)))
+                    },label = "studio title") { Text(it,style = MaterialTheme.typography.titleLarge) }
+                } else Text(title,heading,style = MaterialTheme.typography.titleLarge)
                 if (section.preview) {
                     PreviewToggle(preview) { preview = !preview }
                     SaveThemeButton(editor)
@@ -333,7 +345,8 @@ internal fun PreviewToggle(shown: Boolean,click: () -> Unit) {
 private fun StudioEntry(open: (Page) -> Unit) {
     val c = MaterialTheme.colorScheme
     Column(Modifier.clip(MaterialTheme.shapes.extraLarge),verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Surface(onClick = { open(Page.COLORS) },color = c.primaryContainer,shape = MaterialTheme.shapes.extraSmall) {
+        val entryTouch = remember { MutableInteractionSource() }
+        Surface(onClick = { open(Page.COLORS) },modifier = Modifier.respond(entryTouch),interactionSource = entryTouch,color = c.primaryContainer,shape = MaterialTheme.shapes.extraSmall) {
             Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.size(44.dp).background(c.primary,RoundedCornerShape(18.dp,8.dp,18.dp,8.dp)),
