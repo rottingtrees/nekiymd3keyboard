@@ -649,7 +649,7 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,entryEmoji
                     val columns = ((maxWidth.value+4)/47).toInt().coerceAtLeast(1)
                     val current = feed
                     val filtered = settings && !searching && !creating && group != MINE
-                    val viewport = if (filtered) (maxHeight-41.dp).coerceAtLeast(1.dp) else maxHeight
+                    val viewport = if (filtered) (maxHeight-43.dp).coerceAtLeast(1.dp) else maxHeight
                     Column(Modifier.fillMaxSize(),verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         if (filtered) FilterStrip(filter,{ edit { this[supportedOnly] = !filter } },
                             tone.takeIf { emoji && group != KAOMOJI },{ edit { this[toneKey] = it } },

@@ -161,7 +161,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
     val bottom = if (floating) 4.dp else {
         val configured = if (wide) p[wideBottom] ?: 0 else p[bottomSpace] ?: 6
         val safe = bottomInset() + configured.dp
-        if (wide && panel.isNotEmpty()) maxOf(safe,48.dp) else safe
+        if (keys.wide) maxOf(safe,48.dp) else safe
     }
     val inset = when {
         floating -> 2
