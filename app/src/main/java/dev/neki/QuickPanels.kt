@@ -41,11 +41,11 @@ internal fun QuickMacros(ime: Keyboard,area: Dp,query: String,filter: String,
         }
         val card = if (live) area else panelRowHeight(if (categories.isEmpty()) area else area-38.dp,90.dp,84.dp,5.dp)
         if (items.isEmpty() && !live) PanelChip("+ Создать шаблон",active = true) { edit(null) }
-        else if (visible.isEmpty()) Text("Нет совпадений")
+        else if (visible.isEmpty()) EmptyState("Нет совпадений")
         else LazyVerticalGrid(GridCells.Adaptive(144.dp),verticalArrangement = Arrangement.spacedBy(5.dp),
             horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             items(visible,key = { it.command }) { macro ->
-                PanelTile(Modifier.height(card),click = { if (ime.insertMacro(macro) && !live) close() },
+                PanelTile(Modifier.heightIn(min = card),click = { if (ime.insertMacro(macro) && !live) close() },
                     hold = { edit(macro) },active = macro.pinned) {
                     Text(macro.name,maxLines = 1,overflow = TextOverflow.Ellipsis,style = MaterialTheme.typography.titleSmall)
                     if (!live || area >= 68.dp) Text((if (macro.pinned) "★ " else "")+macro.command,style = MaterialTheme.typography.labelSmall,
@@ -62,7 +62,7 @@ internal fun DecorativePanel(area: Dp,query: String,cyrillic: Boolean,change: (B
                              insert: (String) -> Unit,select: (Int) -> Unit) {
     val russian = if (live && query.isNotBlank()) cyrillic || query.any { it in 'А'..'я' || it == 'ё' || it == 'Ё' } else cyrillic
     if (live && query.isEmpty()) {
-        Text("Введите фразу",Modifier.padding(6.dp))
+        EmptyState("Введите фразу")
         return
     }
     val styles = remember(russian) { writingStyles.indices.filter { !russian || usesCurrentLayout(it) } }
@@ -72,7 +72,7 @@ internal fun DecorativePanel(area: Dp,query: String,cyrillic: Boolean,change: (B
             PanelChip("Кириллица",Modifier.weight(1f),cyrillic) { change(true) }
         }
         val card = if (live) panelRowHeight(area,46.dp,38.dp,5.dp)
-            else panelRowHeight(area-39.dp,65.dp,54.dp,5.dp)
+            else panelRowHeight(area-39.dp,65.dp,maxOf(54.dp,lineSpace(MaterialTheme.typography.titleMedium)+lineSpace(MaterialTheme.typography.labelSmall)+10.dp),5.dp)
         key(russian) {
             LazyVerticalGrid(GridCells.Fixed(2),modifier = Modifier.weight(1f).clipToBounds(),horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -82,8 +82,8 @@ internal fun DecorativePanel(area: Dp,query: String,cyrillic: Boolean,change: (B
                     }
                     PanelTile(Modifier.height(card),
                         click = { if (query.isEmpty()) select(index) else insert(sample) }) {
-                        Text(sample,maxLines = 1,fontSize = 16.sp,lineHeight = 20.sp,overflow = TextOverflow.Ellipsis)
-                        if (card >= 44.dp) Text(writingStyles[index],style = MaterialTheme.typography.labelSmall,lineHeight = 13.sp,
+                        Text(sample,maxLines = 1,style = MaterialTheme.typography.titleMedium,overflow = TextOverflow.Ellipsis)
+                        if (card >= lineSpace(MaterialTheme.typography.titleMedium) + lineSpace(MaterialTheme.typography.labelSmall) + 10.dp) Text(writingStyles[index],style = MaterialTheme.typography.labelSmall,
                             maxLines = 1,overflow = TextOverflow.Ellipsis)
                     }
                 }

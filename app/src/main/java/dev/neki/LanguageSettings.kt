@@ -75,7 +75,7 @@ internal fun Editor.LanguagePage() {
     editing?.let { lang ->
         val key = rowKeys.getValue(lang)
         var rows by remember(lang) { mutableStateOf(p.layoutFor(lang).rows) }
-        AlertDialog(onDismissRequest = { editing = null },title = { Text(lang.title) },
+        NekiDialog(onDismissRequest = { editing = null },title = { Text(lang.title) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Переставьте буквы между рядами. Каждая буква должна встречаться один раз.")

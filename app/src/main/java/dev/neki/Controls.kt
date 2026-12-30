@@ -491,7 +491,7 @@ private fun Editor.PersonalDictionary() {
     editing?.let { old ->
         var draft by remember(old) { mutableStateOf(old) }
         val duplicate = words.any { it != old && it.equals(draft,true) }
-        AlertDialog(onDismissRequest = { editing = null },title = { Text("Изменить слово") },
+        NekiDialog(onDismissRequest = { editing = null },title = { Text("Изменить слово") },
             text = {
                 OutlinedTextField(draft,{ draft = it.filter(Char::isLetter).take(64) },
                     singleLine = true,isError = duplicate,
@@ -536,7 +536,7 @@ private fun Editor.LearningSettings() {
     }
     Note("Завершайте слова пробелом или выбирайте подсказки. После двух повторов Neki запомнит слово или сочетание из двух–пяти слов. Дважды отмените одну замену в разных сеансах ввода, чтобы она больше не применялась автоматически. Если дважды выбрать одно и то же исправление свайпа, оно получит приоритет при близких вариантах. При обычном наборе дважды выберите одно исправление опечатки, чтобы видеть его первым в подсказках. Траектории не сохраняются. Обучение хранится только на устройстве и не входит в резервную копию.")
     if (confirm) {
-        AlertDialog(onDismissRequest = { confirm = false },title = { Text("Очистить выученное?") },
+        NekiDialog(onDismissRequest = { confirm = false },title = { Text("Очистить выученное?") },
             text = { Text("Выученные слова, фразы и исключения автозамены будут удалены. Слова, добавленные вручную, сохранятся.") },
             confirmButton = { TextButton({
                 scope.launch { ctx.learningStore.edit { state -> (wordKeys + patterns).forEach { state.remove(it) } } }

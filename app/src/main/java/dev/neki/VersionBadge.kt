@@ -120,7 +120,7 @@ internal fun VersionBadge() {
         R.drawable.hubble_deep_field to "Hubble eXtreme Deep Field · NASA")
     var taps by remember { mutableIntStateOf(0) }
     var selected by rememberSaveable { mutableIntStateOf(-1) }
-    AlertDialog(onDismissRequest = { opened = false },title = {
+    NekiDialog(onDismissRequest = { opened = false },title = {
         Row {
             Image(painterResource(R.drawable.neki),"Neki",Modifier.size(44.dp).clickable {
                 taps++

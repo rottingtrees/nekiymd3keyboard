@@ -46,14 +46,16 @@ internal fun ToolGrid(area: Dp,scroll: ScrollState,order: String?,count: Int,sav
     val currentSave by rememberUpdatedState(save)
     val visible = remember(from,to,tools) { tools.moving(from,to) }
     BoxWithConstraints(Modifier.fillMaxWidth().height(area).padding(horizontal = 4.dp)) {
-        val cols = (maxWidth.value/75).toInt().coerceIn(2,8)
-        val topColumns = minOf(count,(maxWidth.value/60).toInt().coerceAtLeast(2))
+        val label = lineSpace(MaterialTheme.typography.labelSmall)
+        val slot = maxOf(72.dp,label*4.5f)
+        val cols = (maxWidth/slot).toInt().coerceIn(2,8)
+        val topColumns = minOf(count,(maxWidth/maxOf(60.dp,label*3.7f)).toInt().coerceAtLeast(2))
         val pinnedRows = (count+topColumns-1)/topColumns
         val rest = tools.size-count
         val bottomColumns = if (rest <= cols*2 && rest > cols) (rest+1)/2 else cols
         val rows = pinnedRows + (rest+bottomColumns-1)/bottomColumns
-        val header = 20.dp
-        val cell = ((area-header*2)/rows).coerceIn(44.dp,72.dp)
+        val header = lineSpace(MaterialTheme.typography.labelMedium)+4.dp
+        val cell = maxOf(((area-header*2)/rows).coerceAtMost(80.dp),28.dp+label*2)
         val boardWidth = maxWidth
         fun width(i: Int) = boardWidth / if (i < count) topColumns else bottomColumns
         fun left(i: Int) = width(i) * (if (i < count) i%topColumns else (i-count)%bottomColumns)
@@ -108,8 +110,8 @@ internal fun ToolGrid(area: Dp,scroll: ScrollState,order: String?,count: Int,sav
                     color = if (moving) colors.enter else tint,contentColor = if (moving) colors.enter.ink() else if (pinned) colors.symbol else colors.ink) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally,verticalArrangement = Arrangement.Center) {
                         KeyLabel(tool.glyph,LocalContentColor.current,18.sp)
-                        Text(if (tool == Tool.CLIPS) "Буфер" else tool.title,style = MaterialTheme.typography.labelSmall,fontSize = 10.sp,textAlign = TextAlign.Center,
-                            maxLines = if (cell < 66.dp) 1 else 2,overflow = TextOverflow.Ellipsis)
+                        Text(if (tool == Tool.CLIPS) "Буфер" else tool.title,style = MaterialTheme.typography.labelSmall,textAlign = TextAlign.Center,
+                            maxLines = 2,overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

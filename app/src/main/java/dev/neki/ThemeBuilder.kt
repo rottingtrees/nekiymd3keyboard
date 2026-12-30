@@ -73,7 +73,7 @@ internal fun ThemeBuilder(active: Editor,reveal: ThemeReveal,close: () -> Unit) 
     val dirty = original != current
     fun leave() { if (dirty) discard = true else close() }
     BackHandler { leave() }
-    if (discard) AlertDialog(onDismissRequest = { discard = false },
+    if (discard) NekiDialog(onDismissRequest = { discard = false },
         title = { Text("Закрыть конструктор?") },
         text = { Text("Несохранённые изменения будут потеряны. Копии в «Моих темах» останутся.") },
         confirmButton = { TextButton(close) { Text("Закрыть черновик") } },

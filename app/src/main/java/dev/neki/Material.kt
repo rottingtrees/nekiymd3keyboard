@@ -1,12 +1,21 @@
 package dev.neki
 
 import android.os.Build
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.datastore.preferences.core.Preferences
+
+// Previews nest NekiTheme. Derive from a stable baseline, never from a scaled parent.
+private val base = Typography()
+private val uiShapes = Shapes(extraSmall = RoundedCornerShape(6.dp),small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(14.dp),large = RoundedCornerShape(18.dp),extraLarge = RoundedCornerShape(28.dp))
 
 @Composable
 fun NekiTheme(p: Preferences, content: @Composable () -> Unit) {
@@ -16,16 +25,24 @@ fun NekiTheme(p: Preferences, content: @Composable () -> Unit) {
         "system" -> androidx.compose.ui.text.font.FontFamily.Default
         else -> rememberFace(id,400)
     }
-    val base = MaterialTheme.typography
     val scale = (p[interfaceSize] ?: 18).coerceIn(14,24)/18f
-    val typography = remember(base,face,scale) {
-        fun ui(style: androidx.compose.ui.text.TextStyle) = style.copy(fontFamily = face,
-            fontSize = style.fontSize * scale,lineHeight = style.lineHeight * scale)
-        base.copy(bodyLarge = ui(base.bodyLarge),bodyMedium = ui(base.bodyMedium),bodySmall = ui(base.bodySmall),
-            labelLarge = ui(base.labelLarge),labelMedium = ui(base.labelMedium),labelSmall = ui(base.labelSmall),
-            titleLarge = ui(base.titleLarge),titleMedium = ui(base.titleMedium),titleSmall = ui(base.titleSmall))
+    val typography = remember(face,scale) {
+        fun ui(style: androidx.compose.ui.text.TextStyle,size: Int,height: Int) =
+            style.copy(fontFamily = face,fontSize = (size*scale).sp,lineHeight = (height*scale).sp)
+        base.copy(
+            displayLarge = ui(base.displayLarge,57,64),displayMedium = ui(base.displayMedium,45,52),
+            displaySmall = ui(base.displaySmall,36,44),headlineLarge = ui(base.headlineLarge,32,40),
+            headlineMedium = ui(base.headlineMedium,28,36),headlineSmall = ui(base.headlineSmall,24,32),
+            titleLarge = ui(base.titleLarge,22,28).copy(fontWeight = FontWeight.SemiBold),
+            titleMedium = ui(base.titleMedium,16,22).copy(fontWeight = FontWeight.SemiBold),
+            titleSmall = ui(base.titleSmall,15,20),bodyLarge = ui(base.bodyLarge,18,23),
+            bodyMedium = ui(base.bodyMedium,15,20),bodySmall = ui(base.bodySmall,13,18),
+            labelLarge = ui(base.labelLarge,14,19),labelMedium = ui(base.labelMedium,13,17),
+            labelSmall = ui(base.labelSmall,12,16))
     }
-    MaterialTheme(colorScheme = nekiScheme(p),typography = typography,content = content)
+    CompositionLocalProvider(LocalUiMotion provides p.panelDuration) {
+        MaterialTheme(colorScheme = nekiScheme(p),typography = typography,shapes = uiShapes,content = content)
+    }
 }
 
 @Composable
@@ -79,9 +96,9 @@ internal fun nekiScheme(p: Preferences): ColorScheme {
             surfaceBright = Color(s.surfaceBright),
             surfaceContainerLow = Color(s.surfaceContainerLow),
             surfaceContainerLowest = Color(s.surfaceContainerLowest),
-            surfaceContainer = Color(s.surfaceVariant),
-            surfaceContainerHigh = Color(s.secondaryContainer),
-            surfaceContainerHighest = Color(s.surfaceVariant)
+            surfaceContainer = Color(s.surfaceContainer),
+            surfaceContainerHigh = Color(s.surfaceContainerHigh),
+            surfaceContainerHighest = Color(s.surfaceContainerHighest)
         )
     }
     return if (p[mode] == 3) colors.copy(

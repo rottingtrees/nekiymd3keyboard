@@ -1,6 +1,9 @@
 package dev.neki
 
 import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -12,21 +15,28 @@ import kotlin.math.roundToInt
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 
+// Respect the custom key palette when it provides enough contrast for UI text.
+internal fun Color.readableOn(background: Color) =
+    if (contrastRatio(luminance(),background.luminance()) >= 4.5f) this else background.ink()
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PanelSurface(area: Dp,content: @Composable () -> Unit) {
     val c = LocalKeyColors.current
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
         Surface(Modifier.fillMaxWidth().height(area),color = c.board,contentColor = c.board.ink(),
-            shape = RoundedCornerShape(18.dp),content = content)
+            shape = MaterialTheme.shapes.large,content = content)
     }
 }
 
 @Composable
 internal fun PanelIcon(icon: Int,label: String,active: Boolean = false,click: () -> Unit) {
     val c = LocalKeyColors.current
-    FilledTonalIconButton(click,Modifier.size(36.dp),colors = IconButtonDefaults.filledTonalIconButtonColors(
-        containerColor = if (active) c.action else c.key,contentColor = if (active) c.symbol else c.ink)) {
+    val source = remember { MutableInteractionSource() }
+    val color = uiColor(if (active) c.action else c.key)
+    FilledTonalIconButton(click,Modifier.size(36.dp).respond(source),interactionSource = source,
+        colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = color,
+            contentColor = (if (active) c.symbol else c.ink).readableOn(color))) {
         Glyph(icon,label)
     }
 }
@@ -46,7 +56,7 @@ internal fun PanelBar(height: Dp,title: String,back: () -> Unit,backLabel: Strin
             } else {
                 val c = LocalKeyColors.current
                 Surface(onClick = openSearch,modifier = Modifier.weight(1f).height(36.dp),
-                    shape = RoundedCornerShape(50),color = c.key,contentColor = c.ink) {
+                    shape = MaterialTheme.shapes.large,color = c.key,contentColor = c.ink.readableOn(c.key)) {
                     Row(Modifier.padding(horizontal = 8.dp),verticalAlignment = Alignment.CenterVertically) {
                         Glyph(if (editing) R.drawable.ic_edit else R.drawable.ic_search,searchLabel)
                         if (cursor) {
@@ -71,14 +81,21 @@ internal fun PanelBar(height: Dp,title: String,back: () -> Unit,backLabel: Strin
 internal fun PanelChip(label: String,modifier: Modifier = Modifier,active: Boolean = false,
                        description: String? = null,click: () -> Unit) {
     val c = LocalKeyColors.current
-    Surface(onClick = click,modifier = modifier.heightIn(min = 34.dp).semantics {
+    val icon = description != null && label.none { it.isLetterOrDigit() }
+    val source = remember { MutableInteractionSource() }
+    val color = uiColor(if (active) c.action else c.key)
+    val tint = (if (active) c.symbol else c.ink).readableOn(color)
+    Surface(onClick = click,modifier = modifier.heightIn(min = 34.dp).respond(source).semantics {
         if (description != null) contentDescription = description
         selected = active
-    },color = if (active) c.action else c.key,contentColor = if (active) c.symbol else c.ink,
-        shape = RoundedCornerShape(50)) {
-        Box(Modifier.padding(horizontal = if (description == null) 8.dp else 2.dp),contentAlignment = Alignment.Center) {
-            Text(label,maxLines = 1,overflow = TextOverflow.Ellipsis,style = MaterialTheme.typography.labelMedium,
-                fontSize = if (description != null) 17.sp else 12.sp)
+    },color = color,contentColor = tint,interactionSource = source,
+        border = if (active) BorderStroke(1.dp,tint.copy(alpha = .55f)) else null,
+        shape = if (active) MaterialTheme.shapes.large else MaterialTheme.shapes.small) {
+        Box(Modifier.padding(horizontal = if (icon) 2.dp else 7.dp),contentAlignment = Alignment.Center) {
+            val style = MaterialTheme.typography.labelMedium
+            Text(label,maxLines = 1,overflow = TextOverflow.Ellipsis,style = if (icon)
+                style.copy(fontSize = 18.sp,lineHeight = 22.sp,fontFamily = androidx.compose.ui.text.font.FontFamily.Default)
+                else style)
         }
     }
 }
@@ -88,9 +105,12 @@ internal fun PanelChip(label: String,modifier: Modifier = Modifier,active: Boole
 internal fun PanelTile(modifier: Modifier,click: () -> Unit,hold: (() -> Unit)? = null,
                        active: Boolean = false,content: @Composable ColumnScope.() -> Unit) {
     val c = LocalKeyColors.current
-    Surface(modifier,shape = RoundedCornerShape(16.dp),color = if (active) c.action else c.key,
-        contentColor = if (active) c.symbol else c.ink) {
-        Column(Modifier.fillMaxSize().combinedClickable(onClick = click,onLongClick = hold)
+    val source = remember { MutableInteractionSource() }
+    val color = uiColor(if (active) c.action else c.key)
+    Surface(modifier.respond(source),shape = MaterialTheme.shapes.medium,color = color,
+        contentColor = (if (active) c.symbol else c.ink).readableOn(color)) {
+        Column(Modifier.fillMaxSize().combinedClickable(interactionSource = source,indication = LocalIndication.current,
+            onClick = click,onLongClick = hold)
             .padding(horizontal = 10.dp,vertical = 5.dp),verticalArrangement = Arrangement.Center,content = content)
     }
 }

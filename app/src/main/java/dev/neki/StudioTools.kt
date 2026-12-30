@@ -170,10 +170,9 @@ internal fun SearchSettings(open: (SettingHit) -> Unit) {
     IconButton({ visible = true }) { Glyph(R.drawable.ic_search,"Поиск настроек") }
     if (!visible) return
     var query by remember { mutableStateOf("") }
-    AlertDialog(onDismissRequest = { visible = false },title = { Text("Поиск настроек") },text = {
+    NekiDialog(onDismissRequest = { visible = false },title = { Text("Поиск настроек") },text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(query,{ query = it },Modifier.fillMaxWidth(),singleLine = true,
-                placeholder = { Text("Например, вибрация") },shape = RoundedCornerShape(18.dp))
+            NekiField(query,{ query = it },"Например, вибрация")
             val results = remember(query) {
                 if (query.isBlank()) Page.entries.map { SettingHit(it,it.title,anchor = "") }
                 else searchSettings(query)

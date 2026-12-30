@@ -329,7 +329,7 @@ fun Editor.BackupPage() {
     Note("Для ручного переноса выберите Google Диск в системном окне, если он доступен.")
     AutoBackup(parts)
     pending?.let { uri ->
-        AlertDialog(onDismissRequest = { pending = null },title = { Text("Применить копию?") },
+        NekiDialog(onDismissRequest = { pending = null },title = { Text("Применить копию?") },
             text = { Text("Настройки, слова и коллекции заменятся только для разделов, входящих в копию. Темы с совпадающими именами обновятся. Остальные темы и шрифты сохранятся.") },
             dismissButton = { TextButton({ pending = null }) { Text("Отмена") } },
             confirmButton = { Button({ pending = null; process(uri,true) }) { Text("Восстановить") } })

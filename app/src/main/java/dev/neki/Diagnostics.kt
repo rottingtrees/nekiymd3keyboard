@@ -110,14 +110,14 @@ fun Editor.DiagnosticsPage() {
         }
     }
     preview?.let { report ->
-        AlertDialog(onDismissRequest = { preview = null }, title = { Text("Отчёт о сбое") },
+        NekiDialog(onDismissRequest = { preview = null }, title = { Text("Отчёт о сбое") },
             text = { Column(Modifier.verticalScroll(rememberScrollState())) {
                 SelectionContainer { Text(report.toString(2), style = MaterialTheme.typography.bodySmall) }
             } },
             confirmButton = { TextButton({ preview = null; export(listOf(report)) }) { Text("Экспортировать") } },
             dismissButton = { TextButton({ preview = null }) { Text("Закрыть") } })
     }
-    if (clearing) AlertDialog(onDismissRequest = { clearing = false },
+    if (clearing) NekiDialog(onDismissRequest = { clearing = false },
         title = { Text("Очистить журнал?") },
         text = { Text("Все локальные записи будут удалены. Экспортированные файлы сохранятся.") },
         confirmButton = { TextButton({

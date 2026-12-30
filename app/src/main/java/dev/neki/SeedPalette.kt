@@ -42,4 +42,7 @@ internal class SeedPalette(seed: Int, dark: Boolean) {
     val surfaceBright = core.n1.tone(if (dark) 24 else 98)
     val surfaceContainerLowest = core.n1.tone(if (dark) 4 else 100)
     val surfaceContainerLow = core.n1.tone(if (dark) 10 else 96)
+    val surfaceContainer = core.n1.tone(if (dark) 14 else 94)
+    val surfaceContainerHigh = core.n1.tone(if (dark) 18 else 92)
+    val surfaceContainerHighest = core.n1.tone(if (dark) 22 else 90)
 }

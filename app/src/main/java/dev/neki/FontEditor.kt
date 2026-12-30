@@ -80,7 +80,7 @@ fun Editor.FontsPage() {
                 })
             }
             Slide("Размер текста интерфейса",interfaceSize,18,14..24,"sp")
-            Text("Привет, мой друг!",fontSize = (p[interfaceSize] ?: 18).sp)
+            Text("Привет, мой друг!",style = MaterialTheme.typography.bodyLarge)
             Note("Для своего шрифта выберите вариант ниже или загрузите файл.")
         } else if (hints) {
             Slide("Размер подсказок",hintSize,9,7..12,"sp")

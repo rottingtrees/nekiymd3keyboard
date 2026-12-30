@@ -6,7 +6,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.MotionEvent
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
 import androidx.compose.ui.graphics.graphicsLayer
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
@@ -128,12 +128,12 @@ private fun Studio(p: Preferences, selected: Boolean, enabled: Boolean) {
     var search by remember { mutableStateOf<SettingHit?>(null) }
     val section = page
     var navigated by remember { mutableStateOf(false) }
-    val arrival = remember(section) { Animatable(if (navigated && p[animations] != false) 0f else 1f) }
+    val arrival = remember(section) { Animatable(if (navigated && p.panelDuration > 0) 0f else 1f) }
     LaunchedEffect(arrival) {
         navigated = true
-        if (arrival.value < 1f) arrival.animateTo(1f,tween(210))
+        if (arrival.value < 1f) arrival.animateTo(1f,spring(.83f,680f))
     }
-    val entrance = if (p[animations] == false || section == null) Modifier else Modifier.graphicsLayer {
+    val entrance = if (p.panelDuration == 0 || section == null) Modifier else Modifier.graphicsLayer {
         val remaining = 1f - arrival.value
         alpha = 1f - .35f * remaining
         translationX = (if (section == null) -14 else 18).dp.toPx() * remaining
@@ -319,17 +319,8 @@ private fun Home(editor: Editor, selected: Boolean, enabled: Boolean, modifier: 
 
 @Composable
 private fun TestEditor() {
-    val c = MaterialTheme.colorScheme
     var test by remember { mutableStateOf("") }
-    OutlinedTextField(test,{ test = it }, Modifier.fillMaxWidth(),maxLines = 3,
-        shape = RoundedCornerShape(18.dp), placeholder = { Text("Попробуйте ввод") },
-        leadingIcon = { Glyph(R.drawable.ic_keyboard) },
-        trailingIcon = if (test.isEmpty()) null else ({
-            IconButton({ test = "" }) { Glyph(R.drawable.ic_close,"Очистить") }
-        }),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = c.surface,unfocusedContainerColor = c.surface,
-            unfocusedBorderColor = Color.Transparent))
+    NekiField(test,{ test = it },"Попробуйте ввод",3) { Glyph(R.drawable.ic_keyboard) }
 }
 
 @Composable
@@ -346,8 +337,8 @@ fun Note(text: String) {
 
 @Composable
 fun Group(content: @Composable ColumnScope.() -> Unit) {
-    Surface(Modifier.fillMaxWidth(),shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .46f)) {
+    Surface(Modifier.fillMaxWidth(),shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),content = content)
     }
@@ -362,7 +353,7 @@ fun Editor.Toggle(label: String,k: Preferences.Key<Boolean>,default: Boolean) {
     Row(Modifier.fillMaxWidth().searchAnchor(label).heightIn(min = 48.dp)
         .toggleable(value, role = Role.Switch, onValueChange = { save(k,it) }),
         verticalAlignment = Alignment.CenterVertically) {
-        Text(label,Modifier.weight(1f).padding(end = 10.dp))
+        Text(label,Modifier.weight(1f).padding(end = 10.dp),style = MaterialTheme.typography.bodyMedium)
         Switch(value,onCheckedChange = null,thumbContent = if (value) ({
             Icon(painterResource(R.drawable.ic_done),null,Modifier.size(16.dp))
         }) else null)
@@ -380,8 +371,10 @@ fun Editor.Slide(title: String,k: Preferences.Key<Int>,default: Int,range: IntRa
         else -> title
     }
     Row(Modifier.searchAnchor(anchor),verticalAlignment = Alignment.CenterVertically) {
-        Text(title,Modifier.weight(1f))
-        Text("$current $unit",color = MaterialTheme.colorScheme.primary,style = MaterialTheme.typography.labelLarge)
+        Text(title,Modifier.weight(1f),style = MaterialTheme.typography.bodyMedium)
+        Surface(shape = MaterialTheme.shapes.small,color = MaterialTheme.colorScheme.secondaryContainer) {
+            Text("$current $unit",Modifier.padding(horizontal = 9.dp,vertical = 3.dp),style = MaterialTheme.typography.labelLarge)
+        }
     }
     Slider(current.toFloat(), {
         val next = ((it / step).roundToInt() * step).coerceIn(range)
@@ -395,9 +388,5 @@ fun Editor.Slide(title: String,k: Preferences.Key<Int>,default: Int,range: IntRa
 
 @Composable
 fun Options(labels: List<String>, selected: Int,choose: (Int) -> Unit) {
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        labels.forEachIndexed { i, label ->
-            FilterChip(selected == i, { choose(i) }, { Text(label) }, shape = RoundedCornerShape(50))
-        }
-    }
+    Choices(labels,selected,choose = choose)
 }
