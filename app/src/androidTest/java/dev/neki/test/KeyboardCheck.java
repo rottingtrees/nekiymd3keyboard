@@ -2172,13 +2172,21 @@ public final class KeyboardCheck extends Instrumentation {
                 panelTap("Кириллица");
                 picture("cyrillic");
                 panelTap("Ввести фразу");
-                for (int i=0;i<34;i++) tap(boardControl("e"));
-                SystemClock.sleep(500);
-                picture("long-phrase");
-                panelTap("Очистить поиск");
                 searchGesture("hello","English");
                 panelTap("Сменить язык");
                 searchGesture("привет","Русский");
+                PointF letterKey = boardControl("ж");
+                StringBuilder phrase = new StringBuilder();
+                for (int i=0;i<38;i++) {
+                    tap(letterKey);
+                    SystemClock.sleep(120);
+                    phrase.append("ж");
+                    boardControl(phrase.toString());
+                }
+                checkQueryTarget();
+                picture("long-phrase");
+                panelTap("Подчёркнутый");
+                expectEditor(phrase.toString().replace("ж","ж\u0332"));
             }
             if (light && page[1].equals("translate")) {
                 panelTap("Ввести текст");
@@ -2221,7 +2229,7 @@ public final class KeyboardCheck extends Instrumentation {
             require(find(keyboard(),n -> "АБВ".equals(String.valueOf(n.getText()))) == null,"Duplicated alphabet exit");
             panelTap("К инструментам");
             panelTap("К буквам");
-            if (light && page[1].equals("macros")) openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
+            if (light && (page[1].equals("macros") || page[1].equals("fonts"))) openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
         }
         if (light) {
             checkQueryTarget();
