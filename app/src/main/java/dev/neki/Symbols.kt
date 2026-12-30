@@ -440,8 +440,12 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,emoji: Boo
                 ?.filter { it.cells.isNotEmpty() }
         }
     }
-    val recentItems by rememberLoaded(emptyList<Symbol>(),history,filter) {
-        withContext(Dispatchers.Default) { history.available(filter) }
+    // A lazy grid keeps its first visible key when rows are prepended. Resolve
+    // recents before its first layout so it cannot anchor below the history row.
+    val recentItems = if (!filter) history else key(index,ime.allowHistory) {
+        produceState<List<Symbol>?>(null,history) {
+            value = withContext(Dispatchers.Default) { history.available(true) }
+        }.value
     }
     val browse = group == home && !searching && !creating
     val showResults = !creating && !browse && group != BLOCKS && (searching || group != MINE)
@@ -563,7 +567,7 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,emoji: Boo
                             catalog?.isFailure == true || failed -> Text("Не удалось загрузить символы")
                             source == null -> LinearProgressIndicator()
                             browse && !emoji -> UnicodeHome(area,::open)
-                            browse && current != null -> {
+                            browse && current != null && recentItems != null -> {
                                 val sections = remember(current,recentItems,columns) {
                                     val row = recentItems.take(columns)
                                     if (row.isEmpty()) current else listOf(Section(HISTORY,row)) + current
