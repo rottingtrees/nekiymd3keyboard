@@ -2276,6 +2276,11 @@ public final class KeyboardCheck extends Instrumentation {
         } else {
             panelTap("Поиск эмодзи");
             for (String key : new String[]{"ц","в","е","т","о","к"}) panelTap(key);
+            if (!profile.equals("dark")) {
+                // Returning through the recent tab scoped search to history.
+                boardControl("🌼");
+                panelTap("Все");
+            }
             boardControl("🌸");
             picture("emoji-search");
             checkQueryTarget();
