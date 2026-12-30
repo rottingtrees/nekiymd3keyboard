@@ -47,7 +47,7 @@ object PanelFixtures {
             dao.save("Доброе утро! Увидимся в парке.")
             val file = ctx.clipFile("panel-test.png")
             file.parentFile?.mkdirs()
-            val bitmap = Bitmap.createBitmap(400,240,Bitmap.Config.ARGB_8888)
+            val bitmap = Bitmap.createBitmap(320,540,Bitmap.Config.ARGB_8888)
             with(Canvas(bitmap)) {
                 drawColor(0xffb9e4ea.toInt())
                 val paint = Paint(Paint.ANTI_ALIAS_FLAG)

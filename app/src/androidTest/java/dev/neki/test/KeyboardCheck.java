@@ -1944,7 +1944,17 @@ public final class KeyboardCheck extends Instrumentation {
         picture("emoji");
         if (light) {
             panelTap("Мои");
+            panelTap("Каомодзи");
+            panelTap("Радость");
+            boardControl("(◕‿◕)");
+            picture("kaomoji");
+            panelTap("Поиск каомодзи");
+            panelTap("ц");
+            boardControl("Нет совпадений. Измените запрос или фильтр.");
+            panelTap("Закрыть поиск");
+            panelTap("К категориям");
             panelTap("Создать коллекцию");
+            picture("new-collection");
             for (String key : new String[]{"к","о","т"}) panelTap(key);
             panelTap("Создать «кот»");
             boardControl("кот · 0");
@@ -2034,6 +2044,12 @@ public final class KeyboardCheck extends Instrumentation {
             boardControl("Открепить");
             picture("clip-actions");
             panelTap("К записям");
+            panelTap("Ещё действия");
+            panelTap("Убрать повторы");
+            boardControl("Отмена");
+            picture("duplicates");
+            panelTap("Отмена");
+            panelTap("К записям");
             panelTap("Ссылки");
             boardControl("https://example.org/neki");
             panelTap("Поиск в буфере");
@@ -2069,6 +2085,19 @@ public final class KeyboardCheck extends Instrumentation {
                 searchGesture("привет","Русский");
             }
             if (light && page[1].equals("macros")) {
+                panelTap("Создать шаблон");
+                panelTap("к");
+                panelTap("Сокращение");
+                panelTap("я");
+                panelTap("Текст");
+                panelTap("ю");
+                picture("new-template");
+                panelTap("Сохранить");
+                boardControl("к");
+                longTap("к");
+                boardControl("Изменить шаблон");
+                panelTap("Отменить шаблон");
+                checkQueryTarget();
                 panelTap("Общение");
                 panelTap("Поиск шаблонов");
                 searchGesture("привет","Русский");

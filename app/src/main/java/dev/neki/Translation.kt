@@ -157,8 +157,12 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,input: Strin
         }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
             if (!idle) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (result.isNotEmpty()) Text(result,Modifier.padding(8.dp),color = MaterialTheme.colorScheme.primary)
+            if (result.isNotEmpty()) {
+                PanelSection("Перевод · " + pair.to.title)
+                Text(result,Modifier.padding(8.dp),color = MaterialTheme.colorScheme.primary)
+            }
             if (notice.isNotEmpty()) Text(notice,Modifier.padding(6.dp),style = MaterialTheme.typography.bodySmall)
+            PanelSection("Оригинал · " + pair.from.title)
             Surface(onClick = edit,enabled = idle,shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,modifier = Modifier.fillMaxWidth()) {
                 Text(input.ifEmpty { "Ввести текст" },Modifier.padding(10.dp))
@@ -182,12 +186,20 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,input: Strin
                     Text("Отправить в DeepL")
                 }
             }
+            if (result.isNotEmpty()) TextButton({
+                if (valid()) ime.getSystemService(android.content.ClipboardManager::class.java)
+                    ?.setPrimaryClip(android.content.ClipData.newPlainText("Перевод",result))
+            }) { Text("Копировать") }
             TextButton({
                 if (!valid()) return@TextButton
                 val selected = ime.currentInputConnection?.getSelectedText(0)?.toString()
                 if (selected.isNullOrBlank()) notice = "Сначала выделите текст в приложении"
                 else { setInput(selected); notice = "" }
             }) { Text("Из выделения") }
+            if (result.isNotEmpty()) TextButton({
+                if (valid()) ime.getSystemService(android.content.ClipboardManager::class.java)
+                    ?.setPrimaryClip(android.content.ClipData.newPlainText("Перевод",result))
+            }) { Text("Копировать") }
             TextButton({
                 if (!valid()) return@TextButton
                 val intent = Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain")

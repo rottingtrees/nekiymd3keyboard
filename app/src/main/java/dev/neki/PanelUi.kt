@@ -34,7 +34,7 @@ internal fun PanelIcon(icon: Int,label: String,active: Boolean = false,click: ()
 @Composable
 internal fun PanelBar(height: Dp,title: String,back: () -> Unit,backLabel: String = "К буквам",
                       openSearch: (() -> Unit)? = null,searchLabel: String = "Поиск",
-                      clear: (() -> Unit)? = null,exit: (() -> Unit)? = null,
+                      editing: Boolean = false,clear: (() -> Unit)? = null,exit: (() -> Unit)? = null,
                       actions: @Composable RowScope.() -> Unit = {}) {
     PanelSurface(height) {
         Row(Modifier.padding(horizontal = 5.dp),verticalAlignment = Alignment.CenterVertically,
@@ -48,7 +48,7 @@ internal fun PanelBar(height: Dp,title: String,back: () -> Unit,backLabel: Strin
                 Surface(onClick = openSearch,modifier = Modifier.weight(1f).height(36.dp),
                     shape = RoundedCornerShape(50),color = c.key,contentColor = c.ink) {
                     Row(Modifier.padding(horizontal = 8.dp),verticalAlignment = Alignment.CenterVertically) {
-                        Glyph(R.drawable.ic_search,searchLabel)
+                        Glyph(if (editing) R.drawable.ic_edit else R.drawable.ic_search,searchLabel)
                         Text(title,Modifier.weight(1f).padding(start = 5.dp),maxLines = 1,
                             style = MaterialTheme.typography.bodyMedium,overflow = TextOverflow.Ellipsis)
                         if (clear != null) IconButton(clear,Modifier.size(30.dp)) { Glyph(R.drawable.ic_close,"Очистить поиск") }

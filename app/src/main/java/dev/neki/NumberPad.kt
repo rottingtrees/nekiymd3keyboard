@@ -31,6 +31,7 @@ internal enum class Pad {
 
     fun rows(extra: Boolean,separator: String): List<List<String>> {
         val labels = when {
+            this == MANUAL && !extra -> listOf("1 2 3 + -","4 5 6 * /","7 8 9 ( )","*# 0 $separator ⌫ Ввод")
             this == PHONE || this == MANUAL -> if (extra) listOf(
                 "( / ) -","N Пауза , ␣","* Ждать # ⌫","123 + . Ввод"
             ) else listOf("1 2 3 -","4 5 6 ␣","7 8 9 ⌫","*# 0 + Ввод")
@@ -69,7 +70,7 @@ internal fun NumberPad(ime: Keyboard,pad: Pad,extra: Boolean,size: Dp,switch: ()
                     }
                     else -> {
                         val wide = label == "0" && (pad == Pad.DECIMAL || pad == Pad.SIGNED)
-                        val alternate = if (pad == Pad.DECIMAL || pad == Pad.SIGNED_DECIMAL) {
+                        val alternate = if (pad == Pad.MANUAL || pad == Pad.DECIMAL || pad == Pad.SIGNED_DECIMAL) {
                             if (label == separator) (if (separator == ",") "." else ",") else ""
                         } else ""
                         Key(label,size,gesture = if (pad == Pad.PIN) "pin" else "",width = if (wide) 2f else 1f,alternatives = alternate,

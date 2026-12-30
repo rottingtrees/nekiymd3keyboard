@@ -27,6 +27,17 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.flowOn
 
 internal class ClipFilters {
+    var expanded by mutableLongStateOf(-1L)
+    var confirm by mutableStateOf(false)
+    var more by mutableStateOf(false)
+    val nested get() = expanded >= 0 || confirm || more
+    fun back() {
+        when {
+            confirm -> confirm = false
+            more -> more = false
+            else -> expanded = -1L
+        }
+    }
     var kind by mutableStateOf(ClipKind.ALL)
     var folder by mutableStateOf("")
 }
@@ -108,9 +119,9 @@ internal fun Clips(ime: Keyboard, area: Dp, query: String, filters: ClipFilters,
     if (result.failed) { Text("Не удалось загрузить буфер"); return }
     val folders = result.folders
     val visible = result.visible
-    var confirm by remember { mutableStateOf(false) }
+    var confirm by filters::confirm
     var duplicates by remember { mutableStateOf(false) }
-    var expanded by remember(live) { mutableLongStateOf(-1L) }
+    var expanded by filters::expanded
     val scope = rememberCoroutineScope()
     fun insert(id: Long) {
         val session = ime.session
@@ -145,6 +156,7 @@ internal fun Clips(ime: Keyboard, area: Dp, query: String, filters: ClipFilters,
                     TextButton({ confirm = false }) { Text("Отмена") }
                     TextButton({
                         confirm = false
+                        filters.more = false
                         if (duplicates) ime.lifecycleScope.launch {
                             val count = dao.removeDuplicates()
                             android.widget.Toast.makeText(ime,"Удалено повторов: $count",android.widget.Toast.LENGTH_SHORT).show()
@@ -160,7 +172,7 @@ internal fun Clips(ime: Keyboard, area: Dp, query: String, filters: ClipFilters,
             val photo = clip.image.isNotEmpty()
             val paste = { if (photo) ime.insertImage(clip.image) else insert(clip.id) }
             Row(Modifier.padding(horizontal = 5.dp),verticalAlignment = Alignment.CenterVertically) {
-                PanelIcon(R.drawable.ic_back,"К записям") { expanded = -1 }
+
                 Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(start = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     PanelChip(if (clip.pinned) "Открепить" else "Закрепить",active = clip.pinned) {
@@ -212,6 +224,11 @@ internal fun Clips(ime: Keyboard, area: Dp, query: String, filters: ClipFilters,
         }
         if (!live) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 5.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (filters.more) {
+                PanelChip("Убрать повторы") { duplicates = true; confirm = true }
+                PanelChip("Очистить") { duplicates = false; confirm = true }
+                return@Row
+            }
             ClipKind.entries.forEach { option ->
                 PanelChip(option.title,active = kind == option && (option != ClipKind.ALL || folder !in folders)) {
                     expanded = -1
@@ -222,8 +239,7 @@ internal fun Clips(ime: Keyboard, area: Dp, query: String, filters: ClipFilters,
             folders.forEach { name ->
                 PanelChip("▸ $name",active = folder == name) { filters.folder = if (folder == name) "" else name }
             }
-            PanelChip("Убрать повторы") { duplicates = true; confirm = true }
-            PanelChip("Очистить") { duplicates = false; confirm = true }
+
         }
         val tile = if (live) area-4.dp else panelRowHeight(area-44.dp,90.dp,71.dp,5.dp)
         LazyVerticalGrid(GridCells.Fixed(2),modifier = Modifier.weight(1f).padding(horizontal = 5.dp,vertical = if (live) 2.dp else 5.dp),
@@ -237,8 +253,8 @@ internal fun Clips(ime: Keyboard, area: Dp, query: String, filters: ClipFilters,
                 val photo = clip.image.isNotEmpty()
                 val paste = { if (photo) ime.insertImage(clip.image) else insert(clip.id) }
                 val label = if (clip.screenshot) "Снимок экрана" else "Фото"
-                PanelTile(Modifier.height(tile).semantics { if (photo) contentDescription = label },
-                    paste,if (live) null else ({ expanded = clip.id }),active = clip.pinned) {
+                PanelTile(Modifier.height(if (photo && !live) maxOf(tile,area*.66f) else tile).semantics { if (photo) contentDescription = label },
+                    paste,if (live) null else ({ filters.more = false; expanded = clip.id }),active = clip.pinned) {
                     if ((!live || area >= 64.dp) && (clip.favorite || clip.pinned || clip.folder.isNotEmpty())) {
                         Text(listOfNotNull(if (clip.pinned) "Закреплено" else null,if (clip.favorite) "★" else null,
                             clip.folder.takeIf { it.isNotEmpty() }).joinToString(" · "),

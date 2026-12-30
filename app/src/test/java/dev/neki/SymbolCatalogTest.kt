@@ -6,6 +6,15 @@ import org.junit.Test
 import java.io.File
 
 class SymbolCatalogTest {
+    @Test fun subcategoriesAndMoodsCoverEachCatalog() {
+        assertEquals(quickGroups.keys,symbolFilters.keys)
+        assertEquals(8,symbolFilters.size)
+        assertTrue(symbolFilters.values.all { it.size >= 3 && it.values.all(String::isNotBlank) })
+        val faces = moods.values.flatten().distinct()
+        assertTrue(faces.size in 290..320)
+        assertTrue("(づ｡◕‿‿◕｡)づ" in faces)
+    }
+
     private val root = File("src/main/assets/catalog")
     private val emoji by lazy { root.resolve("emoji.tsv").useLines { EmojiIndex(it) } }
     private val blocks by lazy { root.resolve("blocks.tsv").useLines { BlockIndex(it) } }

@@ -24,7 +24,7 @@ import org.json.JSONObject
 
 @Composable
 internal fun QuickMacros(ime: Keyboard,area: Dp,query: String,filter: String,
-                         changeFilter: (String) -> Unit,live: Boolean,close: () -> Unit) {
+                         changeFilter: (String) -> Unit,live: Boolean,edit: (Macro?) -> Unit,close: () -> Unit) {
     val items = ime.availableMacros
     val categories = remember(items) { items.map { it.category }.filter { it.isNotBlank() }.distinct() }
     val visible = remember(items,filter,query) {
@@ -38,13 +38,13 @@ internal fun QuickMacros(ime: Keyboard,area: Dp,query: String,filter: String,
                 PanelChip(category.ifEmpty { "Все" },active = category == filter) { changeFilter(category) }
         }
         val card = if (live) area else panelRowHeight(if (categories.isEmpty()) area else area-38.dp,90.dp,84.dp,5.dp)
-        if (items.isEmpty() && !live) PanelChip("+ Создать шаблон",active = true) { ime.editTemplate() }
+        if (items.isEmpty() && !live) PanelChip("+ Создать шаблон",active = true) { edit(null) }
         else if (visible.isEmpty()) Text("Нет совпадений")
         else LazyVerticalGrid(GridCells.Adaptive(144.dp),verticalArrangement = Arrangement.spacedBy(5.dp),
             horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             items(visible,key = { it.command }) { macro ->
                 PanelTile(Modifier.height(card),click = { if (ime.insertMacro(macro) && !live) close() },
-                    hold = { ime.editTemplate(macro.command) },active = macro.pinned) {
+                    hold = { edit(macro) },active = macro.pinned) {
                     Text(macro.name,maxLines = 1,overflow = TextOverflow.Ellipsis,style = MaterialTheme.typography.titleSmall)
                     if (!live || area >= 68.dp) Text((if (macro.pinned) "★ " else "")+macro.command,style = MaterialTheme.typography.labelSmall,
                         maxLines = 1,overflow = TextOverflow.Ellipsis)

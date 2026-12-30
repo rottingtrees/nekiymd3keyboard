@@ -25,8 +25,16 @@ class NumberPadTest {
             assertEquals(4,rows.size)
             val labels = rows.flatten()
             assertEquals(('0'..'9').map { it.toString() },labels.filter { it.singleOrNull()?.isDigit() == true }.sorted())
-            assertEquals(pad == Pad.DECIMAL || pad == Pad.SIGNED_DECIMAL,"," in labels)
+            assertEquals(pad == Pad.MANUAL || pad == Pad.DECIMAL || pad == Pad.SIGNED_DECIMAL,"," in labels)
             if (pad == Pad.INTEGER || pad == Pad.PIN) assertEquals(12,labels.size)
+        }
+    }
+
+    @Test fun manualMathIsSeparateFromPhone() {
+        for (sep in listOf(".",",")) {
+            val keys = Pad.MANUAL.rows(false,sep).flatten()
+            assertTrue(keys.containsAll(listOf(sep,"+","-","*","/","(",")")))
+            assertFalse("(" in Pad.PHONE.rows(false,sep).flatten())
         }
     }
 

@@ -40,7 +40,8 @@ fun Board(ime: Keyboard, p: Preferences) {
 @Composable
 private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: Int) {
     var panel by remember(ime.session) { mutableStateOf("") }
-    val clipFilters = remember(ime.session) { ClipFilters() }
+    val clipFilters = remember(ime.session,panel == "clips" || panel == "search") { ClipFilters() }
+    var fromTools by remember(ime.session,panel.isEmpty()) { mutableStateOf(false) }
     var query by remember(ime.session) { mutableStateOf("") }
     val floating = mode == 3
     val hand = mode.takeIf { it == 1 || it == 2 } ?: 0
@@ -61,8 +62,11 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
     var target by remember(ime.session) { mutableStateOf("clips") }
     var group by remember(ime.session) { mutableStateOf(UNICODE_HOME) }
     var cyrillic by remember(ime.session) { mutableStateOf(false) }
-    fun closePanel() { query = ""; panel = "" }
+    var draft by remember(ime.session) { mutableStateOf<TemplateDraft?>(null) }
+    val editing = draft
+    fun closePanel() { draft = null; query = ""; panel = "" }
     fun backToPanel() {
+        draft = null
         if (target != "translate") query = ""
         panel = target
     }
@@ -70,6 +74,22 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
     val symbols = catalog == "emoji" || catalog == "unicode"
     val searchable = catalog == "clips" || catalog == "macros" || catalog == "fonts"
     var macroCategory by remember(ime.session,catalog) { mutableStateOf("") }
+    val clipDetail = catalog == "clips" && !search && clipFilters.nested
+    fun back() {
+        when {
+            search -> backToPanel()
+            clipDetail -> clipFilters.back()
+            fromTools && panel != "tools" -> { query = ""; panel = "tools" }
+            else -> closePanel()
+        }
+    }
+    fun editMacro(original: Macro?) {
+        val next = TemplateDraft(original,macroCategory)
+        draft = next
+        target = "macros"
+        query = next.value.name
+        panel = "search"
+    }
     val pad = when {
         search -> null
         ime.pad != null -> ime.pad
@@ -111,7 +131,8 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
     val showDigits = if (wide) p[wideDigits] == true else p.enabled(2)
     val digits = layer == 0 && pad == null && showDigits
     fun enter() {
-        if (search) panel = target
+        if (editing != null) { if (editing.field == 2) query += "\n" else query = editing.select(editing.field+1,query) }
+        else if (search) panel = target
         else {
             ime.resetEdits()
             suppressAuto = false
@@ -147,7 +168,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
         if (resultsHeight > 0.dp) 26 else 30)).dp
     // A local callable reference can compare equal across input sessions even
     // when it closes over a different Shift state. Share the current lambda.
-    val limit = if (target == "clips" || target == "translate") Int.MAX_VALUE else 256
+    val limit = if (editing != null) 4096 else if (target == "clips" || target == "translate") Int.MAX_VALUE else 256
     val type: (String) -> Unit = { text ->
         val value = if (layer != 0) text else if (upper()) text.keyUpper() else text.lowercase()
         when {
@@ -246,7 +267,11 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                         catalog == "emoji",search,query,group,
                         choose = { group = it; query = ""; panel = catalog },
                         search = ::startSearch,clear = { query = "" },
-                        close = { query = ""; panel = "" })
+                        close = ::closePanel,rootBack = ::back,fromTools = fromTools)
+                } else if (editing != null) {
+                    PanelBar(barHeight,editing.label,::backToPanel,"Отменить шаблон") {
+                        PanelChip("Сохранить",active = true) { editing.save(ime,query,::backToPanel) }
+                    }
                 } else if (panel.isNotEmpty()) {
                     val title = when (catalog) {
                         "tools" -> "Инструменты"
@@ -256,16 +281,18 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                         "macros" -> "Поиск шаблонов"
                         else -> Tool.entries.firstOrNull { it.id == catalog }?.title.orEmpty()
                     }
-                    val canSearch = search || searchable
-                    PanelBar(barHeight,query.takeLast(32).takeIf { canSearch && it.isNotEmpty() } ?: title,
-                        back = { if (search) backToPanel() else closePanel() },
-                        backLabel = if (search) "Назад к панели" else "К буквам",
+                    val canSearch = !clipDetail && (search || searchable)
+                    PanelBar(barHeight,query.takeLast(32).takeIf { canSearch && it.isNotEmpty() } ?: if (clipDetail) "Буфер обмена" else title,
+                        back = ::back,
+                        backLabel = when { search -> "Назад к панели"; clipDetail -> "К записям"; fromTools && panel != "tools" -> "К инструментам"; else -> "К буквам" },
                         openSearch = if (canSearch) ({ if (!search) startSearch() }) else null,
-                        searchLabel = title,clear = if (canSearch && query.isNotEmpty()) ({ query = "" }) else null,
-                        exit = if (search) ::closePanel else null) {
+                        editing = catalog == "fonts",searchLabel = title,clear = if (canSearch && query.isNotEmpty()) ({ query = "" }) else null,
+                        exit = if (search || clipDetail || fromTools && panel != "tools") ::closePanel else null) {
+                        if (catalog == "clips" && !search && !clipDetail)
+                            PanelChip("•••",description = "Ещё действия") { clipFilters.more = true }
                         if (catalog == "macros" && !search && ime.supportsMacros && ime.availableMacros.size < 100)
-                            PanelIcon(R.drawable.ic_plus,"Создать шаблон",true) { ime.editTemplate() }
-                        if (!search && panel != "tools") PanelIcon(R.drawable.ic_tools,"Инструменты") {
+                            PanelIcon(R.drawable.ic_plus,"Создать шаблон",true) { editMacro(null) }
+                        if (!search && !fromTools && !clipDetail && panel != "tools") PanelIcon(R.drawable.ic_tools,"Инструменты") {
                             query = ""; panel = "tools"
                         }
                     }
@@ -309,8 +336,8 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                         PanelSurface(viewport) {
                             when (catalog) {
                                 "clips" -> Clips(ime,viewport,query,clipFilters,search)
-                                "macros" -> QuickMacros(ime,viewport,query,macroCategory,
-                                    { macroCategory = it },search,::closePanel)
+                                "macros" -> if (editing != null) TemplateFields(editing,query) { query = it } else QuickMacros(ime,viewport,query,macroCategory,
+                                    { macroCategory = it },search,::editMacro,::closePanel)
                                 "fonts" -> DecorativePanel(viewport,query,cyrillic,{ cyrillic = it },search,{ ime.send(it) }) {
                                     style = it
                                     layer = 0
@@ -336,6 +363,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                         "tools" -> PanelSurface(area) {
                             ToolGrid(area,p[toolbarOrder],p[quickCount] ?: 5,{ ime.boardSetting(toolbarOrder,it) }) { tool ->
                                 query = ""
+                                fromTools = true
                                 when (tool) {
                                     Tool.FLOAT -> { panel = ""; changeMode(if (floating) 0 else 3) }
                                     Tool.HAND -> { changeMode(if (gap > 0.dp) 0 else (hand + 1) % 3); panel = "" }
