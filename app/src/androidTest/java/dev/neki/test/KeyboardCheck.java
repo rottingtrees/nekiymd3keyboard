@@ -290,7 +290,7 @@ public final class KeyboardCheck extends Instrumentation {
         }
         StringBuilder phrase = new StringBuilder();
         for (int n=0; n<18; n++) phrase.append("A long line in the editor.\n");
-        openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0,phrase.toString());
+        openTypedField(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE,0,phrase.toString());
         runOnMainSync(() -> typedInput.selectAll());
         tool("Переводчик");
         panelTap("Из выделения");

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -240,6 +241,7 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,page: Transl
         }
         if (page == TranslationPage.ACTIONS) {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (typing) PanelChip("Новая строка",Modifier.fillMaxWidth()) { setInput(input+"\n"); navigate(null) }
                 PanelChip("Из выделения",Modifier.fillMaxWidth()) { navigate(null); selectedText() }
                 if (input.isNotEmpty()) {
                     PanelChip("Копировать оригинал",Modifier.fillMaxWidth()) { if (valid()) ime.copyTranslation(input); navigate(null) }
@@ -309,6 +311,7 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,page: Transl
                 }
             }
             val sourceScroll = rememberScrollState()
+            var caret by remember(input) { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
             LaunchedEffect(input,typing,sourceScroll.maxValue) {
                 if (typing) sourceScroll.scrollTo(sourceScroll.maxValue)
             }
@@ -318,7 +321,11 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,page: Transl
                     Column(Modifier.weight(1f).fillMaxHeight().clickable(enabled = !typing) { stop(); edit() }
                         .padding(horizontal = 5.dp,vertical = 2.dp),verticalArrangement = Arrangement.Center) {
                         if (!compact) Text("Оригинал",style = MaterialTheme.typography.labelSmall,color = c.ink.copy(alpha = .76f))
-                        Text(input.ifEmpty { "Ввести текст" },Modifier.verticalScroll(sourceScroll),
+                        Text(input.ifEmpty { "Ввести текст" },Modifier.verticalScroll(sourceScroll).padding(end = 2.dp)
+                            .drawWithContent {
+                                drawContent()
+                                if (typing) caret?.let { drawLine(c.ink,it.topLeft,it.bottomLeft,1.5.dp.toPx()) }
+                            },onTextLayout = { if (typing) caret = it.getCursorRect(input.length) },
                             style = MaterialTheme.typography.bodyMedium,fontFamily = face)
                     }
                     if (!typing) PanelIcon(R.drawable.ic_edit,"Редактировать оригинал") { stop(); edit() }
