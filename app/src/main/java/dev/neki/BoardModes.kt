@@ -151,15 +151,17 @@ internal fun TextTools(ime: Keyboard,area: Dp) {
     BoxWithConstraints(Modifier.fillMaxWidth().height(area).padding(horizontal = 4.dp)) {
         val wide = maxWidth >= 690.dp && area < 218.dp
         val groupWidth = if (wide) (maxWidth-8.dp)/2 else maxWidth
-        val compact = groupWidth < 333.dp
-        val row = if (wide) ((area-42.dp)/2).coerceIn(36.dp,55.dp)
-            else ((area-66.dp)/4).coerceIn(32.dp,55.dp)
+        val labelHeight = lineSpace(MaterialTheme.typography.labelMedium)
+        val scale = maxOf(1f,labelHeight/17.dp)
+        val compact = groupWidth < 333.dp * scale
+        val row = maxOf(36.dp,labelHeight*2+2.dp,
+            if (wide) ((area-42.dp)/2).coerceAtMost(55.dp) else ((area-66.dp)/4).coerceAtMost(55.dp))
         @Composable fun RowScope.action(label: String,weight: Float = 1f,active: Boolean = false,click: () -> Unit) {
-            val min = if (label.length == 1) 38.dp else (label.length*6+16).dp
-            val place = if (compact && label.length > 1) Modifier.widthIn(min = min)
+            val min = if (label.length == 1) 38.dp else (label.length*7+14).dp*scale
+            val place = if (compact) Modifier.widthIn(min = min)
                 else Modifier.weight(weight)
             Surface(onClick = click,modifier = place.height(row),
-                color = if (active) c.enter else c.key,contentColor = if (active) c.enter.ink() else c.ink,
+                color = uiColor(if (active) c.enter else c.key),contentColor = if (active) c.enter.ink() else c.ink,
                 shape = RoundedCornerShape(if (active) 50 else 30)) {
                 Box(Modifier.padding(horizontal = 4.dp),contentAlignment = Alignment.Center) {
                     Text(label,style = MaterialTheme.typography.labelMedium,
@@ -169,7 +171,7 @@ internal fun TextTools(ime: Keyboard,area: Dp) {
         }
         @Composable fun buttons(minWidth: Dp,content: @Composable RowScope.() -> Unit) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                .width(maxOf(groupWidth,minWidth)),horizontalArrangement = Arrangement.spacedBy(4.dp,
+                .then(if (compact) Modifier.widthIn(min = groupWidth) else Modifier.width(maxOf(groupWidth,minWidth*scale))),horizontalArrangement = Arrangement.spacedBy(4.dp,
                     Alignment.CenterHorizontally),content = content)
         }
         @Composable fun cursor() {

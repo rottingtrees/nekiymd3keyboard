@@ -71,8 +71,12 @@ internal fun DecorativePanel(area: Dp,query: String,cyrillic: Boolean,change: (B
             PanelChip("Латиница",Modifier.weight(1f),!cyrillic) { change(false) }
             PanelChip("Кириллица",Modifier.weight(1f),cyrillic) { change(true) }
         }
-        val card = if (live) panelRowHeight(area,46.dp,38.dp,5.dp)
-            else panelRowHeight(area-39.dp,65.dp,maxOf(54.dp,lineSpace(MaterialTheme.typography.titleMedium)+lineSpace(MaterialTheme.typography.labelSmall)+10.dp),5.dp)
+        val padding = if (live) 3.dp else 5.dp
+        val sampleStyle = MaterialTheme.typography.titleMedium
+        val captionStyle = MaterialTheme.typography.labelSmall
+        val minimum = lineSpace(sampleStyle)+lineSpace(captionStyle)+padding*2+1.dp
+        val card = if (live) panelRowHeight(area,46.dp,minimum,5.dp)
+            else panelRowHeight(area-39.dp,65.dp,maxOf(54.dp,minimum),5.dp)
         key(russian) {
             LazyVerticalGrid(GridCells.Fixed(2),modifier = Modifier.weight(1f).clipToBounds(),horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -80,10 +84,10 @@ internal fun DecorativePanel(area: Dp,query: String,cyrillic: Boolean,change: (B
                     val sample = remember(index,query,russian) {
                         decorate(query.ifEmpty { if (russian) "Текст 123" else writingSample(index) },index)
                     }
-                    PanelTile(Modifier.height(card),
+                    PanelTile(Modifier.height(card),vertical = padding,
                         click = { if (query.isEmpty()) select(index) else insert(sample) }) {
-                        Text(sample,maxLines = 1,style = MaterialTheme.typography.titleMedium,overflow = TextOverflow.Ellipsis)
-                        if (card >= lineSpace(MaterialTheme.typography.titleMedium) + lineSpace(MaterialTheme.typography.labelSmall) + 10.dp) Text(writingStyles[index],style = MaterialTheme.typography.labelSmall,
+                        Text(sample,maxLines = 1,style = sampleStyle,overflow = TextOverflow.Ellipsis)
+                        Text(writingStyles[index],style = captionStyle,
                             maxLines = 1,overflow = TextOverflow.Ellipsis)
                     }
                 }

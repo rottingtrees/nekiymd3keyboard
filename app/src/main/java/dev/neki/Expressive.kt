@@ -139,6 +139,6 @@ internal fun EmptyState(message: String,modifier: Modifier = Modifier) {
 
 @Composable
 internal fun LoadingState() {
-    if (LocalUiMotion.current == 0) EmptyState("Загрузка…")
+    if (LocalUiMotion.current == 0) Text("Загрузка…",style = MaterialTheme.typography.labelMedium)
     else LinearProgressIndicator(Modifier.fillMaxWidth())
 }

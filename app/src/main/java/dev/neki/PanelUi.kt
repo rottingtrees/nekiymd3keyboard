@@ -103,7 +103,7 @@ internal fun PanelChip(label: String,modifier: Modifier = Modifier,active: Boole
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun PanelTile(modifier: Modifier,click: () -> Unit,hold: (() -> Unit)? = null,
-                       active: Boolean = false,content: @Composable ColumnScope.() -> Unit) {
+                       active: Boolean = false,vertical: Dp = 5.dp,content: @Composable ColumnScope.() -> Unit) {
     val c = LocalKeyColors.current
     val source = remember { MutableInteractionSource() }
     val color = uiColor(if (active) c.action else c.key)
@@ -111,7 +111,7 @@ internal fun PanelTile(modifier: Modifier,click: () -> Unit,hold: (() -> Unit)? 
         contentColor = (if (active) c.symbol else c.ink).readableOn(color)) {
         Column(Modifier.fillMaxSize().combinedClickable(interactionSource = source,indication = LocalIndication.current,
             onClick = click,onLongClick = hold)
-            .padding(horizontal = 10.dp,vertical = 5.dp),verticalArrangement = Arrangement.Center,content = content)
+            .padding(horizontal = 10.dp,vertical = vertical),verticalArrangement = Arrangement.Center,content = content)
     }
 }
 

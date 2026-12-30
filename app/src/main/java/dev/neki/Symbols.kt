@@ -123,7 +123,7 @@ private fun UnicodeHome(area: Dp,choose: (String) -> Unit) {
                             }
                             Column(Modifier.padding(start = 6.dp)) {
                                 Text(title,maxLines = 1,style = MaterialTheme.typography.labelMedium,overflow = TextOverflow.Ellipsis)
-                                if (rowHeight >= label + lineSpace(MaterialTheme.typography.labelSmall) + 4.dp) Text(sample.take(4).toList().joinToString("  "),maxLines = 1,color = c.ink.copy(alpha=.74f),
+                                if (rowHeight >= label + lineSpace(MaterialTheme.typography.labelSmall) + 1.dp) Text(sample.take(4).toList().joinToString("  "),maxLines = 1,color = c.ink.copy(alpha=.74f),
                                     style = MaterialTheme.typography.labelSmall)
                             }
                         }

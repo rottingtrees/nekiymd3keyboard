@@ -68,7 +68,7 @@ fun Editor.FontsPage() {
 
     Options(listOf("Буквы","Подсказки","Интерфейс"),tab) { tab = it }
     Group {
-        Text(names[chosen] ?: "Как у букв", style = MaterialTheme.typography.titleMedium)
+        Text(if (tab == 2 && chosen == FOLLOW_KEYS) "Как на клавишах" else names[chosen] ?: "Как у букв", style = MaterialTheme.typography.titleMedium)
         if (tab == 2) {
             Options(listOf("Системный","Как на клавишах","Свой"),
                 when (chosen) { "system" -> 0; FOLLOW_KEYS -> 1; else -> 2 }) {
@@ -95,15 +95,15 @@ fun Editor.FontsPage() {
         FilledTonalButton({ picker.launch(arrayOf("*/*")) },Modifier.weight(1f),enabled = loading == null) {
             Glyph(R.drawable.ic_folder)
             Spacer(Modifier.width(6.dp))
-            Text("TTF / OTF",Modifier.searchAnchor("TTF / OTF"))
+            Text("TTF / OTF",Modifier.searchAnchor("TTF / OTF"),style = MaterialTheme.typography.labelMedium)
         }
         Button({ failed = null; catalog = true },Modifier.weight(1.2f),enabled = loading == null) {
             Glyph(R.drawable.ic_download)
             Spacer(Modifier.width(6.dp))
-            Text("Google Fonts",Modifier.searchAnchor("Google Fonts"))
+            Text("Google Fonts",Modifier.searchAnchor("Google Fonts"),style = MaterialTheme.typography.labelMedium,fontFamily = androidx.compose.ui.text.font.FontFamily.Default)
         }
     }
-    if (loading != null) LinearProgressIndicator(Modifier.fillMaxWidth())
+    if (loading != null) LoadingState()
     SectionTitle("На устройстве")
     Group {
         names.entries.sortedBy { it.key in builtInFonts }.forEach { (id, name) ->

@@ -115,7 +115,8 @@ private fun PreviewBoard(p: androidx.datastore.preferences.core.Preferences,pick
 private fun ShapeGrid(ids: List<Int>,selected: Int?,symbol: String,action: Boolean,
     outline: (Int) -> Shape,choose: (Int) -> Unit) {
     val c = MaterialTheme.colorScheme
-    var expanded by rememberSaveable { mutableStateOf(false) }
+    val reveal = LocalSearch.current?.hit?.revealShape?.takeIf { !action && it in ids }
+    var expanded by rememberSaveable { mutableStateOf(reveal != null) }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val unit = lineSpace(MaterialTheme.typography.labelSmall)
         val columns = (maxWidth / maxOf(if (action) 82.dp else 72.dp,unit*4.4f)).toInt().coerceIn(2,8)
@@ -131,7 +132,8 @@ private fun ShapeGrid(ids: List<Int>,selected: Int?,symbol: String,action: Boole
                             val picked = id == selected
                             val interaction = remember(id) { MutableInteractionSource() }
                             Surface(selected = picked,onClick = { choose(id) },
-                                modifier = Modifier.weight(1f).fillMaxHeight().respond(interaction),
+                                modifier = Modifier.weight(1f).fillMaxHeight().respond(interaction)
+                                    .then(if (reveal == id) Modifier.searchAnchor(shapeNames[id]) else Modifier),
                                 shape = MaterialTheme.shapes.extraSmall,interactionSource = interaction,
                                 color = uiColor(if (picked) c.primaryContainer else c.surfaceContainerHigh),
                                 border = if (picked) BorderStroke(2.dp,c.primary) else null) {
@@ -169,18 +171,21 @@ fun Editor.KeyEditor() {
     val chosen = p[shapeKey] ?: 0
     val c = MaterialTheme.colorScheme
     val regular = remember { shapeNames.indices.filterNot { it == CUSTOM_SHAPE || it == POINT_SHAPE } }
-    ShapeGrid(regular,chosen,"А",false,{ keyOutline(it,p[radius] ?: 34) }) { save(shapeKey,it) }
+    val editor = when (chosen) { CUSTOM_SHAPE -> 1; POINT_SHAPE -> 2; else -> 0 }
+    val searchShape = LocalSearch.current?.hit?.revealShape
+    var presets by rememberSaveable(chosen) { mutableStateOf(editor == 0 || searchShape in regular) }
+    Options(listOf("Готовые","Своя форма","По точкам"),if (presets) 0 else editor) { tab ->
+        presets = tab == 0
+        if (tab != 0) save(shapeKey,if (tab == 1) CUSTOM_SHAPE else POINT_SHAPE)
+    }
+    if (presets) ShapeGrid(regular,chosen,"А",false,{ keyOutline(it,p[radius] ?: 34) }) { save(shapeKey,it) }
     Group {
-        Row(Modifier.horizontalScroll(rememberScrollState()),verticalAlignment = Alignment.CenterVertically) {
-            FilterChip(chosen == CUSTOM_SHAPE,{ save(shapeKey,CUSTOM_SHAPE) },{ Text("Своя форма") })
-            if (chosen == CUSTOM_SHAPE) {
+        if (!presets && chosen == CUSTOM_SHAPE) {
+            Row(Modifier.horizontalScroll(rememberScrollState()),verticalAlignment = Alignment.CenterVertically) {
                 TextButton({ change { transformCorners(CornerTransform.CLOCKWISE) } }) { Text("Повернуть на 90°") }
                 TextButton({ change { transformCorners(CornerTransform.MIRROR) } }) { Text("Отразить по горизонтали") }
                 TextButton({ change { transformCorners(CornerTransform.FLIP_VERTICAL) } }) { Text("Отразить по вертикали") }
             }
-            FilterChip(chosen == POINT_SHAPE,{ save(shapeKey,POINT_SHAPE) },{ Text("По точкам") })
-        }
-        if (chosen == CUSTOM_SHAPE) {
             var group by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(CornerGroup.SINGLE) }
             SectionTitle("Связать углы")
             Options(CornerGroup.entries.map { it.title },group.ordinal) { group = CornerGroup.entries[it] }
@@ -208,7 +213,7 @@ fun Editor.KeyEditor() {
             }
             TextButton({ change { corners.forEach { remove(it) }; remove(cornerType); remove(cutCorners) } }) { Text("Сбросить углы") }
         }
-        if (chosen == POINT_SHAPE) PointEditor()
+        if (!presets && chosen == POINT_SHAPE) PointEditor()
         if (chosen == 0) Slide("Скругление",radius,34,0..50,"%")
         if (chosen != 3) {
             Toggle(1)

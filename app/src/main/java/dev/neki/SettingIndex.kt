@@ -6,7 +6,8 @@ internal data class SettingHit(
     val aliases: String = "",
     val anchor: String = title,
     val parents: List<String> = emptyList(),
-    val tab: Int = 0
+    val tab: Int = 0,
+    val revealShape: Int? = null
 ) {
     val terms = "$title $aliases ${page.title}".normalized()
 }
@@ -182,7 +183,12 @@ internal fun searchSettings(query: String): List<SettingHit> {
     val q = query.normalized()
     if (q.isEmpty()) return emptyList()
     val tokens = q.split(' ')
-    return settingsCatalog.filter { hit -> tokens.all { it in hit.terms } }.sortedBy { hit ->
+    val shape = shapeNames.indexOfFirst { it.normalized() == q }
+    return settingsCatalog.filter { hit -> tokens.all { it in hit.terms } }.map { hit ->
+        if (shape >= 0 && hit.page == Page.KEYS && hit.title == "Форма")
+            hit.copy(anchor = shapeNames[shape],parents = listOf("Форма"),revealShape = shape)
+        else hit
+    }.sortedBy { hit ->
         val title = hit.title.normalized()
         when {
             title == q -> 0

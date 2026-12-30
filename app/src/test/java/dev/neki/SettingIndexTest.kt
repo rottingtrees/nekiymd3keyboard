@@ -29,6 +29,7 @@ class SettingIndexTest {
     }
 
     @Test fun searchSelectsTheCorrectShapeAndFontTabs() {
+        assertEquals("Ушки",searchSettings("ушки").first().anchor)
         listOf("Пробел","Enter","Удаление").forEachIndexed { index,title ->
             val hit = searchSettings("Форма · $title").first()
             assertEquals(Page.KEYS,hit.page)

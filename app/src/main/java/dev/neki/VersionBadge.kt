@@ -6,6 +6,8 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -137,9 +139,9 @@ internal fun VersionBadge() {
                     .clip(RoundedCornerShape(22.dp)).clickable { selected = -1 })
                 Text(title,Modifier.padding(top = 8.dp),style = MaterialTheme.typography.labelMedium)
             }
-        } else Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SigningDetails()
-            notes.forEachIndexed { index,(version,description) ->
+        } else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item { SigningDetails() }
+            itemsIndexed(notes) { index,(version,description) ->
                 Surface(shape = MaterialTheme.shapes.large,color = if (index == 0)
                     MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface) {
                     Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement = Arrangement.spacedBy(6.dp)) {
