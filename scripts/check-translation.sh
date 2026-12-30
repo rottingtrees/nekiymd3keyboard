@@ -27,6 +27,18 @@ adb shell input keyevent KEYCODE_HOME
 adb shell ime enable dev.neki/.Keyboard
 adb shell ime set dev.neki/.Keyboard
 adb shell svc wifi enable
+if [[ $CHECK_API == 35 ]]; then
+    # Let the emulator validate Wi-Fi before starting the Wi-Fi-only download.
+    for attempt in 1 2; do
+        for poll in {1..10}; do
+            if adb shell dumpsys connectivity | grep -E "Transports: WIFI.*VALIDATED" >/dev/null; then break 2; fi
+            sleep 2
+        done
+        adb shell svc wifi disable
+        sleep 2
+        adb shell svc wifi enable
+    done
+fi
 sleep 8
 adb shell wm dismiss-keyguard
 check() {

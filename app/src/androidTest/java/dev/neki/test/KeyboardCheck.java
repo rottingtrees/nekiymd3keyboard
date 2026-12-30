@@ -2179,7 +2179,14 @@ public final class KeyboardCheck extends Instrumentation {
         picture("tools");
         panelTap("К буквам");
         panelTap("Эмодзи");
-        boardControl("😀");
+        // On short IMEs the recent row can fill the viewport. Navigate to the lazy section before asserting its contents.
+        boardControl("🌼");
+        if (!light && !profile.equals("dark")) {
+            panelTap("Лица");
+            boardControl("😀");
+            panelTap("Недавние");
+            boardControl("🌼");
+        } else boardControl("😀");
         picture("emoji");
         if (profile.equals("dark")) {
             boardControl("🌼");
