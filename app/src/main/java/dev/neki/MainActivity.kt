@@ -27,6 +27,8 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.luminance
@@ -160,10 +162,25 @@ private fun Studio(p: Preferences, selected: Boolean, enabled: Boolean) {
                 }) { search = null; page = it }
                 return@Column
             }
+            var tabWidth by remember { mutableIntStateOf(0) }
+            val tabs = remember { Page.entries.filter { it.preview } }
+            val compactTabs = if (section.preview) {
+                val measure = rememberTextMeasurer()
+                val label = MaterialTheme.typography.labelLarge
+                val density = LocalDensity.current
+                val needed = with(density) {
+                    // Include every icon, inset and gap. Budget the longest label so
+                    // switching tabs never moves the title between the two rows.
+                    tabs.size * (23.dp.roundToPx() + 2 * 9.dp.roundToPx()) +
+                        (tabs.size - 1) * 3.dp.roundToPx() + 6.dp.roundToPx() +
+                        tabs.maxOf { measure.measure(it.title,label,softWrap = false).size.width }
+                }
+                tabWidth < needed
+            } else false
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp,vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 FilledTonalIconButton({ page = null }) { Glyph(R.drawable.ic_back,"Назад") }
-                Text(if (section.preview) "Студия тем" else section.title,
+                Text(if (section.preview && !compactTabs) "Студия тем" else section.title,
                     Modifier.weight(1f).padding(start = 10.dp),style = MaterialTheme.typography.titleLarge)
                 if (section.preview) {
                     PreviewToggle(preview) { preview = !preview }
@@ -171,10 +188,9 @@ private fun Studio(p: Preferences, selected: Boolean, enabled: Boolean) {
                 }
             }
             if (section.preview) {
-                val tabs = Page.entries.filter { it.preview }
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp),verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) {
-                        Choices(tabs.map { it.title },tabs.indexOf(section),tabs.map { it.icon }) {
+                    Box(Modifier.weight(1f).onSizeChanged { tabWidth = it.width }) {
+                        Choices(tabs.map { it.title },tabs.indexOf(section),tabs.map { it.icon },compactTabs) {
                             search = null
                             page = tabs[it]
                         }

@@ -57,7 +57,7 @@ internal fun connectedShape(index: Int,last: Int,outer: Dp = 22.dp): RoundedCorn
 // Keep every choice readable. Only the horizontal viewport follows selection,
 // so a segmented group below the fold cannot move the settings page.
 @Composable
-internal fun Choices(labels: List<String>,selected: Int,icons: List<Int>? = null,choose: (Int) -> Unit) {
+internal fun Choices(labels: List<String>,selected: Int,icons: List<Int>? = null,iconsOnly: Boolean = false,choose: (Int) -> Unit) {
     val c = MaterialTheme.colorScheme
     val scroll = rememberScrollState()
     var bounds by remember(selected) { mutableStateOf<IntRange?>(null) }
@@ -72,7 +72,7 @@ internal fun Choices(labels: List<String>,selected: Int,icons: List<Int>? = null
         horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         labels.forEachIndexed { i,label ->
             val picked = i == selected
-            val full = icons == null || picked
+            val full = icons == null || (picked && !iconsOnly)
             val resize = if (icons == null || LocalUiMotion.current == 0) Modifier else
                 Modifier.animateContentSize(spring(.9f,1100f))
             val interaction = remember { MutableInteractionSource() }

@@ -2137,6 +2137,11 @@ public final class KeyboardCheck extends Instrumentation {
             capture("home",false);
             clickText("Клавиши");
             waitFor("shape gallery",() -> text("Все формы"));
+            if (profile.equals("custom")) {
+                for (String label : new String[]{"Оформление","Клавиши","Шрифты","Нажатия","Мои темы"}) {
+                    waitFor("large font Studio tab " + label,() -> described(label));
+                }
+            }
             capture("studio",false);
             tap(center(waitFor("collapse",() -> described("Свернуть предпросмотр"))));
             waitFor("collapsed",() -> described("Показать предпросмотр"));
