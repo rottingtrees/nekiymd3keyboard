@@ -32,7 +32,8 @@ internal enum class Pad {
     fun rows(extra: Boolean,separator: String): List<List<String>> {
         val labels = when {
             this == MANUAL && !extra -> listOf("1 2 3 + -","4 5 6 * /","7 8 9 ( )","*# 0 $separator ⌫ Ввод")
-            this == PHONE || this == MANUAL -> if (extra) listOf(
+            this == MANUAL -> listOf("( / ) -","% Пауза , ␣","* Ждать = ⌫","123 + . Ввод")
+            this == PHONE -> if (extra) listOf(
                 "( / ) -","N Пауза , ␣","* Ждать # ⌫","123 + . Ввод"
             ) else listOf("1 2 3 -","4 5 6 ␣","7 8 9 ⌫","*# 0 + Ввод")
             this == INTEGER || this == PIN -> listOf("1 2 3","4 5 6","7 8 9","⌫ 0 Ввод")

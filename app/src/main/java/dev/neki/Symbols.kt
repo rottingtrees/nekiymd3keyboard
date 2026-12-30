@@ -18,6 +18,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.clip
 import android.graphics.Paint
 import androidx.compose.foundation.*
@@ -44,6 +45,11 @@ val supportedOnly = booleanPreferencesKey("supportedOnly")
 
 fun codeLabel(value: String) = value.codePoints().toArray().joinToString(" ") { "U+%04X".format(it) }
 
+private val LocalSymbolMotion = staticCompositionLocalOf { 0 }
+private val LocalUnicode = staticCompositionLocalOf { false }
+// Single characters with standardized text variation sequences. Never
+// append a selector to an existing sequence or to the committed text.
+private const val textVariants = "©®‼⁉™ℹ↔↕↖↗↘↙↩↪☀☁☂☃☄☎☑☘☝☠☢☣☦☪☮☯☸☹☺♀♂♟♠♣♥♦♨♻⚒⚔⚖⚗⚙⚛⚜⚠⚡✂✈✉✌✍✏✒✔✖✝✡✳✴❄❇❣❤➡"
 private val faces = moods.values.flatten().toSet()
 private fun strings(raw: String?) = JSONArray(raw ?: "[]").let { a -> List(a.length()) { a.getString(it) } }
 
@@ -127,20 +133,23 @@ private val checker by lazy { Paint().apply { textSize = 48f } }
 private fun Cell(item: Symbol,height: Dp,insert: (String) -> Unit,hold: (Held) -> Unit) {
     val c = LocalKeyColors.current
     val face = item.value in faces
-    val display = remember(item.value) {
+    val unicode = LocalUnicode.current
+    val display = remember(item.value,unicode) {
         val label = displaySymbol(item.value)
         when {
+            unicode && label.length == 1 && label[0] in textVariants && checker.hasGlyph(item.value) -> label+"\uFE0E"
             face || label != item.value || checker.hasGlyph(item.value) -> label
             else -> "U+\n" + item.value.codePointAt(0).toString(16).uppercase() +
                 if (item.value.codePointCount(0,item.value.length) > 1) "…" else ""
         }
     }
-    val small = display != item.value && !display.startsWith("◌")
+    val small = display != item.value && display != item.value+"\uFE0E" && !display.startsWith("◌")
     val font = if (small) 10.sp else if (face) 15.sp else minOf(26f,height.value*.66f).sp
     var anchor by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val touches = remember { MutableInteractionSource() }
     val pressed by touches.collectIsPressedAsState()
-    val scale = animateFloatAsState(if (pressed) .88f else 1f,tween(if (pressed) 45 else 95),label = "symbol")
+    val motion = LocalSymbolMotion.current
+    val scale = animateFloatAsState(if (pressed && motion > 0) .88f else 1f,tween(if (pressed) motion/4 else motion/2),label = "symbol")
     Box(Modifier.fillMaxWidth().height(height).graphicsLayer { scaleX = scale.value; scaleY = scale.value }.onPlaced { anchor = it }
         .clip(RoundedCornerShape(12.dp)).background(c.key)
         .combinedClickable(interactionSource = touches,indication = null,onClick = { insert(item.value) },onLongClick = {
@@ -196,9 +205,10 @@ private fun EmojiFeed(sections: List<Section>,grid: LazyGridState,columns: Int,h
     }
     Row(Modifier.fillMaxWidth().height(36.dp).background(lerp(c.board,c.board.ink(),.05f),RoundedCornerShape(50)),
         verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        LazyRow(Modifier.weight(1f).semantics {
+        PanelChip("(＾▽＾)",Modifier.width(56.dp)) { choose(KAOMOJI) }
+        LazyRow(Modifier.weight(1f).clipToBounds().semantics {
             contentDescription = "Категории эмодзи · " + sections.getOrNull(selected)?.title.orEmpty()
-        },state = strip,horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        },state = strip,contentPadding = PaddingValues(end = 6.dp),horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             items(sections.size) { i ->
                 val title = sections[i].title
                 PanelChip(categories[title] ?: title,Modifier.width(38.dp).semantics { role = Role.Tab },active = i == selected,description = title) {
@@ -297,41 +307,45 @@ private fun BoxScope.ContextCard(held: Held,origin: Offset,catalog: Catalog,sets
 
 @Composable
 private fun Personal(emoji: Boolean,sets: JSONObject,tone: Int,filter: Boolean,setTone: (Int) -> Unit,
-    toggle: () -> Unit,choose: (String) -> Unit,create: () -> Unit) {
-    var settings by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            PanelChip(STARS,Modifier.weight(1f)) { choose(STARS) }
-            PanelChip(KAOMOJI,Modifier.weight(1f)) { choose(KAOMOJI) }
-            PanelIcon(R.drawable.ic_settings,"Отображение",settings) { settings = !settings }
+    settings: Boolean,showSettings: () -> Unit,toggle: () -> Unit,choose: (String) -> Unit,create: () -> Unit) {
+    Column(Modifier.fillMaxSize(),verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                listOf(HISTORY,STARS,KAOMOJI).forEach { label -> PanelChip(label) { choose(label) } }
+            }
+            PanelIcon(R.drawable.ic_settings,"Отображение",settings,showSettings)
         }
         if (settings) {
-            if (emoji) {
-                PanelSection("Оттенок кожи")
-                Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    tones.forEachIndexed { i,skin -> PanelChip("👍$skin",Modifier.width(38.dp),tone == i) { setTone(i) } }
-                    PanelChip("Все тона",active = tone == 6) { setTone(6) }
+            Surface(shape = RoundedCornerShape(14.dp),color = LocalKeyColors.current.key) {
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(4.dp)) {
+                    if (emoji) Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        tones.forEachIndexed { i,skin -> PanelChip("👍$skin",Modifier.width(38.dp),tone == i) { setTone(i) } }
+                        PanelChip("Все тона",active = tone == 6) { setTone(6) }
+                    }
+                    PanelChip("Только доступные в шрифте",active = filter,click = toggle)
                 }
             }
-            PanelChip("Только доступные в шрифте",active = filter,click = toggle)
+            return@Column
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             PanelSection("Коллекции",Modifier.weight(1f))
             PanelIcon(R.drawable.ic_plus,"Создать коллекцию",true,create)
         }
         if (sets.length() == 0) PanelChip("Добавить коллекцию",Modifier.fillMaxWidth(),click = create)
-        sets.keys().forEach { name ->
+        LazyVerticalGrid(GridCells.Adaptive(158.dp),horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),modifier = Modifier.weight(1f)) {
+          items(sets.keys().asSequence().toList()) { name ->
             val values = sets.getJSONArray(name)
-            PanelTile(Modifier.fillMaxWidth().height(42.dp),click = { choose("◆ $name") }) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("$name · ${values.length()}",Modifier.weight(1f),maxLines = 1,overflow = TextOverflow.Ellipsis)
+            PanelTile(Modifier.fillMaxWidth().height(56.dp),click = { choose("◆ $name") }) {
+                Column {
+                    Text("$name · ${values.length()}",maxLines = 1,overflow = TextOverflow.Ellipsis)
                     if (values.length() > 0) Text((0 until minOf(3,values.length())).joinToString(" ") {
                         displaySymbol(values.getString(it))
-                    },Modifier.weight(1f),maxLines = 1,overflow = TextOverflow.Ellipsis)
+                    },maxLines = 1,overflow = TextOverflow.Ellipsis)
                 }
             }
         }
-        PanelChip(HISTORY,Modifier.fillMaxWidth()) { choose(HISTORY) }
+        }
     }
 }
 
@@ -383,7 +397,7 @@ internal fun MutablePreferences.createCollection(title: String,value: String? = 
 @Composable
 internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,emoji: Boolean,live: Boolean,
                         query: String,group: String,choose: (String) -> Unit,search: () -> Unit,
-                        clear: () -> Unit,close: () -> Unit,rootBack: () -> Unit,fromTools: Boolean) {
+                        clear: () -> Unit,rootBack: () -> Unit,fromTools: Boolean) {
     val catalog by rememberLoaded<Result<Catalog>?>(null,emoji) {
         withContext(Dispatchers.IO) {
             try { Result.success(Catalog(ime,emoji)) }
@@ -401,6 +415,7 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,emoji: Boo
     val favorite = p[favorites].orEmpty()
     val tone = p[toneKey] ?: 0
     val filter = p[supportedOnly] == true
+    var settings by remember(group) { mutableStateOf(false) }
     val historyKey = if (emoji) emojiHistory else unicodeHistory
     val index = source?.index
     val blocks = source?.blocks
@@ -485,8 +500,7 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,emoji: Boo
                 val subset = when {
                     scope == HISTORY -> history
                     scope == STARS -> favorite.map { Symbol(it) }
-                    scope == KAOMOJI -> moods.filterKeys { arrow == ALL_EMOJI || it == arrow }
-                        .flatMap { (mood,items) -> items.map { Symbol(it,mood) } }.distinctBy { it.value }
+                    scope == KAOMOJI -> kaomojiResults(arrow,query)
                     scope.startsWith("◆ ") -> strings(sets.optJSONArray(scope.drop(2))?.toString()).map { Symbol(it) }
                     arrow in tabs -> symbolsOf(symbolFilters.getValue(scope).getValue(arrow))
                     else -> source.local[scope]
@@ -499,7 +513,7 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,emoji: Boo
                             if (emoji) source.index.sections(tone).firstOrNull()?.cells.orEmpty() else source.local["Декор"].orEmpty()
                         }
                     }
-                    scope == KAOMOJI -> subset.orEmpty().filter { it.value.contains(query.trim(),true) || it.name.contains(query.trim(),true) }
+                    scope == KAOMOJI -> subset.orEmpty()
                     emoji -> source.index.search(query,tone,scope.takeIf { it != home && subset == null },
                         subset?.mapTo(hashSetOf()) { it.value })
                     else -> {
@@ -547,6 +561,8 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,emoji: Boo
     }
     fun back() {
         when {
+            detail != null -> detail = null
+            settings -> settings = false
             creating -> finishCreation(false)
             searching -> choose(group)
             browse -> rootBack()
@@ -554,14 +570,21 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,emoji: Boo
         }
     }
     val searchLabel = if (group == KAOMOJI) "Поиск каомодзи" else if (group == BLOCKS) "Поиск блоков" else if (emoji) "Поиск эмодзи" else "Поиск Unicode"
+    CompositionLocalProvider(LocalSymbolMotion provides p.panelDuration,LocalUnicode provides !emoji) {
     PanelSurface(bar+area) {
         var origin by remember { mutableStateOf(Offset.Zero) }
         Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
             Column {
                 val input = browse || searching || creating
                 PanelBar(bar,title,::back,backLabel,openSearch = if (input && !creating) ({ if (!live) search() }) else null,
-                    searchLabel = searchLabel,clear = if (query.isNotEmpty()) clear else null,
-                    exit = if (browse && !fromTools) null else close) {
+                    searchLabel = searchLabel,clear = if (query.isNotEmpty()) clear else null) {
+                    if (!input && !emoji && group != MINE) {
+                        PanelIcon(R.drawable.ic_settings,"Только доступные в шрифте",filter) {
+                            edit { this[supportedOnly] = !filter }
+                        }
+                    }
+                    if (!live && !creating && (!emoji || !browse))
+                        PanelIcon(R.drawable.ic_delete,"Удалить символ",click = ime::backspace)
                     if (creating) {
                         Text(query.takeLast(14).ifEmpty { "Название" } + "│",Modifier.widthIn(max = 145.dp),maxLines = 1)
                     } else if (browse && emoji) {
@@ -602,7 +625,7 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,emoji: Boo
                             }
                             browse -> LinearProgressIndicator()
                             !searching && group == MINE -> Personal(emoji,sets,tone,filter,
-                                { edit { this[toneKey] = it } },{ edit { this[supportedOnly] = !filter } },::open,::newCollection)
+                                { edit { this[toneKey] = it } },settings,{ settings = !settings },{ edit { this[supportedOnly] = !filter } },::open,::newCollection)
                             group == BLOCKS -> if (blocks != null) {
                                 Blocks(blocks,query,live,source.local.keys.filterNot { it in quickGroups },
                                     blockGroup,{ blockGroup = it },::open)
@@ -619,9 +642,7 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,emoji: Boo
                                 Column(Modifier.weight(1f).fillMaxWidth().padding(vertical = if (live) 0.dp else 3.dp)) {
                                     key(group,query,arrow,filter) { Results(data.value,area,columns,live,::insert) { detail = it } }
                                 }
-                                if (!live && !emoji) PanelChip("Только доступные в шрифте",Modifier.fillMaxWidth(),filter) {
-                                    edit { this[supportedOnly] = !filter }
-                                }
+
                             }
                         }
                     }
@@ -648,4 +669,5 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,emoji: Boo
             }
         }
     }
+}
 }

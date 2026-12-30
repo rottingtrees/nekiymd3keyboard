@@ -536,6 +536,8 @@ public final class KeyboardCheck extends Instrumentation {
             SystemClock.sleep(550);
         }
         boardControl("Сепия");
+        tap(boardControl("К инструментам"));
+        SystemClock.sleep(450);
         tap(boardControl("К буквам"));
         Bundle data = new Bundle();
         data.putString("stream","Neki: inline calculator, slash and bare macros, cursor and undo verified\n");
@@ -1179,6 +1181,8 @@ public final class KeyboardCheck extends Instrumentation {
         });
         runOnMainSync(() -> require(typedInput.getText().getSpans(0,typedInput.length(),
                 android.text.style.StyleSpan.class).length == 0,"Style retained after plain paste"));
+        tap(boardControl("К инструментам"));
+        SystemClock.sleep(450);
         tap(boardControl("К буквам"));
     }
 
@@ -1198,6 +1202,8 @@ public final class KeyboardCheck extends Instrumentation {
             AccessibilityNodeInfo node = field();
             return node != null && Math.abs(node.getTextSelectionEnd()-node.getTextSelectionStart()) == 2 ? node : null;
         });
+        tap(boardControl("К инструментам"));
+        SystemClock.sleep(450);
         tap(boardControl("К буквам"));
         SystemClock.sleep(400);
         tap(boardControl("Инструменты"));
@@ -1926,6 +1932,72 @@ public final class KeyboardCheck extends Instrumentation {
         panelTap("2");
     }
 
+    private volatile byte[] pastedImage;
+    private void checkCopiedImages() throws Exception {
+        launch();
+        runOnMainSync(() -> {
+            typedInput = new android.widget.EditText(host) {
+                @Override public android.view.inputmethod.InputConnection onCreateInputConnection(
+                        android.view.inputmethod.EditorInfo info) {
+                    android.view.inputmethod.InputConnection base = super.onCreateInputConnection(info);
+                    info.contentMimeTypes = new String[]{"image/*"};
+                    return new android.view.inputmethod.InputConnectionWrapper(base,false) {
+                        @Override public boolean commitContent(android.view.inputmethod.InputContentInfo item,
+                                int flags, Bundle opts) {
+                            if ((flags & INPUT_CONTENT_GRANT_READ_URI_PERMISSION) == 0) return false;
+                            try (java.io.InputStream in = host.getContentResolver().openInputStream(item.getContentUri())) {
+                                pastedImage = in.readAllBytes();
+                                return true;
+                            } catch (java.io.IOException e) { return false; }
+                        }
+                    };
+                }
+            };
+            host.setContentView(typedInput,new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,300));
+            typedInput.requestFocus();
+            typedInput.post(() -> host.getSystemService(android.view.inputmethod.InputMethodManager.class)
+                    .showSoftInput(typedInput,0));
+        });
+        openEditor("image receiver");
+        android.content.ContentResolver resolver = host.getContentResolver();
+        for (String ext : new String[]{"png","jpeg","webp"}) {
+            android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(260,480,android.graphics.Bitmap.Config.ARGB_8888);
+            bitmap.eraseColor(android.graphics.Color.CYAN);
+            java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+            require(bitmap.compress(android.graphics.Bitmap.CompressFormat.valueOf(ext.toUpperCase(Locale.ROOT)),93,bytes),"encode "+ext);
+            bitmap.recycle();
+            byte[] source = bytes.toByteArray();
+            android.content.ContentValues values = new android.content.ContentValues();
+            values.put("_display_name","neki_clip."+ext);
+            values.put("mime_type","image/"+ext);
+            android.net.Uri uri = resolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values);
+            try {
+                try (java.io.OutputStream out = resolver.openOutputStream(uri)) { out.write(source); }
+                String mime = ext.equals("jpeg") ? "application/octet-stream" : ext.equals("png") ? "image/*" : "image/webp";
+                android.content.ClipData data = new android.content.ClipData("photo",new String[]{mime},new android.content.ClipData.Item(uri));
+                runOnMainSync(() -> host.getSystemService(android.content.ClipboardManager.class).setPrimaryClip(data));
+                waitFor("private copy of "+ext,() -> {
+                    java.io.File[] files = new java.io.File(host.getFilesDir(),"clipboard").listFiles();
+                    if (files != null) for (java.io.File f : files) {
+                        if (!f.getName().endsWith(ext.equals("jpeg") ? ".jpg" : "."+ext) || f.length()!=source.length) continue;
+                        try { if (java.util.Arrays.equals(source,java.nio.file.Files.readAllBytes(f.toPath()))) return f; }
+                        catch (java.io.IOException ignored) {}
+                    }
+                    return null;
+                });
+            } finally { resolver.delete(uri,null,null); }
+            panelTap("Буфер обмена");
+            boardControl("Фото");
+            boardControl("Изображение");
+            if (ext.equals("png")) picture("copied-image");
+            pastedImage = null;
+            panelTap("Фото");
+            waitFor("commitContent "+ext,() -> pastedImage);
+            require(java.util.Arrays.equals(source,pastedImage),"Image bytes changed: "+ext);
+            panelTap("К буквам");
+        }
+    }
+
     private void panelGallery() throws Exception {
         symbolScenario = true;
         boolean light = profile.equals("light");
@@ -1942,7 +2014,16 @@ public final class KeyboardCheck extends Instrumentation {
         panelTap("Эмодзи");
         boardControl("😀");
         picture("emoji");
+        if (profile.equals("dark")) {
+            boardControl("🌼");
+            refreshNodes();
+            require(find(keyboard(),n -> String.valueOf(n.getText()).matches("(?s).*U[+].*1FAE[FA].*")) == null,
+                "Unrenderable recent emoji in supported-only mode");
+        }
         if (light) {
+            panelTap("(＾▽＾)");
+            boardControl("Радость");
+            panelTap("К категориям");
             panelTap("Мои");
             panelTap("Каомодзи");
             panelTap("Радость");
@@ -1953,6 +2034,9 @@ public final class KeyboardCheck extends Instrumentation {
             boardControl("Нет совпадений. Измените запрос или фильтр.");
             panelTap("Закрыть поиск");
             panelTap("К категориям");
+            panelTap("Отображение");
+            picture("emoji-settings");
+            panelTap("Отображение");
             panelTap("Создать коллекцию");
             picture("new-collection");
             for (String key : new String[]{"к","о","т"}) panelTap(key);
@@ -2111,6 +2195,11 @@ public final class KeyboardCheck extends Instrumentation {
                 expectEditor("Спасибо за помощь!");
                 boardControl("спс");
             }
+            if (light && (page[1].equals("fonts") || page[1].equals("macros") || page[1].equals("translate")))
+                panelTap("Назад к панели");
+            refreshNodes();
+            require(find(keyboard(),n -> "АБВ".equals(String.valueOf(n.getText()))) == null,"Duplicated alphabet exit");
+            panelTap("К инструментам");
             panelTap("К буквам");
             if (light && page[1].equals("macros")) openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
         }
@@ -2125,7 +2214,11 @@ public final class KeyboardCheck extends Instrumentation {
             panelTap("Невидимые знаки");
             panelTap("ZWJ");
             runOnMainSync(() -> require("\u200D".contentEquals(typedInput.getText()),"Inserted a placeholder instead of ZWJ"));
-            panelTap("К буквам");
+            panelTap("Удалить символ");
+            checkQueryTarget();
+            panelTap("К категориям");
+            panelTap("К категориям");
+            panelTap("Назад к вводу");
             panelTap("Эмодзи");
             boardControl("🌼");
             refreshNodes();
@@ -2142,6 +2235,7 @@ public final class KeyboardCheck extends Instrumentation {
             panelTap("2");
             boardControl("2+2 2");
             checkQueryTarget();
+            panelTap("Назад к панели");
             panelTap("К буквам");
             typeSum();
             expectEditor("2+2");
@@ -2155,6 +2249,7 @@ public final class KeyboardCheck extends Instrumentation {
             panelTap("Русский");
             expectEditor(light ? "4 " : "2+2 ");
         }
+        if (light) checkCopiedImages();
         if (profile.equals("wide")) ui.setRotation(UiAutomation.ROTATION_UNFREEZE);
     }
 

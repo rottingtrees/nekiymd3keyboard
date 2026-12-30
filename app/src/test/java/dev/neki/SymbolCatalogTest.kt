@@ -6,6 +6,24 @@ import org.junit.Test
 import java.io.File
 
 class SymbolCatalogTest {
+    @Test fun expandedQuickGroupsUseCatalogCodePoints() {
+        val assigned = root.resolve("unicode.tsv").useLines { lines ->
+            lines.map { it.substringAfter('\t').substringBefore('\t').toInt(16) }.toSet()
+        }
+        for (group in symbolFilters.values) for (symbols in group.values)
+            for (cp in symbols.codePoints().toArray()) assertTrue("Missing U+${cp.toString(16)}",cp in assigned)
+        assertTrue(symbolFilters.getValue("Декор").getValue("Музыка").length > 70)
+        assertEquals("₿",symbolFilters.getValue("Валюты")["Биткоин"])
+    }
+
+    @Test fun moodNamesAndTagsStayWithinKaomoji() {
+        assertEquals(kaomojiResults(ALL_EMOJI,"радость"),kaomojiResults(ALL_EMOJI,"happy"))
+        assertEquals("Любовь",kaomojiResults(ALL_EMOJI,"hea").first().name)
+        assertEquals("(◕‿◕)",kaomojiResults(ALL_EMOJI,"(◕‿◕)").first().value)
+        assertTrue(kaomojiResults("Злость","happy").isEmpty())
+        assertTrue(kaomojiResults(ALL_EMOJI,"U+2605").isEmpty())
+    }
+
     @Test fun subcategoriesAndMoodsCoverEachCatalog() {
         assertEquals(quickGroups.keys,symbolFilters.keys)
         assertEquals(8,symbolFilters.size)

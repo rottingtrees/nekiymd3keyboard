@@ -18,6 +18,11 @@ internal class TemplateDraft(private val original: Macro?,category: String) {
     var field by mutableIntStateOf(0)
         private set
     private var saving = false
+    var discard by mutableStateOf(false)
+    fun cancel(text: String,done: () -> Unit) {
+        select(field,text)
+        if (discard || value == (original ?: Macro("","","",value.category))) done() else discard = true
+    }
     val label get() = if (original == null) "Новый шаблон" else "Изменить шаблон"
 
     fun select(next: Int,text: String): String {
@@ -63,14 +68,33 @@ internal class TemplateDraft(private val original: Macro?,category: String) {
 }
 
 @Composable
-internal fun TemplateFields(draft: TemplateDraft,text: String,change: (String) -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 5.dp)) {
-        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            listOf("Название","Сокращение","Текст").forEachIndexed { i,title ->
-                PanelChip(title,active = draft.field == i) { change(draft.select(i,text)) }
-            }
-            if (text.isNotEmpty()) PanelChip("Очистить") { change("") }
+internal fun TemplateFields(draft: TemplateDraft,text: String,cancel: () -> Unit,change: (String) -> Unit) {
+    if (draft.discard) {
+        Row(Modifier.horizontalScroll(rememberScrollState()),verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text("Не сохранено")
+            PanelChip("Продолжить") { draft.discard = false }
+            PanelChip("Выйти") { cancel() }
         }
-        Text(text.takeLast(100) + "│",Modifier.padding(4.dp))
+        return
+    }
+    val scroll = rememberScrollState()
+    LaunchedEffect(text,draft.field,scroll.maxValue) {
+        scroll.scrollTo(if (draft.field == 2) scroll.maxValue else 0)
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 5.dp)) {
+        listOf("Название","Сокращение","Текст").forEachIndexed { i,title ->
+            val active = draft.field == i
+            val current = if (active) text + "│" else with(draft.value) { listOf(name,command,body)[i] }
+            val colors = LocalKeyColors.current
+            Row(Modifier.fillMaxWidth().background(if (active) colors.action else colors.key)
+                .clickable { change(draft.select(i,text)) }.heightIn(min = 30.dp).padding(horizontal = 6.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                val ink = if (active) colors.symbol else colors.ink
+                Text(title,Modifier.width(96.dp),color = ink,style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
+                Text(current,Modifier.weight(1f),color = ink,style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                    maxLines = if (active && i == 2) Int.MAX_VALUE else 1,overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                if (active && text.isNotEmpty()) Text("✕",Modifier.clickable { change("") }.padding(6.dp),color = ink)
+            }
+        }
     }
 }

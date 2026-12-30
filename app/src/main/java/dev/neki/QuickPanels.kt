@@ -1,5 +1,7 @@
 package dev.neki
 
+import androidx.compose.ui.draw.clipToBounds
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -72,7 +74,7 @@ internal fun DecorativePanel(area: Dp,query: String,cyrillic: Boolean,change: (B
         val card = if (live) panelRowHeight(area,46.dp,38.dp,5.dp)
             else panelRowHeight(area-39.dp,65.dp,54.dp,5.dp)
         key(russian) {
-            LazyVerticalGrid(GridCells.Fixed(2),horizontalArrangement = Arrangement.spacedBy(5.dp),
+            LazyVerticalGrid(GridCells.Fixed(2),modifier = Modifier.weight(1f).clipToBounds(),horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 items(styles,key = { it }) { index ->
                     val sample = remember(index,query,russian) {

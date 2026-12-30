@@ -37,14 +37,18 @@ internal suspend fun Context.removeClips(id: Long = 0,before: Long = Long.MAX_VA
 private val formats = mapOf("image/jpeg" to "jpg","image/png" to "png","image/webp" to "webp",
     "image/gif" to "gif","image/heif" to "heif","image/heic" to "heic","image/avif" to "avif")
 
-internal suspend fun Context.keepImage(uri: Uri,shot: Boolean): Clip? = withContext(Dispatchers.IO) {
+internal suspend fun Context.keepImage(uri: Uri,shot: Boolean,advertised: Boolean = true,allowed: () -> Boolean = { true }): Clip? = withContext(Dispatchers.IO) {
     if (uri.scheme != ContentResolver.SCHEME_CONTENT || uri.authority == "$packageName.clips") return@withContext null
     val temp = clipFile(UUID.randomUUID().toString())
     var output = temp
     var saved = false
     try {
+        if (!advertised && contentResolver.getType(uri)?.startsWith("image/",true) != true &&
+            contentResolver.getStreamTypes(uri,"image/*").isNullOrEmpty()) return@withContext null
         temp.parentFile?.mkdirs()
-        contentResolver.openInputStream(uri)?.use { input ->
+        (try { contentResolver.openInputStream(uri) } catch (_: java.io.FileNotFoundException) {
+            contentResolver.openTypedAssetFileDescriptor(uri,"image/*",null)?.createInputStream()
+        })?.use { input ->
             temp.outputStream().use { stream ->
                 val bytes = ByteArray(32768)
                 var total = 0L
@@ -63,7 +67,7 @@ internal suspend fun Context.keepImage(uri: Uri,shot: Boolean): Clip? = withCont
         val extension = formats[bounds.outMimeType] ?: return@withContext null
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext null
         val config = store.data.first()
-        if (!config.enabled(7) || (!shot && config[clipImages] != true) ||
+        if (!withContext(Dispatchers.Main.immediate) { allowed() } || !config.enabled(7) || (!shot && config[clipImages] != true) ||
             (shot && (config[screenshotsSince] == null || !canReadScreenshots()))) return@withContext null
         val file = clipFile("${temp.name}.$extension")
         if (!temp.renameTo(file)) return@withContext null
@@ -104,14 +108,14 @@ internal fun ClipPhoto(name: String,modifier: Modifier,large: Boolean = false,fi
                 val path = ctx.clipFile(name).path
                 val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeFile(path,options)
-                val limit = if (large) 1024 else 240
-                while (maxOf(options.outWidth,options.outHeight)/options.inSampleSize.coerceAtLeast(1) > limit)
+                val limit = if (large) 2048 else 1080
+                while (maxOf(options.outWidth,options.outHeight)/options.inSampleSize.coerceAtLeast(1) > limit*3/2)
                     options.inSampleSize = options.inSampleSize.coerceAtLeast(1)*2
                 options.inJustDecodeBounds = false
                 BitmapFactory.decodeFile(path,options)?.asImageBitmap()
             }
         }
-        image?.let { Image(it,"Изображение",modifier,contentScale = if (fit) ContentScale.Fit else ContentScale.Crop) }
+        image?.let { Image(it,"Изображение",modifier,alignment = androidx.compose.ui.Alignment.TopCenter,contentScale = if (fit) ContentScale.Fit else ContentScale.Crop) }
             ?: Text("▧",modifier)
     }
 }

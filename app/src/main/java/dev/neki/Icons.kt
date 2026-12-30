@@ -1,5 +1,7 @@
 package dev.neki
 
+import androidx.compose.ui.layout.layout
+
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,6 +56,10 @@ fun KeyLabel(label: String, tint: Color, size: androidx.compose.ui.unit.TextUnit
             style = TextStyle(fontFamily = if (switchPage) FontFamily.SansSerif else family,fontSize = textSize,lineHeight = textSize * 1.12f,
                 textGeometricTransform = transform))
     } else {
-        Icon(painterResource(icon.first), icon.second, modifier.size(23.dp), tint)
+        Icon(painterResource(icon.first),icon.second,modifier.then(Modifier.layout { measurable,limits ->
+            val side = minOf(23.dp.roundToPx(),(minOf(limits.maxWidth,limits.maxHeight)*.63f).toInt())
+            val child = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(side,side))
+            layout(side,side) { child.place(0,0) }
+        }),tint)
     }
 }

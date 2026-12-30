@@ -41,6 +41,8 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     var previewImage by mutableStateOf("")
         private set
     private var copiedImage = ""
+    private val pendingImages = mutableSetOf<Pair<Long,android.net.Uri>>()
+    private val importedImages = mutableSetOf<android.net.Uri>()
     private val clipboard by lazy { getSystemService(ClipboardManager::class.java)!! }
     private val listener = ClipboardManager.OnPrimaryClipChangedListener { capture(changed = true) }
     private var recording = false
@@ -331,37 +333,46 @@ class Keyboard : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Save
     }
 
     private fun captureContent(data: ClipData,text: String,timestamp: Long) {
-        val images = if (prefs?.get(clipImages) == true && data.description.hasMimeType("image/*"))
-            (0 until data.itemCount).mapNotNull { data.getItemAt(it).uri }.distinct() else emptyList()
-        if (timestamp != recordedAt || timestamp == 0L) {
+        val enabled = prefs?.get(clipImages) == true
+        val images = if (enabled) (0 until data.itemCount).mapNotNull {
+            data.getItemAt(it).uri?.takeIf { uri -> uri.scheme == "content" && uri.authority != "$packageName.clips" }
+        }.distinct() else emptyList()
+        val fresh = timestamp != recordedAt || timestamp == 0L
+        if (fresh) {
             recordedAt = timestamp
             copiedImage = ""
-            if (timestamp == 0L || timestamp != stamps.getLong("saved",0L)) {
-                if (text.isNotEmpty() || images.isNotEmpty()) {
-                    lifecycleScope.launch {
-                        var stored = false
-                        if (text.isNotEmpty()) {
-                            try {
-                                stored = withContext(Dispatchers.IO) { history.save(text) != 0L }
-                            } catch (_: android.database.sqlite.SQLiteException) {
-                                if (active) android.widget.Toast.makeText(this@Keyboard,
-                                    "Не удалось сохранить текст в истории",android.widget.Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                        for (uri in images) {
-                            val saved = keepImage(uri,false) ?: continue
-                            stored = true
-                            if (recordedAt == timestamp && copiedImage.isEmpty()) {
-                                copiedImage = saved.image
-                                if (text.isEmpty() && safeClip()?.description?.timestamp == timestamp)
-                                    offerClip(timestamp,"Фото",saved.image)
-                            }
-                        }
-                        if (recordedAt == timestamp) {
-                            if (stored) stamps.edit().putLong("saved",timestamp).apply()
-                            else recordedAt = 0L
+            importedImages.clear()
+        }
+        // Grants can expire as soon as the clipboard changes. Start copying
+        // before saving a caption and track the two independently.
+        val advertised = data.description.hasMimeType("image/*")
+        if (timestamp == 0L || stamps.getLong("imageSaved",0L) != timestamp) for (uri in images) {
+            val key = timestamp to uri
+            if (uri in importedImages || !pendingImages.add(key)) continue
+            lifecycleScope.launch {
+                try {
+                    val saved = keepImage(uri,false,advertised) { recording && (!active || policy.history) } ?: return@launch
+                    if (recordedAt == timestamp) {
+                        importedImages.add(uri)
+                        if (importedImages.size == images.size) stamps.edit().putLong("imageSaved",timestamp).apply()
+                        if (copiedImage.isEmpty()) {
+                            copiedImage = saved.image
+                            if (text.isEmpty() && safeClip()?.description?.timestamp == timestamp)
+                                offerClip(timestamp,"Фото",saved.image)
                         }
                     }
+                } finally { pendingImages.remove(key) }
+            }
+        }
+        if (fresh && text.isNotEmpty() && (timestamp == 0L || timestamp != stamps.getLong("saved",0L))) {
+            lifecycleScope.launch {
+                try {
+                    val stored = withContext(Dispatchers.IO) { history.save(text) != 0L }
+                    if (recordedAt == timestamp && stored) stamps.edit().putLong("saved",timestamp).apply()
+                } catch (_: android.database.sqlite.SQLiteException) {
+                    if (recordedAt == timestamp) recordedAt = 0L
+                    if (active) android.widget.Toast.makeText(this@Keyboard,
+                        "Не удалось сохранить текст в истории",android.widget.Toast.LENGTH_SHORT).show()
                 }
             }
         }

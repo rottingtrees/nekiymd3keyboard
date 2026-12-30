@@ -34,7 +34,7 @@ internal fun PanelIcon(icon: Int,label: String,active: Boolean = false,click: ()
 @Composable
 internal fun PanelBar(height: Dp,title: String,back: () -> Unit,backLabel: String = "К буквам",
                       openSearch: (() -> Unit)? = null,searchLabel: String = "Поиск",
-                      editing: Boolean = false,clear: (() -> Unit)? = null,exit: (() -> Unit)? = null,
+                      editing: Boolean = false,cursor: Boolean = false,clear: (() -> Unit)? = null,
                       actions: @Composable RowScope.() -> Unit = {}) {
     PanelSurface(height) {
         Row(Modifier.padding(horizontal = 5.dp),verticalAlignment = Alignment.CenterVertically,
@@ -49,14 +49,20 @@ internal fun PanelBar(height: Dp,title: String,back: () -> Unit,backLabel: Strin
                     shape = RoundedCornerShape(50),color = c.key,contentColor = c.ink) {
                     Row(Modifier.padding(horizontal = 8.dp),verticalAlignment = Alignment.CenterVertically) {
                         Glyph(if (editing) R.drawable.ic_edit else R.drawable.ic_search,searchLabel)
-                        Text(title,Modifier.weight(1f).padding(start = 5.dp),maxLines = 1,
+                        if (cursor) {
+                            val offset = rememberScrollState()
+                            LaunchedEffect(title,offset.maxValue) { offset.scrollTo(offset.maxValue) }
+                            Row(Modifier.weight(1f).padding(start = 5.dp).horizontalScroll(offset)) {
+                                Text(title.replace('\n',' '),maxLines = 1,style = MaterialTheme.typography.bodyMedium)
+                                Text("│",style = MaterialTheme.typography.bodyMedium)
+                            }
+                        } else Text(title,Modifier.weight(1f).padding(start = 5.dp),maxLines = 1,
                             style = MaterialTheme.typography.bodyMedium,overflow = TextOverflow.Ellipsis)
                         if (clear != null) IconButton(clear,Modifier.size(30.dp)) { Glyph(R.drawable.ic_close,"Очистить поиск") }
                     }
                 }
             }
             actions()
-            if (exit != null) PanelChip("АБВ",Modifier.width(46.dp),description = "К буквам",click = exit)
         }
     }
 }
@@ -72,7 +78,7 @@ internal fun PanelChip(label: String,modifier: Modifier = Modifier,active: Boole
         shape = RoundedCornerShape(50)) {
         Box(Modifier.padding(horizontal = if (description == null) 8.dp else 2.dp),contentAlignment = Alignment.Center) {
             Text(label,maxLines = 1,overflow = TextOverflow.Ellipsis,style = MaterialTheme.typography.labelMedium,
-                fontSize = if (description != null && label != "АБВ") 17.sp else 12.sp)
+                fontSize = if (description != null) 17.sp else 12.sp)
         }
     }
 }

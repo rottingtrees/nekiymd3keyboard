@@ -37,7 +37,7 @@ internal fun visibleTools(order: String?) = toolSequence(order).filterNot { it =
 internal fun List<Tool>.toolbarValue() = (this + Tool.BOARD).distinct().encoded()
 
 @Composable
-internal fun ToolGrid(area: Dp,order: String?,count: Int,save: (String) -> Unit,select: (Tool) -> Unit) {
+internal fun ToolGrid(area: Dp,scroll: ScrollState,order: String?,count: Int,save: (String) -> Unit,select: (Tool) -> Unit) {
     val tools = remember(order) { visibleTools(order) }
     val colors = LocalKeyColors.current
     var from by remember(order) { mutableIntStateOf(-1) }
@@ -59,7 +59,7 @@ internal fun ToolGrid(area: Dp,order: String?,count: Int,save: (String) -> Unit,
         fun left(i: Int) = width(i) * (if (i < count) i%topColumns else (i-count)%bottomColumns)
         fun top(i: Int) = if (i < count) header + cell*(i/topColumns)
             else header*2 + cell*(pinnedRows+(i-count)/bottomColumns)
-        Box(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+        Box(Modifier.fillMaxWidth().verticalScroll(scroll)) {
           Box(Modifier.fillMaxWidth().height(header*2 + cell*rows)
             .pointerInput(order,count,topColumns,bottomColumns,cell) {
                 fun index(pt: Offset): Int {

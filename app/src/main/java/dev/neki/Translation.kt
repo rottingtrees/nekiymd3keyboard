@@ -84,7 +84,7 @@ private suspend fun Context.translateLocally(pair: Direction,input: String): Str
 }
 
 @Composable
-internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,input: String,
+internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,selecting: Boolean?,selectLanguage: (Boolean?) -> Unit,input: String,
                               setInput: (String) -> Unit,edit: () -> Unit,close: () -> Unit) {
     if (!ime.allowHistory) {
         Box(Modifier.fillMaxWidth().height(area),contentAlignment = Alignment.Center) {
@@ -93,7 +93,6 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,input: Strin
         return
     }
     var pair by remember { mutableStateOf(Direction.load(p[translationPair],ime.layout.language)) }
-    var selecting by remember { mutableStateOf<Boolean?>(null) }
     val session = ime.session
     val scope = rememberCoroutineScope()
     var job by remember { mutableStateOf<Job?>(null) }
@@ -102,7 +101,7 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,input: Strin
     fun change(next: Direction) {
         pair = next
         ime.boardSetting(translationPair,next.code)
-        selecting = null
+        selectLanguage(null)
     }
     fun valid() = ime.allowHistory && ime.session == session && ime.isInputViewShown
     fun translate(cloud: Boolean) {
@@ -134,7 +133,7 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,input: Strin
         if (source != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(if (source) "Исходный язык" else "Язык перевода",Modifier.weight(1f))
-                TextButton({ selecting = null }) { Text("Назад") }
+
             }
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Language.entries.chunked(2).forEach { row ->
@@ -151,15 +150,17 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,input: Strin
         }
         val idle = job == null
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton({ selecting = true },Modifier.weight(1f),enabled = idle) { Text(pair.from.title,maxLines = 1) }
+            TextButton({ selectLanguage(true) },Modifier.weight(1f),enabled = idle) { Text(pair.from.title,maxLines = 1) }
             IconButton({ change(pair.swap()) },enabled = idle) { Text("⇄",fontSize = 22.sp) }
-            TextButton({ selecting = false },Modifier.weight(1f),enabled = idle) { Text(pair.to.title,maxLines = 1) }
+            TextButton({ selectLanguage(false) },Modifier.weight(1f),enabled = idle) { Text(pair.to.title,maxLines = 1) }
         }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
             if (!idle) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (result.isNotEmpty()) {
                 PanelSection("Перевод · " + pair.to.title)
-                Text(result,Modifier.padding(8.dp),color = MaterialTheme.colorScheme.primary)
+                Surface(Modifier.fillMaxWidth(),shape = RoundedCornerShape(14.dp),color = MaterialTheme.colorScheme.secondaryContainer) {
+                    Text(result,Modifier.padding(10.dp))
+                }
             }
             if (notice.isNotEmpty()) Text(notice,Modifier.padding(6.dp),style = MaterialTheme.typography.bodySmall)
             PanelSection("Оригинал · " + pair.from.title)
@@ -175,9 +176,15 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,input: Strin
                 TextButton({ job?.cancel() }) { Text("Отмена") }
                 return@Row
             }
+            if (result.isEmpty()) TextButton({
+                if (!valid()) return@TextButton
+                val selected = ime.currentInputConnection?.getSelectedText(0)?.toString()
+                if (selected.isNullOrBlank()) notice = "Сначала выделите текст в приложении"
+                else { setInput(selected); notice = "" }
+            }) { Text("Из выделения") }
             if (result.isNotEmpty()) Button({
                 if (valid() && ime.send(result)) close()
-            }) { Text("Вставить") }
+            }) { Text("Вставить перевод") }
             else {
                 if (Build.VERSION.SDK_INT >= 31) Button({ translate(false) },enabled = input.isNotBlank()) {
                     Text(if (onlineBuild) "Система" else "Перевести")
@@ -190,12 +197,6 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,input: Strin
                 if (valid()) ime.getSystemService(android.content.ClipboardManager::class.java)
                     ?.setPrimaryClip(android.content.ClipData.newPlainText("Перевод",result))
             }) { Text("Копировать") }
-            TextButton({
-                if (!valid()) return@TextButton
-                val selected = ime.currentInputConnection?.getSelectedText(0)?.toString()
-                if (selected.isNullOrBlank()) notice = "Сначала выделите текст в приложении"
-                else { setInput(selected); notice = "" }
-            }) { Text("Из выделения") }
             TextButton({
                 if (!valid()) return@TextButton
                 val intent = Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain")

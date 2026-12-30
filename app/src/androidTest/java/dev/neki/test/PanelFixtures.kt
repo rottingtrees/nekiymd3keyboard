@@ -20,9 +20,10 @@ object PanelFixtures {
             p[booleanPreferencesKey(flags[10])] = false
             p[lastLanguage] = "ru"
             p[glideEnabled] = true
+            p[clipImages] = true
             p[calculate] = profile != "dark"
             p[calculateOnSpace] = profile != "custom"
-            p[mode] = if (profile == "light") 1 else 2
+            p[mode] = when (profile) { "light" -> 1; "wide" -> 3; else -> 2 }
             p[height] = if (profile == "light") 58 else 48
             p[portraitMode.mode] = when (profile) { "dark" -> 2; "custom" -> 3; else -> 0 }
             p[portraitMode.row] = 43
@@ -35,6 +36,10 @@ object PanelFixtures {
                 p[PaintPart.ENTER.key] = 0xffa3e1b5.toInt()
             }
             p[symbolHistory] = """["🌼","★","❤️","😭","🥹","✨","😂","🖤","👩🏽‍💻"]"""
+            if (profile == "dark") {
+                p[supportedOnly] = true
+                p[emojiHistory] = """["🫯","🫪","🌼","👩🏽‍💻"]"""
+            }
             p[favorites] = setOf("★","🐈","🌼")
             p[macroData] = Macro.encode(listOf(
                 Macro("спс","Благодарность","Спасибо за помощь!","Общение",true),

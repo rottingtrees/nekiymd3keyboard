@@ -149,9 +149,11 @@ internal fun Clips(ime: Keyboard, area: Dp, query: String, filters: ClipFilters,
     val fragments = details.fragments
     Column(Modifier.fillMaxWidth().height(area)) {
         if (confirm && !live) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp)) {
+            Box(Modifier.fillMaxSize(),contentAlignment = Alignment.Center) {
+              ElevatedCard(Modifier.widthIn(max = 330.dp).padding(5.dp)) {
+               Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp,vertical = 6.dp)) {
                 Text(if (duplicates) "Оставить только свежие копии одинаковых текстов? Папки, фото, избранное и закреплённое сохранятся."
-                    else "Удалить из всех папок всё, кроме избранного и закреплённого?")
+                    else "Удалить из всех папок всё, кроме избранного и закреплённого?",style = MaterialTheme.typography.bodyMedium)
                 Row {
                     TextButton({ confirm = false }) { Text("Отмена") }
                     TextButton({
@@ -163,6 +165,8 @@ internal fun Clips(ime: Keyboard, area: Dp, query: String, filters: ClipFilters,
                         } else ime.lifecycleScope.launch { ime.removeClips() }
                     }) { Text("Удалить") }
                 }
+               }
+              }
             }
             return@Column
         }
@@ -253,14 +257,14 @@ internal fun Clips(ime: Keyboard, area: Dp, query: String, filters: ClipFilters,
                 val photo = clip.image.isNotEmpty()
                 val paste = { if (photo) ime.insertImage(clip.image) else insert(clip.id) }
                 val label = if (clip.screenshot) "Снимок экрана" else "Фото"
-                PanelTile(Modifier.height(if (photo && !live) maxOf(tile,area*.66f) else tile).semantics { if (photo) contentDescription = label },
+                PanelTile(Modifier.height(if (photo && !live) maxOf(tile,area*.78f) else tile).semantics { if (photo) contentDescription = label },
                     paste,if (live) null else ({ filters.more = false; expanded = clip.id }),active = clip.pinned) {
                     if ((!live || area >= 64.dp) && (clip.favorite || clip.pinned || clip.folder.isNotEmpty())) {
                         Text(listOfNotNull(if (clip.pinned) "Закреплено" else null,if (clip.favorite) "★" else null,
                             clip.folder.takeIf { it.isNotEmpty() }).joinToString(" · "),
                             style = MaterialTheme.typography.labelSmall,maxLines = 1,overflow = TextOverflow.Ellipsis)
                     }
-                    if (photo) ClipPhoto(clip.image,Modifier.fillMaxWidth().weight(1f),fit = true)
+                    if (photo) ClipPhoto(clip.image,Modifier.fillMaxWidth().weight(1f),fit = false)
                     else Text(preview,style = MaterialTheme.typography.bodySmall,maxLines = 5,overflow = TextOverflow.Ellipsis)
                 }
             }
