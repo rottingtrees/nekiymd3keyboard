@@ -6,6 +6,14 @@ import org.junit.Test
 import java.io.File
 
 class SymbolCatalogTest {
+    @Test fun personalTabsPartitionValuesWithoutRewritingSequences() {
+        val items = listOf("←","★","👩🏽‍💻","❤️","(◕‿◕)","\u200D")
+        assertEquals(items.slice(2..4), items.filter { matchesPersonal(it,true,emoji) })
+        assertEquals(listOf("←","★","\u200D"),items.filter { matchesPersonal(it,false,emoji) })
+        assertEquals("Чёрная звезда",symbolDescription("★",emptyMap(),null))
+        assertEquals("Стрелка влево",symbolDescription("←",mapOf("←" to "стрелка влево"),null))
+    }
+
     @Test fun expandedQuickGroupsUseCatalogCodePoints() {
         val assigned = root.resolve("unicode.tsv").useLines { lines ->
             lines.map { it.substringAfter('\t').substringBefore('\t').toInt(16) }.toSet()

@@ -121,10 +121,10 @@ jobs:
           disable-animations: true
           script: CHECK_API=${{ matrix.api }} CHECK_MLKIT=${{ contains(github.event.head_commit.message, '[mlkit]') }} CHECK_FULL=${{ inputs.compatibility }} bash scripts/check-builds.sh
       - name: Attach IME panel screenshots from the disposable emulator
-        if: always() && matrix.api == 35
+        if: always() && (matrix.api == 35 || (matrix.api == 36 && contains(github.event.head_commit.message, '[mlkit]')))
         uses: actions/upload-artifact@v4
         with:
-          name: neki-panels
+          name: ${{ matrix.api == 35 && 'neki-panels' || 'neki-translation-dark' }}
           path: panel-shots/*.png
           if-no-files-found: warn
           retention-days: 14

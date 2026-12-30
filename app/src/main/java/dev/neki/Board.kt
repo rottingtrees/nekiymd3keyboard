@@ -322,21 +322,27 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                             color = LocalKeyColors.current.board.ink(),maxLines = 1)
                         FilledTonalButton({ style = null }) { Text("Обычный") }
                     }
-                } else Toolbar(ime, barHeight, panel, if (gap > 0.dp) 4 else hand, p[toolbarOrder],p[quickCount] ?: 5) { id ->
-                    when (id) {
-                        "float" -> changeMode(if (floating) 0 else 3)
-                        "hand" -> changeMode(if (gap > 0.dp) 0 else (hand + 1) % 3)
-                        "settings" -> ime.startActivity(Intent(ime,MainActivity::class.java)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                        "favorites" -> {
-                            query = ""
-                            group = "Избранное"
-                            panel = "unicode"
-                        }
-                        else -> {
-                            query = ""
-                            group = if (id == "emoji") ALL_EMOJI else UNICODE_HOME
-                            panel = if (panel == id) "" else id
+                } else BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val scale = minOf(maxWidth.value/365f,barHeight.value/44f,size.value/48f).coerceIn(.76f,1f)
+                    val density = LocalDensity.current
+                    CompositionLocalProvider(LocalDensity provides Density(density.density,density.fontScale*scale)) {
+                        Toolbar(ime, barHeight,scale, panel, if (gap > 0.dp) 4 else hand, p[toolbarOrder],p[quickCount] ?: 5) { id ->
+                            when (id) {
+                                "float" -> changeMode(if (floating) 0 else 3)
+                                "hand" -> changeMode(if (gap > 0.dp) 0 else (hand + 1) % 3)
+                                "settings" -> ime.startActivity(Intent(ime,MainActivity::class.java)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                "favorites" -> {
+                                    query = ""
+                                    group = "Избранное"
+                                    panel = "unicode"
+                                }
+                                else -> {
+                                    query = ""
+                                    group = if (id == "emoji") ALL_EMOJI else UNICODE_HOME
+                                    panel = if (panel == id) "" else id
+                                }
+                            }
                         }
                     }
                 }
@@ -514,7 +520,7 @@ internal fun bottomInset(): Dp {
 private val emptyHints = Hints()
 
 @Composable
-private fun Toolbar(ime: Keyboard, barHeight: Dp, panel: String, hand: Int, order: String?, count: Int, select: (String) -> Unit) {
+private fun Toolbar(ime: Keyboard, barHeight: Dp, scale: Float, panel: String, hand: Int, order: String?, count: Int, select: (String) -> Unit) {
     val c = LocalKeyColors.current
     val ink = c.board.ink()
     val preview = if (panel.isEmpty()) ime.previewWord else ""
@@ -532,7 +538,7 @@ private fun Toolbar(ime: Keyboard, barHeight: Dp, panel: String, hand: Int, orde
         Row(Modifier.fillMaxWidth().height(barHeight).padding(horizontal = 5.dp),
             verticalAlignment = Alignment.CenterVertically) {
             FilledTonalIconButton({ select("tools") },Modifier.size(38.dp)) {
-                KeyLabel("⋯",LocalContentColor.current)
+                KeyLabel("⋯",LocalContentColor.current,(21*scale).sp)
             }
             Surface(onClick = ime::restoreWords, modifier = Modifier.weight(1f).fillMaxHeight().padding(vertical = 3.dp),
                 shape = RoundedCornerShape(50),color = c.action,contentColor = c.symbol) {
@@ -557,7 +563,7 @@ private fun Toolbar(ime: Keyboard, barHeight: Dp, panel: String, hand: Int, orde
             hasContent -> {
                 FilledTonalIconButton({ select("tools") }, Modifier.size(38.dp),
                     colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = c.action, contentColor = c.symbol)) {
-                    KeyLabel("⋯",LocalContentColor.current)
+                    KeyLabel("⋯",LocalContentColor.current,(21*scale).sp)
                 }
                 if (offers.isNotEmpty()) {
                     for (offer in offers) {
@@ -576,7 +582,7 @@ private fun Toolbar(ime: Keyboard, barHeight: Dp, panel: String, hand: Int, orde
                 if (offerPaste) {
                     Surface(onClick = ime::paste, modifier = Modifier.weight(1f).padding(start = 6.dp),
                         shape = RoundedCornerShape(50), color = c.action, contentColor = c.symbol) {
-                        Row(Modifier.padding(horizontal = 12.dp,vertical = 7.dp),
+                        Row(Modifier.padding(horizontal = 12.dp*scale,vertical = 7.dp*scale),
                             verticalAlignment = Alignment.CenterVertically) {
                             if (ime.previewImage.isEmpty()) KeyLabel("▤",LocalContentColor.current)
                             else ClipPhoto(ime.previewImage,Modifier.size(26.dp).clip(RoundedCornerShape(8.dp)))
@@ -613,14 +619,14 @@ private fun Toolbar(ime: Keyboard, barHeight: Dp, panel: String, hand: Int, orde
                         shape = RoundedCornerShape(if (active) 50 else 28),
                         color = fill,contentColor = if (active) c.symbol else ink.copy(alpha=.90f)) {
                         Box(Modifier.height(38.dp),contentAlignment = Alignment.Center) {
-                            KeyLabel(title,LocalContentColor.current)
+                            KeyLabel(title,LocalContentColor.current,(21*scale).sp)
                         }
                     }
                 }
                 FilledIconButton({ select(if (panel == "tools") "" else "tools") },
                     Modifier.padding(start = 4.dp).size(38.dp),
                     colors = IconButtonDefaults.filledIconButtonColors(containerColor = c.enter,contentColor = c.enter.ink())) {
-                    KeyLabel(if (panel == "tools") "✕" else "⋯",LocalContentColor.current)
+                    KeyLabel(if (panel == "tools") "✕" else "⋯",LocalContentColor.current,(21*scale).sp)
                 }
             }
         }

@@ -222,7 +222,7 @@ internal fun KeyFace(label: String, alternatives: String, size: Dp, special: Boo
                 if (style.border) drawRoundRect(c.edge,cornerRadius = corner,style = stroke)
             }
         }, contentAlignment = Alignment.Center) {
-        KeyLabel(label,tint,if (special) 19.sp else letterSize.sp,style.face,style.transform,
+        KeyLabel(label,tint,if (special) (usable*.51f).coerceIn(12f,22f).sp else letterSize.sp,style.face,style.transform,
             if (special) Modifier else Modifier.offset(style.offsetX,(band * .38f).dp + style.offsetY))
         if (hintBand && alternatives.isNotEmpty()) {
             // A hint is an alternative action on the key, not a separate tap target.

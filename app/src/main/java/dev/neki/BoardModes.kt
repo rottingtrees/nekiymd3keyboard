@@ -116,9 +116,10 @@ internal fun BoardFrame(ime: Keyboard,p: Preferences,content: @Composable (Board
                 boardSize = it.size
                 ime.setFloatingBounds(it.boundsInWindow())
             }.clip(RoundedCornerShape(22.dp)).background(colors.board)) {
+            val controlSize = minOf(width.value/15f,(p[keys.row] ?: keys.defaultRow)*.5f,22f).coerceAtLeast(15f)
             Row(Modifier.fillMaxWidth().height(38.dp),verticalAlignment = Alignment.CenterVertically) {
                 IconButton({ ime.resizeFloating(keys,-1) },Modifier.size(38.dp)) {
-                    Text("−",color = colors.board.ink(),fontSize = 22.sp)
+                    Text("−",color = colors.board.ink(),fontSize = controlSize.sp)
                 }
                 Box(Modifier.weight(1f).fillMaxHeight().semantics { contentDescription = "Переместить клавиатуру" }
                     .pointerInput(dx,dy) {
@@ -131,10 +132,11 @@ internal fun BoardFrame(ime: Keyboard,p: Preferences,content: @Composable (Board
                     Box(Modifier.width(52.dp).height(6.dp).background(colors.board.ink().copy(alpha=.56f),RoundedCornerShape(50)))
                 }
                 IconButton({ ime.resizeFloating(keys,1) },Modifier.size(38.dp)) {
-                    Text("+",color = colors.board.ink(),fontSize = 22.sp)
+                    Text("+",color = colors.board.ink(),fontSize = controlSize.sp)
                 }
                 IconButton({ ime.boardSetting(keys.mode,0) },Modifier.size(38.dp)) {
-                    Glyph(R.drawable.ic_keyboard,"Закрепить клавиатуру",colors.board.ink())
+                    Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_keyboard),"Закрепить клавиатуру",
+                        Modifier.size(controlSize.dp),tint = colors.board.ink())
                 }
             }
             content(keys,mode)

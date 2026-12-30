@@ -404,3 +404,48 @@ internal fun kaomojiResults(group: String,raw: String): List<Symbol> {
         }
     }.sortedBy { it.first }.map { it.second }.distinctBy { it.value }
 }
+
+// CLDR covers emoji and a subset of the Unicode catalog. Keep a separate
+// Russian description for frequent text symbols that lack CLDR annotations.
+internal fun symbolDescription(value: String,labels: Map<String,String>,block: String?): String? {
+    labels[value.replace("\uFE0F","")]?.let { return it.replaceFirstChar { c -> c.uppercase() } }
+    if (value.codePointCount(0,value.length) != 1) return null
+    return when (value) {
+        "★" -> "Чёрная звезда"
+        "☆" -> "Контурная звезда"
+        "♥" -> "Чёрное сердце"
+        "♡" -> "Контурное сердце"
+        "✓" -> "Галочка"
+        "✗" -> "Крестик"
+        "♫" -> "Две соединённые восьмые ноты"
+        "♪" -> "Восьмая нота"
+        "⇐" -> "Двойная стрелка влево"
+        "⇒" -> "Двойная стрелка вправо"
+        "⇔" -> "Двойная двусторонняя стрелка"
+        " " -> "Пробел"
+        "\u200B" -> "Пробел нулевой ширины"
+        "\u200D" -> "Соединитель нулевой ширины"
+        "\u200C" -> "Разделитель нулевой ширины"
+        else -> {
+            val kind = when (Character.getType(value.codePointAt(0))) {
+                1 -> "Заглавная буква"
+                2 -> "Строчная буква"
+                in 3..5 -> "Буква"
+                in 6..8 -> "Комбинируемый знак"
+                9 -> "Цифра"
+                12 -> "Пробельный знак"
+                16 -> "Управляющий знак"
+                in 20..24 -> "Знак пунктуации"
+                25 -> "Математический знак"
+                26 -> "Знак валюты"
+                else -> "Символ"
+            }
+            block?.let { "$kind · $it" }
+        }
+    }
+}
+
+internal val kaomojiValues = moods.values.flatten().toSet()
+
+internal fun matchesPersonal(value: String,emoji: Boolean,index: EmojiIndex) =
+    value.isNotEmpty() && (index.contains(value) || value in kaomojiValues) == emoji

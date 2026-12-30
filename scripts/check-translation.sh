@@ -6,6 +6,7 @@ set -euo pipefail
 mkdir -p panel-shots
 finish() {
     adb pull /sdcard/Android/data/dev.neki/files/panel-shots/. panel-shots/ || true
+    adb shell cmd uimode night no
     adb shell cmd connectivity airplane-mode disable
     adb shell svc wifi enable
     adb shell svc data enable
@@ -18,6 +19,7 @@ adb install optimized/online/app-online.apk | grep Success
 adb install app-debug-androidTest.apk | grep Success
 adb shell settings put secure show_ime_with_hard_keyboard 1
 adb shell settings put global animator_duration_scale 1
+if [[ $CHECK_API == 36 ]]; then adb shell cmd uimode night yes; fi
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 adb shell am start -W dev.neki/.MainActivity

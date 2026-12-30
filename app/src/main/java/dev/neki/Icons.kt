@@ -14,6 +14,7 @@ import androidx.compose.ui.text.style.TextGeometricTransform
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 
 private val icons = mapOf(
     "◉" to (R.drawable.ic_palette to "Темы"),
@@ -51,13 +52,25 @@ fun KeyLabel(label: String, tint: Color, size: androidx.compose.ui.unit.TextUnit
     if (icon == null) {
         val switchPage = label == "?123" || label == "=\\<" || label == "ABC"
         val textSize = if (switchPage) 14.sp else if (label.length > 2) 13.sp else size
-        Text(label, modifier = modifier, color = tint, maxLines = 1, softWrap = false,
+        // Fit the painted label, keeping the parent key and its hit box intact.
+        val fit = if (!switchPage && label.singleOrNull()?.isDigit() != true) modifier else modifier.layout { child, limits ->
+            val text = child.measure(androidx.compose.ui.unit.Constraints())
+            val scale = minOf(1f,limits.maxWidth*.86f/text.width.coerceAtLeast(1),
+                limits.maxHeight*.76f/text.height.coerceAtLeast(1))
+            val w = (text.width*scale).roundToInt()
+            val h = (text.height*scale).roundToInt()
+            layout(w,h) {
+                text.placeWithLayer((w-text.width)/2,(h-text.height)/2) { scaleX = scale; scaleY = scale }
+            }
+        }
+        Text(label, modifier = fit, color = tint, maxLines = 1, softWrap = false,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             style = TextStyle(fontFamily = if (switchPage) FontFamily.SansSerif else family,fontSize = textSize,lineHeight = textSize * 1.12f,
                 textGeometricTransform = transform))
     } else {
         Icon(painterResource(icon.first),icon.second,modifier.then(Modifier.layout { measurable,limits ->
-            val side = minOf(23.dp.roundToPx(),(minOf(limits.maxWidth,limits.maxHeight)*.63f).toInt())
+            val side = minOf(23.dp.roundToPx(),size.value.dp.roundToPx(),
+                (minOf(limits.maxWidth,limits.maxHeight)*.56f).roundToInt())
             val child = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(side,side))
             layout(side,side) { child.place(0,0) }
         }),tint)

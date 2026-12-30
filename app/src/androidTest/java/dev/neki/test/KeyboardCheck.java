@@ -2139,7 +2139,16 @@ public final class KeyboardCheck extends Instrumentation {
             boardControl("Радость");
             panelTap("К категориям");
             panelTap("Мои");
+            panelTap("Символы");
+            panelTap("Избранное");
+            boardControl("★");
+            panelTap("К категориям");
+            panelTap("Эмодзи");
             panelTap("Каомодзи");
+            panelTap("Фильтры каомодзи");
+            panelTap("До 8 знаков");
+            picture("kaomoji-filters");
+            panelTap("Готово");
             panelTap("Радость");
             boardControl("(◕‿◕)");
             picture("kaomoji");
@@ -2207,10 +2216,19 @@ public final class KeyboardCheck extends Instrumentation {
         boardControl("Все блоки Unicode");
         picture("unicode");
         if (light) {
+            panelTap("Коллекции");
+            boardControl("Символы");
+            picture("mine-symbols");
+            panelTap("К категориям");
+            boardControl("Все блоки Unicode");
+        }
+        if (light) {
             panelTap("Стрелки");
             boardControl("←");
             picture("arrows");
             longTap("←");
+            boardControl("LEFTWARDS ARROW");
+            boardControl("U+2190");
             picture("details");
             panelTap("Закрыть сведения");
             panelTap("К категориям");

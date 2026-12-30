@@ -28,6 +28,7 @@ object PanelFixtures {
             p[portraitMode.mode] = when (profile) { "dark" -> 2; "custom" -> 3; else -> 0 }
             p[portraitMode.row] = 43
             p[portraitMode.width] = 78
+            p[landscapeMode.mode] = if (profile == "wide") 4 else 0
             p[wideHeight] = 38
             if (profile == "custom") {
                 p[PaintPart.BOARD.key] = 0xff10231d.toInt()

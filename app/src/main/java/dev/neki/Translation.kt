@@ -180,6 +180,7 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,page: Transl
     val c = LocalKeyColors.current
     val ink = c.board.ink()
     val highlight = lerp(c.key,c.action,.28f)
+    val face = LocalKeyStyle.current.face
     val dark = c.board.luminance() < .32f
     val badge = if (engine != Engine.ML || result.isEmpty()) null else if (dark) modelProvider?.darkBadge else modelProvider?.badge
     val hint = when {
@@ -245,16 +246,16 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,page: Transl
                     PanelChip("Очистить",Modifier.fillMaxWidth()) { setInput(""); navigate(null) }
                 }
                 if (result.isNotEmpty()) PanelChip("Копировать",Modifier.fillMaxWidth()) { if (valid()) ime.copyTranslation(result); navigate(null) }
-            if (input.isNotBlank() && input.length <= 32000) PanelChip("В другое приложение") {
-                if (valid()) {
-                    val intent = Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain")
-                        .putExtra(Intent.EXTRA_PROCESS_TEXT,input).putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY,true)
-                    try {
-                        ime.startActivity(Intent.createChooser(intent,"Передать текст переводчику")
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    } catch (_: RuntimeException) { notice = "Не удалось открыть другое приложение" }
+                if (input.isNotBlank() && input.length <= 32000) PanelChip("В другое приложение",Modifier.fillMaxWidth()) {
+                    if (valid()) {
+                        val intent = Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain")
+                            .putExtra(Intent.EXTRA_PROCESS_TEXT,input).putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY,true)
+                        try {
+                            ime.startActivity(Intent.createChooser(intent,"Передать текст переводчику")
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        } catch (_: RuntimeException) { notice = "Не удалось открыть другое приложение" }
+                    }
                 }
-            }
 
             }
             return@Column
@@ -292,8 +293,8 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,page: Transl
             PanelChip("⋮",Modifier.width(32.dp),description = "Действия перевода") { more(TranslationPage.ACTIONS) }
         }
         // Retain the keys even at the smallest floating/landscape height.
-        val compact = area < 190.dp
-        Column(Modifier.weight(1f).then(if (compact) Modifier.verticalScroll(rememberScrollState()).height(156.dp) else Modifier),
+        val compact = area < 194.dp
+        Column(Modifier.weight(1f).then(if (area < 180.dp) Modifier.verticalScroll(rememberScrollState()).height(144.dp) else Modifier),
             verticalArrangement = Arrangement.spacedBy(3.dp)) {
             if (onlineBuild) Surface(shape = RoundedCornerShape(18.dp),color = lerp(c.board,c.key,.65f),contentColor = c.ink) {
                 Row(Modifier.fillMaxWidth().height(31.dp),verticalAlignment = Alignment.CenterVertically) {
@@ -318,7 +319,7 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,page: Transl
                         .padding(horizontal = 5.dp,vertical = 2.dp),verticalArrangement = Arrangement.Center) {
                         if (!compact) Text("Оригинал",style = MaterialTheme.typography.labelSmall,color = c.ink.copy(alpha = .76f))
                         Text(input.ifEmpty { "Ввести текст" },Modifier.verticalScroll(sourceScroll),
-                            style = MaterialTheme.typography.bodyMedium)
+                            style = MaterialTheme.typography.bodyMedium,fontFamily = face)
                     }
                     if (!typing) PanelIcon(R.drawable.ic_edit,"Редактировать оригинал") { stop(); edit() }
                     if (!typing && input.isNotEmpty() && area >= 215.dp)
@@ -335,7 +336,7 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,page: Transl
                         if (!compact && result.isNotEmpty()) Text("Перевод",style = MaterialTheme.typography.labelSmall)
                         key(result,hint) {
                             Text(result.ifEmpty { hint },Modifier.verticalScroll(rememberScrollState()),
-                                style = if (result.isEmpty()) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium)
+                                style = if (result.isEmpty()) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,fontFamily = face)
                         }
                     }
                     if (result.isNotEmpty()) {
