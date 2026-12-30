@@ -91,7 +91,7 @@ class TranslationModelsTest {
         controller.waitForIdle()
         assertFalse(provider.lastWifi)
         assertNull(controller.state.value.retry)
-        assertEquals(setOf("ru"),controller.state.value.installed)
+        assertEquals(setOf("ja","ru"),controller.state.value.installed)
     }
 
     @Test fun androidWifiQueueIsDistinctFromMissingNetwork() {
