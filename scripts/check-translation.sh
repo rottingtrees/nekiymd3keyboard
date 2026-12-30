@@ -20,10 +20,13 @@ adb shell settings put secure show_ime_with_hard_keyboard 1
 adb shell settings put global animator_duration_scale 1
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
+adb shell am start -W dev.neki/.MainActivity
+adb shell input keyevent KEYCODE_HOME
 adb shell ime enable dev.neki/.Keyboard
 adb shell ime set dev.neki/.Keyboard
 adb shell svc wifi enable
-sleep 5
+sleep 8
+adb shell wm dismiss-keyguard
 check() {
     timeout 265s adb shell am instrument -w -r -e scenario "$1" -e profile mlkit dev.neki.test/dev.neki.test.KeyboardCheck | tee translation-result.txt
     grep -Fq "Neki: OK $1 API 35" translation-result.txt
