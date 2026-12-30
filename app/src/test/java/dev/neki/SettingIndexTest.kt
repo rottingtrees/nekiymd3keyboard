@@ -28,6 +28,16 @@ class SettingIndexTest {
         assertTrue(searchSettings("   ").isEmpty())
     }
 
+    @Test fun searchSelectsTheCorrectShapeAndFontTabs() {
+        listOf("Пробел","Enter","Удаление").forEachIndexed { index,title ->
+            val hit = searchSettings("Форма · $title").first()
+            assertEquals(Page.KEYS,hit.page)
+            assertEquals(index+1,hit.tab)
+            assertEquals("Служебные клавиши",hit.anchor)
+        }
+        assertEquals(2,searchSettings("размер текста интерфейса").first().tab)
+    }
+
     @Test fun subpagesAndHiddenControlsHaveDestinations() {
         assertEquals(2,searchSettings("непрозрачность фона").first().tab)
         assertEquals(1,searchSettings("размер подсказок").first().tab)

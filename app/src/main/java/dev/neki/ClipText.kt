@@ -87,3 +87,6 @@ internal fun clipFragments(text: String): List<ClipFragment> {
     }
     return parts.map { (value,title) -> ClipFragment(title,value) }
 }
+
+internal fun validFolderName(value: String) =
+    value.trim().length in 1..32 && value.none { it.isISOControl() }

@@ -96,7 +96,7 @@ internal fun ThemeBuilder(active: Editor,reveal: ThemeReveal,close: () -> Unit) 
                     SaveThemeButton(editor)
                 }
                 val look = if (before) active.p else editor.draft
-                if (preview && maxHeight > 225.dp) NekiTheme(look) {
+                if (preview && previewHeight > 68.dp) NekiTheme(look) {
                     LivePreview(look,previewHeight,if (tab == 0 && !before && !typing) ({ selected -> part = selected }) else null)
                 }
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).horizontalScroll(rememberScrollState()),verticalAlignment = Alignment.CenterVertically) {
@@ -236,7 +236,7 @@ private fun Editor.MixThemes(original: Preferences) {
             Surface(onClick = { change { borrow(look,section) } },shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,modifier = Modifier.width(184.dp)) {
                 Column(Modifier.padding(8.dp)) {
-                    if (preview && maxHeight > 225.dp) NekiTheme(look) { ThemeMiniature(look) }
+                    NekiTheme(look) { ThemeMiniature(look) }
                     Text(name,Modifier.padding(6.dp),maxLines = 1)
                 }
             }

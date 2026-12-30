@@ -183,7 +183,7 @@ internal fun PackageManagerPanel(manager: TranslationPackages,available: Set<Str
     Column(Modifier.fillMaxSize()) {
         if (status.busy != null) {
             val part = progress
-            if (part == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (part == null) LoadingState()
             else LinearProgressIndicator(progress = { part },modifier = Modifier.fillMaxWidth())
         }
         if (status.loading || status.retry != null) Row(verticalAlignment = Alignment.CenterVertically) {

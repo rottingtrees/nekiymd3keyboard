@@ -104,10 +104,12 @@ private fun UnicodeHome(area: Dp,choose: (String) -> Unit) {
             }
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val columns = if (maxWidth < 270.dp) 1 else if (maxWidth >= 580.dp) 4 else 2
+            val label = lineSpace(MaterialTheme.typography.labelMedium)
+            val minWidth = maxOf(135.dp,label * 7.8f)
+            val columns = if (maxWidth < minWidth*2) 1 else if (maxWidth >= minWidth*4) 4 else 2
             val rowHeight = with(LocalDensity.current) {
                 val gap = 4.dp.roundToPx()
-                ((constraints.maxHeight + gap)/(8/columns) - gap).toDp().coerceIn(35.dp,68.dp)
+                ((constraints.maxHeight + gap)/(8/columns) - gap).toDp().coerceIn(35.dp,68.dp).coerceAtLeast(label+6.dp)
             }
             LazyVerticalGrid(GridCells.Fixed(columns),horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -121,7 +123,7 @@ private fun UnicodeHome(area: Dp,choose: (String) -> Unit) {
                             }
                             Column(Modifier.padding(start = 6.dp)) {
                                 Text(title,maxLines = 1,style = MaterialTheme.typography.labelMedium,overflow = TextOverflow.Ellipsis)
-                                if (rowHeight >= 41.dp) Text(sample.take(4).toList().joinToString("  "),maxLines = 1,color = c.ink.copy(alpha=.74f),
+                                if (rowHeight >= label + lineSpace(MaterialTheme.typography.labelSmall) + 4.dp) Text(sample.take(4).toList().joinToString("  "),maxLines = 1,color = c.ink.copy(alpha=.74f),
                                     style = MaterialTheme.typography.labelSmall)
                             }
                         }
@@ -189,7 +191,7 @@ private fun EmojiFeed(sections: List<Section>,grid: LazyGridState,columns: Int,h
     }
     val c = LocalKeyColors.current
     val compact = height <= 164.dp
-    val header = with(LocalDensity.current) { (if (compact) 16.sp else 20.sp).toDp() }
+    val header = lineSpace(if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge) + 2.dp
     val count = if (sections.firstOrNull()?.title == HISTORY) 2 else 1
     val cell = panelRowHeight(height-36.dp,42.dp,36.dp,headers = count,heading = header)
     LazyVerticalGrid(GridCells.Fixed(columns),state = grid,modifier = Modifier.fillMaxWidth()
@@ -213,7 +215,7 @@ private fun EmojiFeed(sections: List<Section>,grid: LazyGridState,columns: Int,h
     }
     Row(Modifier.fillMaxWidth().height(36.dp).background(lerp(c.board,c.board.ink(),.05f),RoundedCornerShape(50)),
         verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        PanelChip("(^‿^)",Modifier.width(54.dp)) { choose(KAOMOJI) }
+        PanelChip("(^‿^)",Modifier.widthIn(min = 54.dp)) { choose(KAOMOJI) }
         LazyRow(Modifier.weight(1f).clipToBounds().semantics {
             contentDescription = "Категории эмодзи · " + sections.getOrNull(selected)?.title.orEmpty()
         },state = strip,contentPadding = PaddingValues(end = 6.dp),horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -232,12 +234,12 @@ private fun EmojiFeed(sections: List<Section>,grid: LazyGridState,columns: Int,h
 @Composable
 private fun Results(data: List<Symbol>?,height: Dp,columns: Int,live: Boolean,state: LazyGridState,
                     insert: (String) -> Unit,hold: (Held) -> Unit) {
-    if (data == null) LinearProgressIndicator(Modifier.fillMaxWidth())
-    else if (data.isEmpty()) Text("Нет совпадений. Измените запрос или фильтр.",style = MaterialTheme.typography.bodySmall)
+    if (data == null) LoadingState()
+    else if (data.isEmpty()) EmptyState("Нет совпадений. Измените запрос или фильтр.")
     else {
         val label = live && height >= 90.dp
         if (label) Text("Результаты · нажми для вставки",style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.height(18.dp).padding(start = 5.dp))
+            maxLines = 1,overflow = TextOverflow.Ellipsis,modifier = Modifier.padding(start = 5.dp))
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val cellHeight = panelRowHeight(maxHeight,if (live) 38.dp else 41.dp,35.dp)
             val faceGrid = data.first().value in faces && data.all { it.value in faces }
@@ -261,16 +263,17 @@ private fun BoxScope.ContextCard(held: Held,origin: Offset,catalog: Catalog,sets
     var expanded by remember(held) { mutableStateOf(false) }
     val code = remember(item) { codeLabel(item.value) }
     val variants = remember(item,filter) { catalog.index.variants(item.value).filter { !filter || checker.supports(it.value) } }
-    val nativeName = remember(item) {
-        if (item.value.codePointCount(0,item.value.length) == 1) Character.getName(item.value.codePointAt(0)) else null
-    }
+    val base = item.value.removeSuffix("\uFE0E").removeSuffix("\uFE0F").ifEmpty { item.value }
+    val single = base.codePointCount(0,base.length) == 1
+    val nativeName = remember(base) { if (single) Character.getName(base.codePointAt(0)) else null }
     val official by rememberLoaded(nativeName,item,catalog) {
-        if (nativeName != null || item.value.codePointCount(0,item.value.length) != 1) nativeName
+        if (nativeName != null || !single) nativeName
         else withContext(Dispatchers.IO) { catalog.officialName(item.value.codePointAt(0)) }
     }
     val name = remember(item,catalog,official) {
-        val block = catalog.blocks?.info?.find { item.value.codePointAt(0) in it.range }
-        if (item.value in faces) KAOMOJI else symbolDescription(item.value,catalog.labels,block?.title) ?: official ?: item.name
+        // A block or general category describes a range, not a localized character name.
+        if (item.value in faces) KAOMOJI else symbolDescription(item.value,catalog.labels,null)
+            ?: official ?: item.name.ifBlank { "Название недоступно" }
     }
     Box(Modifier.matchParentSize().clickable(interactionSource = null,indication = null,onClick = dismiss))
     // Position relative to the actual cell, including one-handed and floating offsets.
@@ -282,9 +285,9 @@ private fun BoxScope.ContextCard(held: Held,origin: Offset,catalog: Catalog,sets
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(displaySymbol(item.value),Modifier.widthIn(max = 68.dp).padding(horizontal = 5.dp),fontSize = 20.sp,maxLines = 1)
                     Column(Modifier.weight(1f)) {
-                        Text(name,Modifier.horizontalScroll(rememberScrollState()),maxLines = 1,style = MaterialTheme.typography.labelMedium)
+                        Text(name,style = MaterialTheme.typography.titleSmall)
                         if (LocalUnicode.current && official != null && name != official)
-                            Text(official.orEmpty(),Modifier.horizontalScroll(rememberScrollState()),maxLines = 1,style = MaterialTheme.typography.labelSmall)
+                            Text(official.orEmpty(),style = MaterialTheme.typography.labelSmall)
                         Text(code,Modifier.horizontalScroll(rememberScrollState()),maxLines = 1,style = MaterialTheme.typography.labelSmall)
                     }
                     PanelIcon(R.drawable.ic_close,"Закрыть сведения",click = dismiss)
@@ -310,8 +313,8 @@ private fun BoxScope.ContextCard(held: Held,origin: Offset,catalog: Catalog,sets
             }
         }
     }) { children,limits ->
-        val w = minOf(300.dp.roundToPx(),limits.maxWidth)
-        val h = minOf(limits.maxHeight,if (expanded) 192.dp.roundToPx() else 140.dp.roundToPx())
+        val w = minOf(360.dp.roundToPx(),limits.maxWidth)
+        val h = minOf(limits.maxHeight,if (expanded) 212.dp.roundToPx() else 168.dp.roundToPx())
         val child = children.single().measure(Constraints(minWidth = w,maxWidth = w,maxHeight = h))
         val a = held.anchor.translate(-origin)
         val x = (a.center.x.toInt()-w/2).coerceIn(0,limits.maxWidth-w)
@@ -323,25 +326,38 @@ private fun BoxScope.ContextCard(held: Held,origin: Offset,catalog: Catalog,sets
 }
 
 @Composable
+private fun FontFilter(filter: Boolean,toggle: () -> Unit) {
+    PanelChip(if (filter) "✓ Шрифт Android" else "Шрифт Android",
+        Modifier.semantics { contentDescription = "Только доступные в шрифте Android" },filter,click = toggle)
+}
+
+@Composable
+private fun ToneChoices(tone: Int,choose: (Int) -> Unit) {
+    val labels = listOf("Без оттенка","Светлый","Умеренно светлый","Средний","Умеренно тёмный","Тёмный")
+    tones.forEachIndexed { i,skin ->
+        PanelChip("👍$skin",Modifier.size(36.dp),tone == i,description = labels[i]) { choose(i) }
+    }
+    PanelChip("Все тона",active = tone == tones.size) { choose(tones.size) }
+}
+
+@Composable
 private fun FilterStrip(filter: Boolean,toggle: () -> Unit,tone: Int? = null,setTone: (Int) -> Unit = {},
                         shortOnly: Boolean? = null,short: (Boolean) -> Unit = {},done: () -> Unit) {
     val c = LocalKeyColors.current
-    Surface(Modifier.fillMaxWidth(),shape = RoundedCornerShape(14.dp),color = lerp(c.board,c.key,.65f)) {
+    Surface(Modifier.fillMaxWidth().height(40.dp),shape = MaterialTheme.shapes.medium,color = lerp(c.board,c.key,.65f)) {
         Row(Modifier.padding(horizontal = 3.dp,vertical = 2.dp),verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                PanelChip(if (filter) "✓ Шрифт Android" else "Шрифт Android",
-                    Modifier.semantics { contentDescription = "Только доступные в шрифте Android" },filter,click = toggle)
-                if (shortOnly != null) {
-                    PanelChip("До 8 знаков",active = shortOnly) { short(!shortOnly) }
+                if (tone != null) ToneChoices(tone,setTone)
+                else {
+                    FontFilter(filter,toggle)
+                    if (shortOnly != null) PanelChip("До 8 знаков",active = shortOnly) { short(!shortOnly) }
                 }
-                if (tone != null) {
-                    PanelChip("Все тона",active = tone == 6) { setTone(6) }
-                    tones.forEachIndexed { i,skin ->
-                        PanelChip("👍$skin",Modifier.width(38.dp),tone == i) { setTone(i) }
-                    }
-                }
+            }
+            if (tone != null) {
+                PanelChip(if (filter) "✓" else "Aa",Modifier.width(36.dp),filter,
+                    description = "Только доступные в шрифте Android",click = toggle)
             }
             PanelIcon(R.drawable.ic_done,"Готово",true,done)
         }
@@ -357,12 +373,20 @@ private fun Personal(emoji: Boolean,switch: (Boolean) -> Unit,index: EmojiIndex,
             PanelChip("Символы",Modifier.weight(1f),!emoji) { switch(false) }
             PanelIcon(R.drawable.ic_settings,"Отображение",settings,showSettings)
         }
-        if (settings) FilterStrip(filter,toggle,tone.takeIf { emoji },setTone,done = showSettings)
+        if (settings) {
+            if (emoji) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp,Alignment.CenterHorizontally)) {
+                    ToneChoices(tone,setTone)
+                }
+            } else FilterStrip(filter,toggle,done = showSettings)
+        }
         LazyVerticalGrid(GridCells.Adaptive(158.dp),horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),modifier = Modifier.weight(1f)) {
           item(span = { GridItemSpan(maxLineSpan) }) {
               Row(verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                   Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                      if (settings && emoji) FontFilter(filter,toggle)
                       listOfNotNull(HISTORY,STARS,KAOMOJI.takeIf { emoji }).forEach { label -> PanelChip(label) { choose(label) } }
                   }
                   PanelIcon(R.drawable.ic_plus,"Создать коллекцию",true,create)
@@ -373,9 +397,9 @@ private fun Personal(emoji: Boolean,switch: (Boolean) -> Unit,index: EmojiIndex,
           }
           items(sets.keys().asSequence().toList()) { name ->
             val values = sets.getJSONArray(name)
-            PanelTile(Modifier.fillMaxWidth().height(56.dp),click = { choose("◆ $name") }) {
+            PanelTile(Modifier.fillMaxWidth().height(12.dp+lineSpace(MaterialTheme.typography.titleSmall)+lineSpace(MaterialTheme.typography.bodyLarge)),click = { choose("◆ $name") }) {
                 Column {
-                    Text("$name · ${values.length()}",maxLines = 1,overflow = TextOverflow.Ellipsis)
+                    Text("$name · ${values.length()}",style = MaterialTheme.typography.titleSmall,maxLines = 1,overflow = TextOverflow.Ellipsis)
                     val preview = remember(values,filter,emoji) {
                         (0 until values.length()).asSequence().map { values.getString(it) }
                             .filter { matchesPersonal(it,emoji,index) && (!filter || checker.supports(it)) }.take(3).joinToString(" ",transform = ::displaySymbol)
@@ -638,7 +662,7 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,entryEmoji
                         Text(query.takeLast(14).ifEmpty { "Название" } + "│",Modifier.widthIn(max = 145.dp),maxLines = 1)
                     } else if (browse && emoji) {
                         PanelChip("☆",Modifier.size(36.dp),description = STARS) { open(STARS) }
-                        PanelChip(MINE,Modifier.width(52.dp)) { open(MINE) }
+                        PanelChip(MINE,Modifier.widthIn(min = 52.dp)) { open(MINE) }
                     } else if (searching && !creating && emoji && group == home && feedGroup != null) {
                         PanelChip(ALL_EMOJI) { feedGroup = null }
                     } else if (!input && group != MINE) {
@@ -668,7 +692,7 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,entryEmoji
                                 }
                             }
                             catalog?.isFailure == true || failed -> Text("Не удалось загрузить символы")
-                            source == null -> LinearProgressIndicator()
+                            source == null -> LoadingState()
                             browse && !emoji -> UnicodeHome(viewport,::open)
                             browse && current != null && recentItems != null -> {
                                 val sections = remember(current,recentItems,columns) {
@@ -677,7 +701,7 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,entryEmoji
                                 }
                                 EmojiFeed(sections,grid,columns,viewport,::insert,{ detail = it },::open,{ feedGroup = it },ime::backspace)
                             }
-                            browse -> LinearProgressIndicator()
+                            browse -> LoadingState()
                             !searching && group == MINE -> Personal(emoji,{ personalEmoji = it; settings = false },source.index,sets,tone,filter,
                                 { edit { this[toneKey] = it } },settings,{ settings = !settings },{ edit { this[supportedOnly] = !filter } },::open,::newCollection)
                             group == BLOCKS -> if (blocks != null) {

@@ -42,7 +42,7 @@ internal class EmojiIndex(lines: Sequence<String>,private val labels: Map<String
     }
     private val rows = lines.map { line ->
         val (group,value,name) = line.split('\t',limit = 3)
-        Entry(group,Symbol(value,name),line.lowercase(),labels[value.replace("\uFE0F","")].orEmpty().lowercase())
+        Entry(group,Symbol(value,name),line.lowercase(),labels[value.replace("\uFE0F","").replace("\uFE0E","")].orEmpty().lowercase())
     }.toList()
     private val families = rows.groupBy { it.family }
     private val byValue = rows.associateBy { it.symbol.value }
@@ -408,9 +408,14 @@ internal fun kaomojiResults(group: String,raw: String): List<Symbol> {
 // CLDR covers emoji and a subset of the Unicode catalog. Keep a separate
 // Russian description for frequent text symbols that lack CLDR annotations.
 internal fun symbolDescription(value: String,labels: Map<String,String>,block: String?): String? {
-    labels[value.replace("\uFE0F","")]?.let { return it.replaceFirstChar { c -> c.uppercase() } }
+    labels[value.replace("\uFE0F","").replace("\uFE0E","")]?.let { return it.replaceFirstChar { c -> c.uppercase() } }
     if (value.codePointCount(0,value.length) != 1) return null
     return when (value) {
+        "✩" -> "Белая звезда с утолщённым контуром"
+        "✦" -> "Чёрная четырёхконечная звезда"
+        "✧" -> "Белая четырёхконечная звезда"
+        "✿" -> "Чёрный цветок"
+        "❀" -> "Белый цветок"
         "★" -> "Чёрная звезда"
         "☆" -> "Контурная звезда"
         "♥" -> "Чёрное сердце"

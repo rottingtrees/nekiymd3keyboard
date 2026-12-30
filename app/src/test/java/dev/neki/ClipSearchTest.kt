@@ -10,6 +10,20 @@ class ClipSearchTest {
     private val long = ClipPreview(Clip(1,folder = "Работа"),"x".repeat(180))
     private val short = ClipPreview(Clip(2,folder = "Дом"),"https://example.org/neki")
 
+    @Test fun folderNavigationDoesNotChangeTheFilterOrMoveOnCancel() {
+        val filters = ClipFilters().apply { folder = "Дом"; expanded = 10; destination = "Работа" }
+        filters.back()
+        assertNull(filters.destination)
+        assertEquals("Дом",filters.folder)
+        assertEquals(10L,filters.expanded)
+        filters.back()
+        assertFalse(filters.nested)
+        assertFalse(validFolderName("   "))
+        assertFalse(validFolderName("a\nb"))
+        assertFalse(validFolderName("я".repeat(33)))
+        assertTrue(validFolderName("Мои фото"))
+    }
+
     @Test fun oneObservationHandlesTypingFiltersAndHistoryChanges() = runBlocking {
         withTimeout(5000) {
             var observations = 0

@@ -14,6 +14,17 @@ class SymbolCatalogTest {
         assertEquals("Стрелка влево",symbolDescription("←",mapOf("←" to "стрелка влево"),null))
     }
 
+    @Test fun selectorsDoNotHideTranslationsOrChangeTheInsertedValue() {
+        val labels = mapOf("❤" to "сердце")
+        for (suffix in listOf("\uFE0E","\uFE0F")) {
+            val item = Symbol("❤"+suffix)
+            assertEquals("Сердце",symbolDescription(item.value,labels,null))
+            assertEquals("❤"+suffix,item.value)
+        }
+        assertNull(symbolDescription("𐍈",emptyMap(),null))
+        assertEquals(6,tones.distinct().size)
+    }
+
     @Test fun expandedQuickGroupsUseCatalogCodePoints() {
         val assigned = root.resolve("unicode.tsv").useLines { lines ->
             lines.map { it.substringAfter('\t').substringBefore('\t').toInt(16) }.toSet()

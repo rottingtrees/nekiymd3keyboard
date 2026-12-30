@@ -212,7 +212,7 @@ public final class KeyboardCheck extends Instrumentation {
         waitFor("model dialog",() -> text("Пакеты ML Kit"));
         AccessibilityNodeInfo wifi = waitFor("Wi-Fi default",() -> described("Только Wi-Fi"));
         require(wifi.isChecked(),"Expected Wi-Fi only");
-        tap(center(wifi));
+        require(wifi.performAction(AccessibilityNodeInfo.ACTION_CLICK),"Toggle Wi-Fi only");
         waitFor("unrestricted",() -> text("Neki разрешает мобильную сеть. Ограничения Android сохраняются."));
         tap(center(waitFor("Russian download",() -> described("Скачать ru"))));
         for (int i=0;i<180;i++) {
@@ -1969,12 +1969,15 @@ public final class KeyboardCheck extends Instrumentation {
         injectAt(down,SystemClock.uptimeMillis(),MotionEvent.ACTION_UP,true,points.get(points.size()-1));
     }
 
-    private void picture(String name) throws Exception {
+    private void picture(String name) throws Exception { capture(name,true); }
+
+    private void capture(String name,boolean ime) throws Exception {
         SystemClock.sleep(550);
         refreshNodes();
         Rect clip = new Rect();
-        waitFor("IME for screenshot",this::keyboard).getBoundsInScreen(clip);
+        if (ime) waitFor("IME for screenshot",this::keyboard).getBoundsInScreen(clip);
         android.graphics.Bitmap full = ui.takeScreenshot();
+        if (!ime && full != null) clip.set(0,0,full.getWidth(),full.getHeight());
         require(full != null && clip.intersect(0,0,full.getWidth(),full.getHeight()),"Empty IME image");
         android.graphics.Bitmap board = android.graphics.Bitmap.createBitmap(full,clip.left,clip.top,clip.width(),clip.height());
         java.io.File dir = new java.io.File(getTargetContext().getExternalFilesDir(null),"panel-shots");
@@ -2129,6 +2132,26 @@ public final class KeyboardCheck extends Instrumentation {
     private void panelGallery() throws Exception {
         symbolScenario = true;
         boolean light = profile.equals("light");
+        if (profile.equals("dark") || profile.equals("custom")) {
+            launch();
+            capture("home",false);
+            clickText("Клавиши");
+            waitFor("shape gallery",() -> text("Все формы"));
+            capture("studio",false);
+            tap(center(waitFor("collapse",() -> described("Свернуть предпросмотр"))));
+            waitFor("collapsed",() -> described("Показать предпросмотр"));
+            capture("shapes",false);
+            tap(center(described("Показать предпросмотр")));
+            waitFor("preview returned",() -> text("Нажмите любую букву"));
+            launch();
+            findSetting("размер текста интерфейса","Размер текста интерфейса");
+            waitFor("interface tab",() -> text("Размер текста интерфейса"));
+            capture("type",false);
+            launch();
+            clickText("Ввод");
+            waitFor("glide settings",() -> text("Вводить слова свайпом"));
+            capture("input",false);
+        }
         if (profile.equals("wide")) {
             require(ui.setRotation(UiAutomation.ROTATION_FREEZE_90),"Landscape");
             SystemClock.sleep(1000);
@@ -2147,6 +2170,15 @@ public final class KeyboardCheck extends Instrumentation {
         boardControl("😀");
         picture("emoji");
         if (profile.equals("dark")) {
+            boardControl("🌼");
+            panelTap("Мои");
+            panelTap("Отображение");
+            panelTap("Средний");
+            boardControl("Создать коллекцию");
+            picture("skin");
+            panelTap("Без оттенка");
+            panelTap("Отображение");
+            panelTap("К категориям");
             boardControl("🌼");
             refreshNodes();
             require(find(keyboard(),n -> String.valueOf(n.getText()).matches("(?s).*U[+].*1FAE[FA].*")) == null,
@@ -2291,11 +2323,37 @@ public final class KeyboardCheck extends Instrumentation {
         panelTap("Буфер обмена");
         boardControl("Встреча в пятницу в 18:00");
         picture("clips");
+        if (profile.equals("dark")) {
+            longTap("Встреча в пятницу в 18:00");
+            panelTap("Папка");
+            boardControl("Переместить");
+            picture("folder");
+            panelTap("Отмена");
+            panelTap("К записям");
+        }
         if (light) {
             longTap("Встреча в пятницу в 18:00");
             boardControl("Открепить");
             picture("clip-actions");
-            panelTap("К записям");
+            panelTap("Папка");
+            panelTap("Новая папка");
+            for (String key : new String[]{"t","e","s","t"}) panelTap(key);
+            checkQueryTarget();
+            panelTap("Выбрать папку");
+            boardControl("test");
+            picture("folder");
+            panelTap("Переместить");
+            boardControl("Закреплено · test");
+            longTap("Снимок экрана");
+            panelTap("Папка");
+            panelTap("test");
+            panelTap("Отмена");
+            panelTap("Папка");
+            boardControl("Сейчас · Без папки");
+            panelTap("test");
+            panelTap("Переместить");
+            boardControl("test");
+            checkQueryTarget();
             panelTap("Ещё действия");
             panelTap("Убрать повторы");
             boardControl("Отмена");

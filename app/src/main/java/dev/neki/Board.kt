@@ -73,6 +73,13 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
         panel = target
     }
     val catalog = if (search) target else panel
+    val namingFolder = catalog == "clips" && search && clipFilters.destination != null
+    fun acceptFolderName() {
+        if (validFolderName(query)) {
+            clipFilters.destination = query.trim()
+            backToPanel()
+        }
+    }
     val translating = catalog == "translate"
     var original by remember(ime.session,translating,ime.allowHistory) { mutableStateOf(TranslationDraft()) }
     val symbols = catalog == "emoji" || catalog == "unicode"
@@ -147,6 +154,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
             if (editing.field != 2) query = editing.select(editing.field+1,query)
             else if (query.length < 4096) query += "\n"
         }
+        else if (namingFolder) acceptFolderName()
         else if (search) panel = target
         else {
             ime.resetEdits()
@@ -179,14 +187,14 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
     // Keep the search keys stationary as results arrive and respect the IME height cap.
     val inlineTranslation = translating && search && translationPage == null
     val resultsHeight = if (inlineTranslation)
-        (available - 30*rowCount).coerceIn(84f,180f).dp
+        (available - 30*rowCount).coerceIn(96f,180f).dp
     else if ((symbols || searchable) && search)
         (available - 30*rowCount).coerceIn(40f,if (wide) 48f else 96f).dp else 0.dp
     val size = minOf(desired,((available-resultsHeight.value)/rowCount).toInt().coerceAtLeast(
         if (resultsHeight > 0.dp) 26 else 30)).dp
     // A local callable reference can compare equal across input sessions even
     // when it closes over a different Shift state. Share the current lambda.
-    val limit = if (editing != null || target == "fonts") 4096 else if (target == "clips" || target == "translate") Int.MAX_VALUE else 256
+    val limit = if (namingFolder) 32 else if (editing != null || target == "fonts") 4096 else if (target == "clips" || target == "translate") Int.MAX_VALUE else 256
     val type: (String) -> Unit = { text ->
         val value = if (layer != 0) text else if (upper()) text.keyUpper() else text.lowercase()
         when {
@@ -293,6 +301,10 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                         TranslationPanel(ime,p,height,translationPage,{ translationPage = it },original,{ original = it },
                             search,::startSearch,::back,if (fromTools) "К инструментам" else "К буквам",::closePanel)
                     }
+                } else if (namingFolder) {
+                    PanelBar(barHeight,query.ifEmpty { "Новая папка" },::backToPanel,"Отменить название",
+                        openSearch = {},searchLabel = "Название папки",editing = true,cursor = query.isNotEmpty(),
+                        clear = if (query.isNotEmpty()) ({ query = "" }) else null)
                 } else if (editing != null) {
                     PanelBar(barHeight,editing.label,{ editing.cancel(query,::finishDraft) },"Отменить шаблон") {
                         if (!editing.discard) PanelChip("Сохранить",active = true) { editing.save(ime,query,::finishDraft) }
@@ -306,9 +318,9 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                         else -> Tool.entries.firstOrNull { it.id == catalog }?.title.orEmpty()
                     }
                     val canSearch = !clipDetail && (search || searchable)
-                    PanelBar(barHeight,(if (catalog == "fonts") query else query.takeLast(32)).takeIf { canSearch && it.isNotEmpty() } ?: if (clipDetail) "Буфер обмена" else title,
+                    PanelBar(barHeight,(if (catalog == "fonts") query else query.takeLast(32)).takeIf { canSearch && it.isNotEmpty() } ?: if (clipFilters.destination != null && clipDetail) "Папка" else if (clipDetail) "Буфер обмена" else title,
                         back = ::back,
-                        backLabel = when { translationPage != null -> "К переводчику"; search -> "Назад к панели"; clipDetail -> "К записям"; fromTools && panel != "tools" -> "К инструментам"; else -> "К буквам" },
+                        backLabel = when { translationPage != null -> "К переводчику"; search -> "Назад к панели"; clipDetail && clipFilters.destination != null -> "К записи"; clipDetail -> "К записям"; fromTools && panel != "tools" -> "К инструментам"; else -> "К буквам" },
                         openSearch = if (canSearch) ({ if (!search) startSearch() }) else null,
                         editing = catalog == "fonts",cursor = catalog == "fonts" && search,searchLabel = title,clear = if (canSearch && query.isNotEmpty()) ({ query = "" }) else null) {
                         if (catalog == "clips" && !search && !clipDetail)
@@ -361,7 +373,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                         val viewport = if (search) resultsHeight else area
                         PanelSurface(viewport) {
                             when (catalog) {
-                                "clips" -> Clips(ime,viewport,query,clipFilters,search)
+                                "clips" -> Clips(ime,viewport,query,clipFilters,search,::startSearch,::acceptFolderName)
                                 "macros" -> if (editing != null) TemplateFields(editing,query,::finishDraft) { query = it } else QuickMacros(ime,viewport,query,macroCategory,
                                     { macroCategory = it },search,::editMacro,::closePanel)
                                 "fonts" -> DecorativePanel(viewport,query,cyrillic,{ cyrillic = it },search,{ ime.send(it) }) {

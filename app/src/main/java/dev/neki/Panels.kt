@@ -30,9 +30,12 @@ internal class ClipFilters {
     var expanded by mutableLongStateOf(-1L)
     var confirm by mutableStateOf(false)
     var more by mutableStateOf(false)
+    // null closes the picker. The empty string is a valid destination (no folder).
+    var destination by mutableStateOf<String?>(null)
     val nested get() = expanded >= 0 || confirm || more
     fun back() {
         when {
+            destination != null -> destination = null
             confirm -> confirm = false
             more -> more = false
             else -> expanded = -1L
@@ -99,7 +102,37 @@ private suspend fun filterClips(rows: List<ClipPreview>,request: ClipSearch,read
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun Clips(ime: Keyboard, area: Dp, query: String, filters: ClipFilters,live: Boolean) {
+private fun FolderPicker(folders: List<String>,current: String,chosen: String,select: (String) -> Unit,
+    create: () -> Unit,cancel: () -> Unit,apply: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 6.dp),verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Сейчас · "+current.ifEmpty { "Без папки" },Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                style = MaterialTheme.typography.labelMedium,maxLines = 1)
+            PanelIcon(R.drawable.ic_plus,"Новая папка",true,create)
+        }
+        val choices = remember(folders,chosen) { (listOf(chosen,"") + folders).distinct() }
+        LazyColumn(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            items(choices,key = { it }) { name ->
+                PanelChip(name.ifEmpty { "Без папки" },Modifier.fillMaxWidth(),chosen == name) { select(name) }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            PanelChip("Отмена",Modifier.weight(1f),click = cancel)
+            PanelChip("Переместить",Modifier.weight(1.4f),true,click = apply)
+        }
+    }
+}
+
+@Composable
+internal fun Clips(ime: Keyboard, area: Dp, query: String, filters: ClipFilters,live: Boolean,
+    create: () -> Unit,acceptName: () -> Unit) {
+    if (live && filters.destination != null) {
+        val valid = validFolderName(query)
+        PanelChip(if (valid) "Выбрать папку" else "Введите название",Modifier.fillMaxWidth(),valid) {
+            if (valid) acceptName()
+        }
+        return
+    }
     val dao = ime.history
     val kind = filters.kind
     val folder = filters.folder
@@ -113,11 +146,17 @@ internal fun Clips(ime: Keyboard, area: Dp, query: String, filters: ClipFilters,
     // Old cards must not remain tappable while the new search is running.
     val result = loaded?.takeIf { it.request == null || it.request == request.value }
     if (result == null) {
-        Box(Modifier.fillMaxSize()) { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        LoadingState()
         return
     }
-    if (result.failed) { Text("Не удалось загрузить буфер"); return }
+    if (result.failed) { EmptyState("Не удалось загрузить буфер"); return }
     val folders = result.folders
+    LaunchedEffect(filters.expanded,result) {
+        if (filters.expanded >= 0 && result.visible.none { it.clip.id == filters.expanded }) {
+            filters.destination = null
+            filters.expanded = -1
+        }
+    }
     val visible = result.visible
     var confirm by filters::confirm
     var duplicates by remember { mutableStateOf(false) }
@@ -175,6 +214,17 @@ internal fun Clips(ime: Keyboard, area: Dp, query: String, filters: ClipFilters,
             val clip = selected
             val photo = clip.image.isNotEmpty()
             val paste = { if (photo) ime.insertImage(clip.image) else insert(clip.id) }
+            val destination = filters.destination
+            if (destination != null) {
+                FolderPicker(folders,clip.folder,destination,{ filters.destination = it },create,filters::back) {
+                    if (ime.session == sessionId && ime.allowHistory && ime.isInputViewShown) {
+                        ime.lifecycleScope.launch { dao.move(clip.id,destination) }
+                        filters.destination = null
+                        expanded = -1
+                    }
+                }
+                return@Column
+            }
             Row(Modifier.padding(horizontal = 5.dp),verticalAlignment = Alignment.CenterVertically) {
 
                 Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(start = 4.dp),
@@ -182,16 +232,14 @@ internal fun Clips(ime: Keyboard, area: Dp, query: String, filters: ClipFilters,
                     PanelChip(if (clip.pinned) "Открепить" else "Закрепить",active = clip.pinned) {
                         ime.lifecycleScope.launch { dao.pin(clip.id) }
                     }
-                    PanelChip(if (photo) "Папка" else "Изменить") {
+                    if (ime.allowHistory) PanelChip("Папка") { filters.destination = clip.folder }
+                    if (!photo) PanelChip("Изменить") {
                         ime.startActivity(Intent(ime,ClipEditor::class.java).putExtra("id",clip.id)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     }
                     PanelChip("Удалить") { expanded = -1; ime.lifecycleScope.launch { ime.removeClips(clip.id) } }
                     PanelChip(if (clip.favorite) "Из избранного" else "В избранное",active = clip.favorite) {
                         ime.lifecycleScope.launch { dao.favorite(clip.id) }
-                    }
-                    folders.filter { it != clip.folder }.forEach { name ->
-                        PanelChip("В папку «$name»") { ime.lifecycleScope.launch { dao.move(clip.id,name) } }
                     }
                 }
             }
