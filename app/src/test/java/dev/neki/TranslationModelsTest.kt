@@ -23,14 +23,18 @@ class TranslationModelsTest {
         val started = CompletableDeferred<Boolean>()
         val complete = CompletableDeferred<Unit>()
         var fail = false
+        var lastWifi = false
+        var removed = ""
+        override fun errorCode(error: Throwable) = if (error is java.io.IOException) 13 else null
         override suspend fun installed() = saved.toSet()
         override suspend fun download(code: String,wifi: Boolean) {
+            lastWifi = wifi
             started.complete(wifi)
             complete.await()
-            if (fail) throw java.io.IOException()
+            if (fail) throw java.io.IOException("sensitive-key")
             saved.add(code)
         }
-        override suspend fun delete(code: String) { saved.remove(code) }
+        override suspend fun delete(code: String) { removed = code; saved.remove(code) }
         override suspend fun translate(pair: Direction,input: String): String = error("No translation during model management")
     }
 
@@ -65,10 +69,35 @@ class TranslationModelsTest {
         val controller = TranslationPackages(provider,this)
         controller.download("ru",true)
         controller.waitForIdle()
-        assertEquals(modelFailure,controller.state.value.message)
+        assertEquals("$modelFailure MlKitException.errorCode=13",controller.state.value.message)
+        assertEquals("ru",controller.state.value.retry)
         provider.fail = false
         controller.download("ru",true)
         controller.waitForIdle()
         assertTrue("ru" in controller.state.value.installed)
+    }
+
+    @Test fun stalledTransferCanRetryWithoutWifiRestriction() = runBlocking {
+        val provider = TestProvider()
+        val controller = TranslationPackages(provider,this,150L)
+        controller.download("ru",true)
+        controller.waitForIdle()
+        assertEquals("ru",controller.state.value.retry)
+        assertTrue(controller.state.value.message.contains("Нет прогресса"))
+        assertEquals("ru",provider.removed)
+        assertTrue(provider.lastWifi)
+        provider.complete.complete(Unit)
+        controller.download("ru",false)
+        controller.waitForIdle()
+        assertFalse(provider.lastWifi)
+        assertNull(controller.state.value.retry)
+        assertEquals(setOf("ru"),controller.state.value.installed)
+    }
+
+    @Test fun androidWifiQueueIsDistinctFromMissingNetwork() {
+        assertTrue(downloadStage(4,3).contains("большого файла"))
+        assertTrue(downloadStage(4,2).contains("ждёт сеть"))
+        assertEquals(.25f,ModelProgress("",25,100).fraction)
+        assertNull(ModelProgress("",0,-1).fraction)
     }
 }

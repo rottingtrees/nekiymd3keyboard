@@ -41,6 +41,7 @@ internal data class Direction(val from: String,val to: String) {
 
 internal interface ModelProvider {
     val badge: Int? get() = null
+    fun errorCode(error: Throwable): Int? = null
     val languages: Set<String>
     suspend fun installed(): Set<String>
     suspend fun download(code: String,wifi: Boolean)

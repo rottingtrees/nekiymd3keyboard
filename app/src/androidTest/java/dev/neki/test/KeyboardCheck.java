@@ -81,6 +81,7 @@ public final class KeyboardCheck extends Instrumentation {
                 switch (scenario) {
                     case "seedPanels": PanelFixtures.seed(getTargetContext(),profile); break;
                     case "panels": panelGallery(); break;
+                    case "appdownload": checkAppDownload(); break;
                     case "download": checkDownload(); break;
                     case "offline": checkOfflineTranslation(); break;
                     case "compat": checkCompatibility(); break;
@@ -202,6 +203,23 @@ public final class KeyboardCheck extends Instrumentation {
             result.putString("stream",Log.getStackTraceString(error));
             finish(Activity.RESULT_CANCELED,result);
         }
+    }
+
+    private void checkAppDownload() {
+        launch();
+        findSetting("ml kit","Google ML Kit");
+        clickText("Языковые пакеты");
+        waitFor("model dialog",() -> text("Пакеты ML Kit"));
+        AccessibilityNodeInfo wifi = waitFor("Wi-Fi default",() -> described("Только Wi-Fi"));
+        require(wifi.isChecked(),"Expected Wi-Fi only");
+        tap(center(wifi));
+        waitFor("unrestricted",() -> text("Neki разрешает мобильную сеть. Ограничения Android сохраняются."));
+        tap(center(waitFor("Russian download",() -> described("Скачать ru"))));
+        for (int i=0;i<180;i++) {
+            if (described("Удалить ru") != null) return;
+            SystemClock.sleep(1000);
+        }
+        throw new AssertionError("Download from MainActivity timed out");
     }
 
     private void checkDownload() throws Exception {

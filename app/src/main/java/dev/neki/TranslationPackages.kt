@@ -9,7 +9,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import android.app.DownloadManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,18 +20,20 @@ internal const val modelFailure = "ML Kit недоступен. Проверьт
 
 internal data class PackageState(
     val installed: Set<String> = emptySet(), val busy: String? = null,
-    val loading: Boolean = false, val cancelling: Boolean = false, val message: String = ""
+    val loading: Boolean = false, val cancelling: Boolean = false, val message: String = "",
+    val progress: ModelProgress? = null, val retry: String? = null, val wifiOnly: Boolean? = null
 )
 
-// Model operations belong to the application, not a composition or an editor.
-// This controller never sees text or an InputConnection.
-internal class TranslationPackages(private val provider: ModelProvider,private val scope: CoroutineScope) {
+private class ModelTimeout : Exception()
+
+// No editor, activity, API key or source text is retained by the controller.
+internal class TranslationPackages(private val provider: ModelProvider,private val scope: CoroutineScope,
+                                   private val stallMs: Long = 120_000L) {
     private val updates = MutableStateFlow(PackageState())
     val state = updates.asStateFlow()
-
     private var transfer: Job? = null
     fun refresh() = start(null,false,true)
-    fun download(code: String,wifi: Boolean) = start(code,true,wifi)
+    fun download(code: String,wifi: Boolean,probe: (() -> ModelProgress)? = null) = start(code,true,wifi,probe)
     fun remove(code: String) = start(code,false,true)
     fun cancel() {
         val current = updates.value
@@ -40,51 +43,93 @@ internal class TranslationPackages(private val provider: ModelProvider,private v
         }
     }
 
-    private fun start(code: String?,loading: Boolean,wifi: Boolean) {
+    private suspend fun <T> bounded(block: suspend () -> T): T =
+        withTimeoutOrNull(20_000L) { withContext(Dispatchers.IO) { block() } } ?: throw ModelTimeout()
+
+    private suspend fun fetch(code: String,wifi: Boolean,probe: (() -> ModelProgress)?) = supervisorScope {
+        val task = async(Dispatchers.IO) { provider.download(code,wifi) }
+        transfer = task
+        try {
+            var last = 0L
+            while (true) {
+                // Reset the watchdog only on new bytes, not on a repeated status.
+                val advanced = withTimeoutOrNull(stallMs) {
+                    while (true) {
+                        if (withTimeoutOrNull(1000L) { task.await(); true } == true) break
+                        val current = withContext(Dispatchers.IO) { probe?.invoke() }
+                        updates.value = updates.value.copy(progress = current)
+                        if (current != null && current.bytes > last) {
+                            last = current.bytes
+                            break
+                        }
+                    }
+                    true
+                }
+                if (advanced == null) throw ModelTimeout()
+                if (task.isCompleted) {
+                    task.await()
+                    break
+                }
+            }
+        } catch (e: CancellationException) {
+            if (!updates.value.cancelling) throw e
+        } finally {
+            transfer = null
+            // ML Kit reuses pending DownloadManager requests, including their
+            // original Wi-Fi restriction. Remove only our unfinished transfer.
+            if (!task.isCompleted || updates.value.cancelling) {
+                task.cancelAndJoin()
+                updates.value = updates.value.copy(loading = false,message = "Остановка загрузки…")
+                if (code !in bounded { provider.installed() }) bounded { provider.delete(code) }
+            }
+        }
+    }
+
+    private fun start(code: String?,loading: Boolean,wifi: Boolean,probe: (() -> ModelProgress)? = null) {
         val old = updates.value
         if (old.busy != null) return
-        updates.value = old.copy(busy = code ?: "",loading = loading,message = when {
+        updates.value = PackageState(old.installed,code ?: "",loading,wifiOnly = wifi.takeIf { loading },message = when {
             code == null -> "Проверяем пакеты…"
             !loading -> "Удаление…"
-            wifi -> "Ожидание Wi-Fi или загрузка…"
-            else -> "Загрузка…"
+            else -> "Запрос в ML Kit…"
         })
         scope.launch {
+            fun failed(error: Throwable) {
+                val number = provider.errorCode(error)
+                val detail = when {
+                    error is ModelTimeout && loading -> "Нет прогресса. Проверьте сеть и лимит размера файлов в «Загрузках» Android."
+                    error is ModelTimeout -> "ML Kit не ответил вовремя. Повторите попытку."
+                    else -> modelFailure
+                }
+                updates.value = PackageState(old.installed,message = detail +
+                    (number?.let { " MlKitException.errorCode=$it" } ?: ""),
+                    progress = updates.value.progress,retry = code.takeIf { loading },wifiOnly = wifi.takeIf { loading })
+            }
             try {
-                var installed = withContext(Dispatchers.IO) { provider.installed() }
+                var installed = bounded { provider.installed() }
                 if (code != null) {
                     if (loading && code !in installed && !updates.value.cancelling) {
-                        // Only remove a transfer we started for an absent model. ML Kit 17.0.3
-                        // cancels a pending download when that remote model is deleted.
-                        try {
-                            supervisorScope {
-                                val task = async(Dispatchers.IO) { provider.download(code,wifi) }
-                                transfer = task
-                                try { task.await() } catch (e: CancellationException) {
-                                    if (!updates.value.cancelling) throw e
-                                } finally { transfer = null }
-                            }
-                        } finally {
-                            if (updates.value.cancelling) withContext(Dispatchers.IO) { provider.delete(code) }
-                        }
+                        fetch(code,wifi,probe)
                     } else if (!loading && code in installed) {
-                        withContext(Dispatchers.IO) { provider.delete(code) }
+                        bounded { provider.delete(code) }
                     }
                     updates.value = updates.value.copy(loading = false,message = "Проверяем пакеты…")
-                    installed = withContext(Dispatchers.IO) { provider.installed() }
+                    installed = bounded { provider.installed() }
                 }
-                updates.value = PackageState(installed,message = when {
+                if (code == null && old.retry != null && old.retry !in installed) {
+                    updates.value = old.copy(installed = installed)
+                } else updates.value = PackageState(installed,message = when {
                     code == null -> ""
                     updates.value.cancelling -> "Загрузка отменена"
                     loading && code in installed -> "Пакет готов"
                     !loading && code !in installed -> "Пакет удалён"
                     else -> modelFailure
-                })
+                },retry = code?.takeIf { loading && it !in installed && !updates.value.cancelling })
             } catch (e: CancellationException) {
                 updates.value = old
                 throw e
-            } catch (_: Exception) { updates.value = old.copy(message = modelFailure) }
-            catch (_: LinkageError) { updates.value = old.copy(message = modelFailure) }
+            } catch (e: Exception) { failed(e) }
+            catch (e: LinkageError) { failed(e) }
         }
     }
 }
@@ -93,61 +138,79 @@ internal val packages by lazy {
     modelProvider?.let { TranslationPackages(it,CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)) }
 }
 
-// Neki runs one language download at a time. Android scopes this query to
-// the calling app. Only read byte counters, never file names or URLs.
-private fun DownloadManager.fraction(): Float? {
-    val query = DownloadManager.Query().setFilterByStatus(DownloadManager.STATUS_RUNNING)
-    return this.query(query)?.use { cursor ->
-        if (cursor.count != 1 || !cursor.moveToFirst()) return@use null
-        val total = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
-        val bytes = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
-        if (total > 0 && bytes >= 0) (bytes.toFloat()/total).coerceIn(0f,1f) else null
+@Composable
+internal fun Editor.ModelSettings() {
+    val manager = packages ?: return
+    var open by remember { mutableStateOf(false) }
+    SectionTitle("Google ML Kit")
+    TextButton({ open = true }) { Text("Языковые пакеты") }
+    if (open) {
+        LaunchedEffect(manager) { manager.refresh() }
+        AlertDialog(onDismissRequest = { open = false },
+            title = { Text("Пакеты ML Kit") },
+            text = {
+                CompositionLocalProvider(LocalKeyColors provides keyboardColors(p,MaterialTheme.colorScheme)) {
+                    PackageManagerPanel(manager,modelProvider?.languages.orEmpty(),Direction("ru","en"))
+                }
+            },
+            confirmButton = { TextButton({ open = false }) { Text("Закрыть") } })
     }
 }
 
 @Composable
 internal fun PackageManagerPanel(manager: TranslationPackages,available: Set<String>,pair: Direction) {
     val status by manager.state.collectAsState()
-    var wifi by remember { mutableStateOf(true) }
+    var wifi by remember { mutableStateOf(status.wifiOnly ?: true) }
     var confirm by remember { mutableStateOf<String?>(null) }
     val required = pair.required()
     val choices = remember(available,required,status.installed) {
         (available - "en").sortedWith(compareBy<String> { it !in required }.thenBy { it !in status.installed }
             .thenBy { languageTitle(it) })
     }
-    val ctx = LocalContext.current
-    var progress by remember(status.busy) { mutableStateOf<Float?>(null) }
-    LaunchedEffect(status.loading,status.cancelling,status.busy) {
-        if (status.loading && !status.cancelling) {
-            val downloads = ctx.getSystemService(DownloadManager::class.java)
-            while (isActive) {
-                progress = withContext(Dispatchers.IO) {
-                    try { downloads?.fraction() } catch (_: RuntimeException) { null }
-                }
-                delay(500)
-            }
+    val app = LocalContext.current.applicationContext
+    var network by remember { mutableStateOf("") }
+    LaunchedEffect(app) {
+        while (isActive) {
+            network = withContext(Dispatchers.IO) { app.modelNetwork() }
+            delay(2500)
         }
     }
+    fun download(code: String) {
+        confirm = null
+        manager.download(code,wifi) { app.modelProgress() }
+    }
+    val progress = status.progress?.fraction
     Column(Modifier.fillMaxSize()) {
         if (status.busy != null) {
             val part = progress
             if (part == null) LinearProgressIndicator(Modifier.fillMaxWidth())
             else LinearProgressIndicator(progress = { part },modifier = Modifier.fillMaxWidth())
         }
-        if (status.message.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(progress?.takeIf { status.loading && !status.cancelling }?.let { "Загрузка · ${(it*100).toInt()}%" } ?: status.message,Modifier.weight(1f),style = MaterialTheme.typography.labelSmall)
+        if (status.loading || status.retry != null) Row(verticalAlignment = Alignment.CenterVertically) {
+            val stage = if (status.loading && !status.cancelling) status.progress?.stage else null
+            Text((stage ?: status.message) + (progress?.takeIf { stage != null }?.let { " · ${(it*100).toInt()}%" } ?: ""),
+                Modifier.weight(1f).heightIn(max = 58.dp).verticalScroll(rememberScrollState()),style = MaterialTheme.typography.labelSmall)
             if (status.loading && !status.cancelling) PanelChip("Отмена",click = manager::cancel)
+            status.retry?.let { code -> PanelChip("Повторить · $code") { download(code) } }
         }
         LazyColumn(Modifier.weight(1f)) {
             item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("≈30 МБ за язык · Wi-Fi",Modifier.weight(1f),style = MaterialTheme.typography.labelMedium)
-                    Switch(wifi,{ wifi = it },enabled = status.busy == null)
+                if (!status.loading && status.retry == null && status.message.isNotEmpty())
+                    Text(status.message,style = MaterialTheme.typography.labelSmall)
+                if (status.retry != null) status.progress?.let {
+                    Text("Последний этап: ${it.stage}",style = MaterialTheme.typography.labelSmall)
                 }
+                Text(network,style = MaterialTheme.typography.labelSmall)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("≈30 МБ · Только Wi-Fi",Modifier.weight(1f),style = MaterialTheme.typography.labelMedium)
+                    Switch(if (status.loading) status.wifiOnly ?: wifi else wifi,{ wifi = it },
+                        Modifier.semantics { contentDescription = "Только Wi-Fi" },enabled = status.busy == null)
+                }
+                if ((if (status.loading) status.wifiOnly else wifi) == false)
+                    Text("Neki разрешает мобильную сеть. Ограничения Android сохраняются.",style = MaterialTheme.typography.labelSmall)
                 Text("Английский встроен. Скачано: ${status.installed.size}",style = MaterialTheme.typography.bodySmall)
                 if (status.installed.isNotEmpty()) Text(status.installed.sorted().joinToString(transform = ::languageTitle),
                     style = MaterialTheme.typography.labelMedium)
-                if (!wifi) Text("Разрешена мобильная сеть",style = MaterialTheme.typography.labelMedium)
             }
             items(choices,key = { it }) { code ->
                 val ready = code in status.installed
@@ -162,8 +225,7 @@ internal fun PackageManagerPanel(manager: TranslationPackages,available: Set<Str
                         }
                         ready -> PanelChip("✓ Удалить",description = "Удалить $code") { confirm = code }
                         else -> PanelChip("Скачать",description = "Скачать $code",active = code in required) {
-                            confirm = null
-                            manager.download(code,wifi)
+                            download(code)
                         }
                     }
                 }

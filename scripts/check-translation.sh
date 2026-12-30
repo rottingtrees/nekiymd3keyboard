@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Disposable Android 15 emulator only. Use the actual R8 online APK and the
+# Disposable Android 15 or 16 emulator only. Use the actual R8 online APK and the
 # same signing identity as release. No key for a cloud translation service.
 set -euo pipefail
 [[ $(adb shell getprop ro.kernel.qemu | tr -d '\r') == 1 ]]
@@ -29,9 +29,9 @@ sleep 8
 adb shell wm dismiss-keyguard
 check() {
     timeout 265s adb shell am instrument -w -r -e scenario "$1" -e profile mlkit dev.neki.test/dev.neki.test.KeyboardCheck | tee translation-result.txt
-    grep -Fq "Neki: OK $1 API 35" translation-result.txt
+    grep -Fq "Neki: OK $1 API $CHECK_API" translation-result.txt
 }
-check download
+if [[ $CHECK_API == 36 ]]; then check appdownload; else check download; fi
 adb shell cmd connectivity airplane-mode enable
 adb shell svc wifi disable
 adb shell svc data disable

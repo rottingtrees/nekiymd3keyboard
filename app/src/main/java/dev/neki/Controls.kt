@@ -407,6 +407,7 @@ fun Editor.InputPage() {
     MacroSettings()
     SectionTitle("Буфер обмена")
     ClipboardSettings()
+    if (onlineBuild) ModelSettings()
     if (onlineBuild) DeepLSettings()
     SectionTitle("Жесты")
     Group {
