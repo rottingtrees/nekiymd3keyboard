@@ -17,7 +17,11 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.flowOn
@@ -29,9 +33,28 @@ internal class ClipFilters {
 
 private data class ExpandedClip(val blocks: List<String> = emptyList(),val fragments: List<ClipFragment> = emptyList())
 
-private data class ClipResults(val folders: List<String>,val visible: List<ClipPreview>,val failed: Boolean = false)
+internal data class ClipSearch(val kind: ClipKind,val folder: String,val query: String)
+internal data class ClipResults(val request: ClipSearch?,val folders: List<String> = emptyList(),
+                                val visible: List<ClipPreview> = emptyList(),val failed: Boolean = false)
 
-private suspend fun History.filterClips(rows: List<ClipPreview>,kind: ClipKind,folder: String,query: String): ClipResults {
+// Keep a single Room observation for this panel session. A change to the
+// query, filters or history cancels any pending full-text reads.
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun Flow<List<ClipPreview>>.searchClips(requests: Flow<ClipSearch>,readText: suspend (Long) -> String?) =
+    combine(requests) { rows, request -> rows to request }
+        .mapLatest { (rows,request) ->
+            try {
+                filterClips(rows,request,readText)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                ClipResults(request,failed = true)
+            }
+        }
+        .catch { emit(ClipResults(null,failed = true)) }
+
+private suspend fun filterClips(rows: List<ClipPreview>,request: ClipSearch,readText: suspend (Long) -> String?): ClipResults {
+    val (kind,folder,query) = request
     val folders = rows.map { it.clip.folder }.filter(String::isNotEmpty).distinct()
     val inFolder = folder.isNotEmpty()
     val recognize = kind == ClipKind.LINKS || kind == ClipKind.EMAIL || kind == ClipKind.PHONE
@@ -57,10 +80,10 @@ private suspend fun History.filterClips(rows: List<ClipPreview>,kind: ClipKind,f
         // Short records are already in the Room projection. Fetch full content
         // only for a possible match past the preview, including split numbers.
         if (!recognize && matchesClipQuery(preview,query)) return@filter true
-        val content = if (preview.length < 180) preview else read(clip.id)?.content() ?: return@filter false
+        val content = if (preview.length < 180) preview else readText(clip.id) ?: return@filter false
         (metadata || matchesClipQuery(content,query)) && (!recognize || kind.recognizes(content))
     }
-    return ClipResults(folders,visible)
+    return ClipResults(request,folders,visible)
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -69,14 +92,15 @@ internal fun Clips(ime: Keyboard, area: Dp, query: String, filters: ClipFilters,
     val dao = ime.history
     val kind = filters.kind
     val folder = filters.folder
-    val loaded by key(dao,query,kind,folder) {
+    val request = rememberUpdatedState(ClipSearch(kind,folder,query.trim()))
+    val loaded by key(dao,ime.session) {
         remember {
-            dao.observe().map { dao.filterClips(it,kind,folder,query.trim()) }
-                .catch { emit(ClipResults(emptyList(),emptyList(),failed = true)) }
+            dao.observe().searchClips(snapshotFlow { request.value }) { dao.read(it)?.content() }
                 .flowOn(Dispatchers.IO)
         }.collectAsState(initial = null)
     }
-    val result = loaded
+    // Old cards must not remain tappable while the new search is running.
+    val result = loaded?.takeIf { it.request == null || it.request == request.value }
     if (result == null) {
         Box(Modifier.fillMaxSize()) { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         return
