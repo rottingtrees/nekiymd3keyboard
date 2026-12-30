@@ -1213,7 +1213,7 @@ public final class KeyboardCheck extends Instrumentation {
         tap(boardControl("Готово"));
         boardControl("qwe");
         expectEditor(original);
-        tap(boardControl("Инструменты"));
+        tap(boardControl("К инструментам"));
         SystemClock.sleep(500);
         tap(boardControl("Плавающая клавиатура"));
         PointF handle = boardControl("Переместить клавиатуру");
