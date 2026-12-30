@@ -442,10 +442,12 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,emoji: Boo
     }
     // A lazy grid keeps its first visible key when rows are prepended. Resolve
     // recents before its first layout so it cannot anchor below the history row.
-    val recentItems = if (!filter) history else key(index,ime.allowHistory) {
-        produceState<List<Symbol>?>(null,history) {
-            value = withContext(Dispatchers.Default) { history.available(true) }
-        }.value
+    val recentItems = if (!filter) history else {
+        val filtered = remember(index,ime.allowHistory) { mutableStateOf<List<Symbol>?>(null) }
+        LaunchedEffect(filtered,history) {
+            filtered.value = withContext(Dispatchers.Default) { history.available(true) }
+        }
+        filtered.value
     }
     val browse = group == home && !searching && !creating
     val showResults = !creating && !browse && group != BLOCKS && (searching || group != MINE)
