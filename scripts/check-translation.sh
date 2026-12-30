@@ -5,6 +5,7 @@ set -euo pipefail
 [[ $(adb shell getprop ro.kernel.qemu | tr -d '\r') == 1 ]]
 mkdir -p panel-shots
 finish() {
+    adb logcat -b crash -d -t 60 | grep -E "AndroidRuntime: (FATAL|Process: dev.neki|[a-zA-Z0-9.]+Exception|.*at dev.neki)" || true
     adb pull /sdcard/Android/data/dev.neki/files/panel-shots/. panel-shots/ || true
     adb shell cmd uimode night no
     adb shell cmd connectivity airplane-mode disable

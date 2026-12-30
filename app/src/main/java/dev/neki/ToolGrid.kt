@@ -63,14 +63,14 @@ internal fun ToolGrid(area: Dp,oneHand: Boolean,scroll: ScrollState,order: Strin
                 val columns = (board/maxOf(67.dp,style.lineHeight.toDp()*3.6f)).toInt().coerceIn(2,preferred)
                 val limits = Constraints(maxWidth = ((board / columns - 6.dp).roundToPx()).coerceAtLeast(1))
                 val textHeight = tools.maxOf { measure.measure(it.caption(),style,constraints = limits).size.height }.toDp()
-                columns to maxOf(50.dp,textHeight + 28.dp)
+                columns to maxOf(48.dp,textHeight + 25.dp)
             }
         }
         val topColumns = cols
         val bottomColumns = cols
         val pinnedRows = (count+cols-1)/cols
         val rows = pinnedRows + (tools.size-count+cols-1)/cols
-        val header = lineSpace(MaterialTheme.typography.labelMedium)+4.dp
+        val header = lineSpace(MaterialTheme.typography.labelMedium)+2.dp
         val boardWidth = maxWidth
         fun width(i: Int) = boardWidth / if (i < count) topColumns else bottomColumns
         fun left(i: Int) = width(i) * (if (i < count) i%topColumns else (i-count)%bottomColumns)

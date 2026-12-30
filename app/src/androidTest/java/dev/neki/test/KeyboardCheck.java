@@ -227,6 +227,7 @@ public final class KeyboardCheck extends Instrumentation {
         symbolScenario = true;
         openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
         tool("Переводчик");
+        saveFrame("after-tools",false);
         boardControl("Google ML Kit (офлайн)");
         boardControl("Пакеты");
         picture("missing");
@@ -2016,10 +2017,17 @@ public final class KeyboardCheck extends Instrumentation {
                 (title.equals(n.getContentDescription()) || title.equals(String.valueOf(n.getText()))));
             Rect r = new Rect();
             if (node != null) node.getBoundsInScreen(r);
-            if (r.height() >= 22) break;
             AccessibilityNodeInfo scroll = find(keyboard(),AccessibilityNodeInfo::isScrollable);
+            Rect viewport = new Rect();
+            if (scroll != null) scroll.getBoundsInScreen(viewport);
+            // A partly visible caption near the navigation bar is not a safe tap target.
+            if (r.height() >= 22 && (scroll == null || r.bottom + 12 <= viewport.bottom)) break;
             if (scroll == null || !scroll.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) break;
             SystemClock.sleep(550);
+        }
+        if (profile.equals("mlkit")) {
+            try { saveFrame("before-tools",false); }
+            catch (Exception e) { throw new AssertionError(e); }
         }
         panelTap(title);
     }
