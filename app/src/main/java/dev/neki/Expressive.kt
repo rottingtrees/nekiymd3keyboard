@@ -1,7 +1,7 @@
 package dev.neki
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -41,7 +41,7 @@ internal fun Modifier.respond(source: MutableInteractionSource): Modifier {
     if (ms == 0) return this
     val pressed by source.collectIsPressedAsState()
     val scale = animateFloatAsState(if (pressed) .95f else 1f,
-        spring(if (pressed) 1f else .68f,1800f * 160f / ms),label = "press")
+        spatial(ms,true),label = "press")
     return graphicsLayer { scaleX = scale.value; scaleY = scale.value }
 }
 
@@ -73,26 +73,32 @@ internal fun Choices(labels: List<String>,selected: Int,icons: List<Int>? = null
         labels.forEachIndexed { i,label ->
             val picked = i == selected
             val full = icons == null || (picked && !iconsOnly)
-            val resize = if (icons == null || LocalUiMotion.current == 0) Modifier else
-                Modifier.animateContentSize(spring(.9f,1100f))
+            val ms = LocalUiMotion.current
             val interaction = remember { MutableInteractionSource() }
             val observe = if (!picked) Modifier else Modifier.onPlaced {
                 val left = it.positionInParent().x.roundToInt()
                 bounds = left until left + it.size.width
             }
             Surface(checked = picked,onCheckedChange = { choose(i) },
-                modifier = observe.respond(interaction).then(resize).semantics {
+                modifier = observe.respond(interaction).semantics {
                     role = Role.RadioButton
                     if (!full) contentDescription = label
                 },
-                shape = if (picked) RoundedCornerShape(20.dp) else connectedShape(i,labels.lastIndex),
+                shape = activeShape(picked,i,labels.lastIndex),
                 color = uiColor(if (picked) c.primary else c.surfaceContainerHigh),
                 contentColor = if (picked) c.onPrimary else c.onSurface,
                 interactionSource = interaction) {
                 Row(Modifier.heightIn(min = 40.dp).padding(horizontal = if (icons == null) 13.dp else 9.dp,vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.Start) {
                     if (icons != null) Glyph(icons[i])
-                    if (full) Text(label,style = MaterialTheme.typography.labelLarge,maxLines = 1)
+                    if (icons == null) Text(label,style = MaterialTheme.typography.labelLarge,maxLines = 1)
+                    else if (!iconsOnly) {
+                        AnimatedVisibility(picked,
+                            enter = expandHorizontally(spatial(ms,true),expandFrom = Alignment.Start) + fadeIn(tween(ms)),
+                            exit = shrinkHorizontally(spatial(ms,true),shrinkTowards = Alignment.Start) + fadeOut(tween(ms/2))) {
+                            Text(label,Modifier.padding(start = 6.dp),style = MaterialTheme.typography.labelLarge,maxLines = 1)
+                        }
+                    }
                 }
             }
         }
@@ -132,7 +138,7 @@ internal fun NekiField(value: String,change: (String) -> Unit,hint: String,lines
 @Composable
 internal fun NekiDialog(onDismissRequest: () -> Unit,title: @Composable () -> Unit,
     text: @Composable () -> Unit,confirmButton: @Composable () -> Unit,dismissButton: (@Composable () -> Unit)? = null) {
-    AlertDialog(onDismissRequest = onDismissRequest,shape = MaterialTheme.shapes.extraLarge,
+    AlertDialog(onDismissRequest = onDismissRequest,modifier = Modifier.arrive(Unit,12.dp,true),shape = MaterialTheme.shapes.extraLarge,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,title = title,
         text = text,confirmButton = confirmButton,dismissButton = dismissButton)
 }

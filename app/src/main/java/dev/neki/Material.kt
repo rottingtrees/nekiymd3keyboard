@@ -28,7 +28,12 @@ fun NekiTheme(p: Preferences, content: @Composable () -> Unit) {
     val scale = (p[interfaceSize] ?: 18).coerceIn(14,24)/18f
     val typography = remember(face,scale) {
         fun ui(style: androidx.compose.ui.text.TextStyle,size: Int,height: Int) =
-            style.copy(fontFamily = face,fontSize = (size*scale).sp,lineHeight = (height*scale).sp)
+            style.copy(fontFamily = face,
+                platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+                lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+                    androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center,
+                    androidx.compose.ui.text.style.LineHeightStyle.Trim.None),
+                fontSize = (size*scale).sp,lineHeight = (height*scale).sp)
         base.copy(
             displayLarge = ui(base.displayLarge,57,64),displayMedium = ui(base.displayMedium,45,52),
             displaySmall = ui(base.displaySmall,36,44),headlineLarge = ui(base.headlineLarge,32,40),
@@ -40,8 +45,10 @@ fun NekiTheme(p: Preferences, content: @Composable () -> Unit) {
             labelLarge = ui(base.labelLarge,14,19),labelMedium = ui(base.labelMedium,13,17),
             labelSmall = ui(base.labelSmall,12,16))
     }
-    CompositionLocalProvider(LocalUiMotion provides p.panelDuration) {
-        MaterialTheme(colorScheme = nekiScheme(p),typography = typography,shapes = uiShapes,content = content)
+    val target = nekiScheme(p)
+    val ms = if (android.animation.ValueAnimator.areAnimatorsEnabled()) p.panelDuration else 0
+    CompositionLocalProvider(LocalUiMotion provides ms,LocalTargetScheme provides target,LocalPaletteMotion provides p.animateTheme) {
+        MaterialTheme(colorScheme = target.motionColors(),typography = typography,shapes = uiShapes,content = content)
     }
 }
 

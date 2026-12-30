@@ -90,7 +90,7 @@ internal fun PanelChip(label: String,modifier: Modifier = Modifier,active: Boole
         selected = active
     },color = color,contentColor = tint,interactionSource = source,
         border = if (active) BorderStroke(1.dp,tint.copy(alpha = .55f)) else null,
-        shape = if (active) MaterialTheme.shapes.large else MaterialTheme.shapes.small) {
+        shape = activeShape(active)) {
         Box(Modifier.padding(horizontal = if (icon) 2.dp else 7.dp),contentAlignment = Alignment.Center) {
             val style = MaterialTheme.typography.labelMedium
             Text(label,maxLines = 1,overflow = TextOverflow.Ellipsis,style = if (icon)
@@ -109,7 +109,7 @@ internal fun PanelTile(modifier: Modifier,click: () -> Unit,hold: (() -> Unit)? 
     val color = uiColor(if (active) c.action else c.key)
     Surface(modifier.respond(source),shape = MaterialTheme.shapes.medium,color = color,
         contentColor = (if (active) c.symbol else c.ink).readableOn(color)) {
-        Column(Modifier.fillMaxSize().combinedClickable(interactionSource = source,indication = LocalIndication.current,
+        Column(Modifier.fillMaxWidth().combinedClickable(interactionSource = source,indication = LocalIndication.current,
             onClick = click,onLongClick = hold)
             .padding(horizontal = 10.dp,vertical = vertical),verticalArrangement = Arrangement.Center,content = content)
     }

@@ -6,6 +6,8 @@ import android.net.Uri
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputContentInfo
 import androidx.compose.foundation.Image
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -100,7 +102,7 @@ internal fun Keyboard.insertImage(name: String) {
 }
 
 @Composable
-internal fun ClipPhoto(name: String,modifier: Modifier,large: Boolean = false,fit: Boolean = large) {
+internal fun ClipPhoto(name: String,modifier: Modifier,large: Boolean = false,fit: Boolean = large,natural: Boolean = false) {
     val ctx = LocalContext.current
     key(name,large) {
         val image by rememberLoaded<androidx.compose.ui.graphics.ImageBitmap?>(null) {
@@ -108,14 +110,20 @@ internal fun ClipPhoto(name: String,modifier: Modifier,large: Boolean = false,fi
                 val path = ctx.clipFile(name).path
                 val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeFile(path,options)
-                val limit = if (large) 2048 else 1080
+                val limit = if (large) 2048 else 860
                 while (maxOf(options.outWidth,options.outHeight)/options.inSampleSize.coerceAtLeast(1) > limit*3/2)
                     options.inSampleSize = options.inSampleSize.coerceAtLeast(1)*2
                 options.inJustDecodeBounds = false
                 BitmapFactory.decodeFile(path,options)?.asImageBitmap()
             }
         }
-        image?.let { Image(it,"Изображение",modifier,alignment = androidx.compose.ui.Alignment.TopCenter,contentScale = if (fit) ContentScale.Fit else ContentScale.Crop) }
+        image?.let {
+            val size = if (natural) modifier.layout { child,limits ->
+                val h = (limits.maxWidth.toFloat()*it.height/it.width).toInt().coerceIn(limits.minHeight,limits.maxHeight)
+                val photo = child.measure(Constraints.fixed(limits.maxWidth,h))
+                layout(photo.width,photo.height) { photo.place(0,0) }
+            } else modifier
+            Image(it,"Изображение",size,alignment = androidx.compose.ui.Alignment.TopCenter,contentScale = if (fit) ContentScale.Fit else ContentScale.Crop) }
             ?: Text("▧",modifier)
     }
 }

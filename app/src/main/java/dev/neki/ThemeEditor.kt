@@ -30,8 +30,9 @@ import org.json.JSONObject
 fun Editor.DesignRow() {
     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         items(designs,key = { it.name }) { design ->
+            val touch = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
             val bg = Color(design.board)
-            Surface(onClick = { applyTheme { applyDesign(design) } },color = bg,contentColor = bg.ink(),
+            Surface(onClick = { applyTheme { applyDesign(design) } },modifier = Modifier.respond(touch),interactionSource = touch,color = bg,contentColor = bg.ink(),
                 shape = RoundedCornerShape(22.dp)) {
                 Column(Modifier.padding(11.dp),verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -370,9 +371,10 @@ fun Editor.SavedCards(manage: Boolean) {
     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         items(items,key = { it.first }) { (label,raw) ->
             val look = remember(raw) { ThemeFiles.decode(JSONObject(raw)) }
+            val touch = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
             val active = look == current
             Surface(onClick = { applyTheme { ThemeFiles.apply(this,look) } },
-                modifier = Modifier.width(196.dp),
+                modifier = Modifier.width(196.dp).respond(touch),interactionSource = touch,
                 border = if (active) BorderStroke(2.dp,MaterialTheme.colorScheme.primary) else null,
                 shape = RoundedCornerShape(26.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh) {

@@ -118,8 +118,8 @@ fun KeyHost(p: Preferences, session: Int = 0, modifier: Modifier = Modifier, con
     val family = p[mainFace] ?: "system"
     val face = rememberFace(family,weight)
     val small = p[smallFace]?.let { rememberFace(it,weight) } ?: face
-    val scheme = MaterialTheme.colorScheme
-    val colors = remember(p,scheme) { keyboardColors(p,scheme) }
+    val scheme = LocalTargetScheme.current ?: MaterialTheme.colorScheme
+    val colors = remember(p,scheme) { keyboardColors(p,scheme) }.motionColors()
     val style = remember(p,colors,face,small) { KeyStyle(p,colors,face,small) }
     CompositionLocalProvider(LocalKeys provides host, LocalKeyStyle provides style, LocalKeyColors provides colors) {
         Box(modifier.fillMaxWidth().onPlaced { host.coordinates = it }) {

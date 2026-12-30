@@ -11,7 +11,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.unit.*
 
 internal fun List<Tool>.moving(from: Int,to: Int): List<Tool> {
@@ -37,7 +39,7 @@ internal fun visibleTools(order: String?) = toolSequence(order).filterNot { it =
 internal fun List<Tool>.toolbarValue() = (this + Tool.BOARD).distinct().encoded()
 
 @Composable
-internal fun ToolGrid(area: Dp,scroll: ScrollState,order: String?,count: Int,save: (String) -> Unit,select: (Tool) -> Unit) {
+internal fun ToolGrid(area: Dp,oneHand: Boolean,scroll: ScrollState,order: String?,count: Int,save: (String) -> Unit,select: (Tool) -> Unit) {
     val tools = remember(order) { visibleTools(order) }
     val colors = LocalKeyColors.current
     var from by remember(order) { mutableIntStateOf(-1) }
@@ -46,17 +48,29 @@ internal fun ToolGrid(area: Dp,scroll: ScrollState,order: String?,count: Int,sav
     val currentSave by rememberUpdatedState(save)
     val visible = remember(from,to,tools) { tools.moving(from,to) }
     BoxWithConstraints(Modifier.fillMaxWidth().height(area).padding(horizontal = 4.dp)) {
-        val label = lineSpace(MaterialTheme.typography.labelSmall)
-        val slot = maxOf(74.dp,label*5f)
-        val cols = (maxWidth/slot).toInt().coerceIn(2,8)
-        val limit = (maxWidth/maxOf(68.dp,label*4.4f)).toInt().coerceAtLeast(2)
-        val pinnedRows = (count+limit-1)/limit
-        val topColumns = (count+pinnedRows-1)/pinnedRows
-        val rest = tools.size-count
-        val bottomColumns = if (rest <= cols*2 && rest > cols) (rest+1)/2 else cols
-        val rows = pinnedRows + (rest+bottomColumns-1)/bottomColumns
+        val style = MaterialTheme.typography.labelSmall
+        val measure = rememberTextMeasurer(cacheSize = tools.size)
+        val density = LocalDensity.current
+        val board = maxWidth
+        fun Tool.caption() = if (this == Tool.CLIPS) "Буфер" else title
+        val (cols,cell) = remember(board,oneHand,style,density,measure,tools) {
+            with(density) {
+                val preferred = when {
+                    oneHand -> 3
+                    board >= 580.dp -> 6
+                    else -> 4
+                }
+                val columns = (board/maxOf(67.dp,style.lineHeight.toDp()*3.6f)).toInt().coerceIn(2,preferred)
+                val limits = Constraints(maxWidth = ((board / columns - 6.dp).roundToPx()).coerceAtLeast(1))
+                val textHeight = tools.maxOf { measure.measure(it.caption(),style,constraints = limits).size.height }.toDp()
+                columns to maxOf(50.dp,textHeight + 28.dp)
+            }
+        }
+        val topColumns = cols
+        val bottomColumns = cols
+        val pinnedRows = (count+cols-1)/cols
+        val rows = pinnedRows + (tools.size-count+cols-1)/cols
         val header = lineSpace(MaterialTheme.typography.labelMedium)+4.dp
-        val cell = maxOf(((area-header*2)/rows).coerceAtMost(80.dp),28.dp+label*2)
         val boardWidth = maxWidth
         fun width(i: Int) = boardWidth / if (i < count) topColumns else bottomColumns
         fun left(i: Int) = width(i) * (if (i < count) i%topColumns else (i-count)%bottomColumns)
@@ -97,9 +111,10 @@ internal fun ToolGrid(area: Dp,scroll: ScrollState,order: String?,count: Int,sav
                 val moving = from >= 0 && i == to
                 val base = if (moving) from else i
                 val tint = if (pinned) colors.action else colors.key
-                Surface(onClick = { if (from < 0) select(tool) },
+                val touch = remember(tool) { MutableInteractionSource() }
+                Surface(onClick = { if (from < 0) select(tool) },interactionSource = touch,
                     modifier = Modifier.absoluteOffset(left(base),top(base))
-                        .size(width(base),cell).zIndex(if (moving) 1f else 0f).padding(2.dp)
+                        .size(width(base),cell).zIndex(if (moving) 1f else 0f).padding(2.dp).respond(touch)
                         .graphicsLayer {
                             if (moving) {
                                 translationX = translation.x
@@ -111,8 +126,7 @@ internal fun ToolGrid(area: Dp,scroll: ScrollState,order: String?,count: Int,sav
                     color = if (moving) colors.enter else tint,contentColor = if (moving) colors.enter.ink() else if (pinned) colors.symbol else colors.ink) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally,verticalArrangement = Arrangement.Center) {
                         KeyLabel(tool.glyph,LocalContentColor.current,18.sp)
-                        Text(if (tool == Tool.CLIPS) "Буфер" else tool.title,style = MaterialTheme.typography.labelSmall,textAlign = TextAlign.Center,
-                            maxLines = 2,overflow = TextOverflow.Ellipsis)
+                        Text(tool.caption(),style = style,textAlign = TextAlign.Center)
                     }
                 }
             }

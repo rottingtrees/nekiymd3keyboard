@@ -132,12 +132,13 @@ private fun Studio(p: Preferences, selected: Boolean, enabled: Boolean) {
     var search by remember { mutableStateOf<SettingHit?>(null) }
     val section = page
     var navigated by remember { mutableStateOf(false) }
-    val arrival = remember(section) { Animatable(if (navigated && p.panelDuration > 0) 0f else 1f) }
+    val ms = LocalUiMotion.current
+    val arrival = remember(section,ms) { Animatable(if (navigated && ms > 0) 0f else 1f) }
     LaunchedEffect(arrival) {
         navigated = true
-        if (arrival.value < 1f) arrival.animateTo(1f,spring(.83f,680f))
+        if (arrival.value < 1f) arrival.animateTo(1f,spatial(ms))
     }
-    val entrance = if (p.panelDuration == 0 || section == null) Modifier else Modifier.graphicsLayer {
+    val entrance = if (ms == 0) Modifier else Modifier.graphicsLayer {
         val remaining = 1f - arrival.value
         alpha = 1f - .35f * remaining
         translationX = (if (section == null) -14 else 18).dp.toPx() * remaining
@@ -208,7 +209,7 @@ private fun Studio(p: Preferences, selected: Boolean, enabled: Boolean) {
                 }
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val limit = (maxHeight*.42f).coerceAtMost(320.dp)
-                    if (preview && limit >= 68.dp) LivePreview(editor.draft,limit)
+                    if (limit >= 68.dp) PreviewSpace(preview) { LivePreview(editor.draft,limit) }
                 }
             }
             pages.SaveableStateProvider(section.name) {
@@ -400,8 +401,9 @@ fun Editor.Toggle(index: Int) = Toggle(flags[index],booleanPreferencesKey(flags[
 @Composable
 fun Editor.Toggle(label: String,k: Preferences.Key<Boolean>,default: Boolean) {
     val value = p[k] ?: default
-    Row(Modifier.fillMaxWidth().searchAnchor(label).heightIn(min = 48.dp)
-        .toggleable(value, role = Role.Switch, onValueChange = { save(k,it) }),
+    val touch = remember { MutableInteractionSource() }
+    Row(Modifier.fillMaxWidth().searchAnchor(label).heightIn(min = 48.dp).respond(touch)
+        .toggleable(value,interactionSource = touch,indication = LocalIndication.current,role = Role.Switch, onValueChange = { save(k,it) }),
         verticalAlignment = Alignment.CenterVertically) {
         Text(label,Modifier.weight(1f).padding(end = 10.dp),style = MaterialTheme.typography.bodyMedium)
         Switch(value,onCheckedChange = null,thumbContent = if (value) ({

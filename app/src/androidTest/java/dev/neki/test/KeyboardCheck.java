@@ -71,7 +71,8 @@ public final class KeyboardCheck extends Instrumentation {
         Bundle result = new Bundle();
         try {
             ui = getUiAutomation();
-            require(android.animation.ValueAnimator.areAnimatorsEnabled(),"Android animations disabled");
+            boolean reduced = profile.equals("wide") && (scenario.equals("seedPanels") || scenario.equals("panels"));
+            require(android.animation.ValueAnimator.areAnimatorsEnabled() != reduced,"Unexpected system motion scale");
             AccessibilityServiceInfo info = ui.getServiceInfo();
             info.eventTypes = AccessibilityEvent.TYPES_ALL_MASK;
             info.notificationTimeout = 0;
@@ -1973,6 +1974,10 @@ public final class KeyboardCheck extends Instrumentation {
 
     private void capture(String name,boolean ime) throws Exception {
         SystemClock.sleep(550);
+        saveFrame(name,ime);
+    }
+
+    private void saveFrame(String name,boolean ime) throws Exception {
         refreshNodes();
         Rect clip = new Rect();
         if (ime) waitFor("IME for screenshot",this::keyboard).getBoundsInScreen(clip);
@@ -2144,6 +2149,9 @@ public final class KeyboardCheck extends Instrumentation {
             }
             capture("studio",false);
             tap(center(waitFor("collapse",() -> described("Свернуть предпросмотр"))));
+            if (profile.equals("dark")) {
+                for (int frame=0;frame<5;frame++) saveFrame("collapse-"+frame,false);
+            }
             waitFor("collapsed",() -> described("Показать предпросмотр"));
             capture("shapes",false);
             if (profile.equals("dark")) {
@@ -2181,6 +2189,9 @@ public final class KeyboardCheck extends Instrumentation {
         picture("symbols-layout");
         panelTap("ABC");
         panelTap("Инструменты");
+        if (light || profile.equals("dark")) {
+            for (int frame=0;frame<3;frame++) saveFrame("tools-open-"+frame,true);
+        }
         picture("tools");
         panelTap("К буквам");
         panelTap("Эмодзи");

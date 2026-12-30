@@ -124,7 +124,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
     var suppressAuto by remember(ime.session,autoCaps,search) { mutableStateOf(false) }
     fun upper() = layer == 0 && (shift > 0 ||
         (autoCaps && !suppressAuto && (if (translating) sentenceStart(original.before) else !search && ime.capitalize)))
-    val panelMs = p.panelDuration
+    val panelMs = LocalUiMotion.current
     val pageMs = p.pageDuration
     val transition = p[transitionKey] ?: 0
     var priorPanel by remember(ime.session) { mutableStateOf(panel) }
@@ -145,7 +145,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
         if (panelMs > 0 && (opening || horizontal != 0f)) {
             val axis = if (opening) shiftY else shiftX
             axis.snapTo(if (!opening) horizontal else if (panel.isEmpty()) -10f else 14f)
-            axis.animateTo(0f,tween(panelMs))
+            axis.animateTo(0f,spatial(if (opening) panelMs else pageMs))
         }
     }
     val showDigits = if (wide) p[wideDigits] == true else p.enabled(2)
@@ -395,7 +395,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                             TextTools(ime,area)
                         }
                         "tools" -> PanelSurface(area) {
-                            ToolGrid(area,toolScroll,p[toolbarOrder],p[quickCount] ?: 5,{ ime.boardSetting(toolbarOrder,it) }) { tool ->
+                            ToolGrid(area,hand != 0,toolScroll,p[toolbarOrder],p[quickCount] ?: 5,{ ime.boardSetting(toolbarOrder,it) }) { tool ->
                                 query = ""
                                 fromTools = true
                                 when (tool) {
@@ -603,11 +603,11 @@ private fun Toolbar(ime: Keyboard, barHeight: Dp, scale: Float, panel: String, h
                 if (offerPaste) {
                     Surface(onClick = ime::paste, modifier = Modifier.weight(1f).padding(start = 6.dp),
                         shape = RoundedCornerShape(50), color = c.action, contentColor = c.symbol) {
-                        Row(Modifier.padding(horizontal = 12.dp*scale,vertical = 7.dp*scale),
+                        Row(Modifier.fillMaxHeight().padding(horizontal = 12.dp*scale),
                             verticalAlignment = Alignment.CenterVertically) {
-                            if (ime.previewImage.isEmpty()) KeyLabel("▤",LocalContentColor.current)
+                            if (ime.previewImage.isEmpty()) Glyph(R.drawable.ic_clipboard,"Буфер обмена")
                             else ClipPhoto(ime.previewImage,Modifier.size(26.dp).clip(RoundedCornerShape(8.dp)))
-                            Text(clip,Modifier.padding(start = 8.dp),maxLines = 1,overflow = TextOverflow.Ellipsis)
+                            Text(clip,Modifier.padding(start = 8.dp),style = MaterialTheme.typography.bodyMedium,maxLines = 1,overflow = TextOverflow.Ellipsis)
                         }
                     }
                     IconButton(ime::dismissPaste) { KeyLabel("✕",ink) }

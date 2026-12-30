@@ -2,6 +2,11 @@ package dev.neki
 
 import android.content.Context
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -45,7 +50,7 @@ val supportedOnly = booleanPreferencesKey("supportedOnly")
 
 fun codeLabel(value: String) = value.codePoints().toArray().joinToString(" ") { "U+%04X".format(it) }
 
-private val LocalSymbolMotion = staticCompositionLocalOf { 0 }
+
 private val LocalUnicode = staticCompositionLocalOf { false }
 // Single characters with standardized text variation sequences. Never
 // append a selector to an existing sequence or to the committed text.
@@ -158,8 +163,8 @@ private fun Cell(item: Symbol,height: Dp,insert: (String) -> Unit,hold: (Held) -
     var anchor by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val touches = remember { MutableInteractionSource() }
     val pressed by touches.collectIsPressedAsState()
-    val motion = LocalSymbolMotion.current
-    val scale = animateFloatAsState(if (pressed && motion > 0) .88f else 1f,tween(if (pressed) motion/4 else motion/2),label = "symbol")
+    val motion = LocalUiMotion.current
+    val scale = animateFloatAsState(if (pressed && motion > 0) .88f else 1f,spatial(motion,true),label = "symbol")
     Box(Modifier.fillMaxWidth().height(height).graphicsLayer { scaleX = scale.value; scaleY = scale.value }.onPlaced { anchor = it }
         .clip(RoundedCornerShape(12.dp)).background(c.key)
         .combinedClickable(interactionSource = touches,indication = null,onClick = { insert(item.value) },onLongClick = {
@@ -178,6 +183,7 @@ private fun EmojiFeed(sections: List<Section>,grid: LazyGridState,columns: Int,h
     val starts = remember(sections) { sectionStarts(sections) }
     val selected by remember(starts,grid) { derivedStateOf { starts.sectionAt(grid.firstVisibleItemIndex) } }
     val strip = rememberLazyListState()
+    val motion = LocalUiMotion.current
     val scope = rememberCoroutineScope()
     // Opening the feed alone is a global search. Restrict it after navigation.
     LaunchedEffect(selected,grid.isScrollInProgress) {
@@ -223,7 +229,10 @@ private fun EmojiFeed(sections: List<Section>,grid: LazyGridState,columns: Int,h
                 val title = sections[i].title
                 PanelChip(categories[title] ?: title,Modifier.width(38.dp).semantics { role = Role.Tab },active = i == selected,description = title) {
                     select(title)
-                    scope.launch { grid.scrollToItem(starts[i]) }
+                    scope.launch {
+                        if (motion == 0) grid.scrollToItem(starts[i]) else grid.animateScrollToItem(starts[i])
+                        select(title)
+                    }
                 }
             }
         }
@@ -397,14 +406,16 @@ private fun Personal(emoji: Boolean,switch: (Boolean) -> Unit,index: EmojiIndex,
           }
           items(sets.keys().asSequence().toList()) { name ->
             val values = sets.getJSONArray(name)
-            PanelTile(Modifier.fillMaxWidth().height(12.dp+lineSpace(MaterialTheme.typography.titleSmall)+lineSpace(MaterialTheme.typography.bodyLarge)),click = { choose("◆ $name") }) {
+            PanelTile(Modifier.fillMaxWidth().heightIn(min = 58.dp),click = { choose("◆ $name") }) {
                 Column {
                     Text("$name · ${values.length()}",style = MaterialTheme.typography.titleSmall,maxLines = 1,overflow = TextOverflow.Ellipsis)
-                    val preview = remember(values,filter,emoji) {
+                    val preview = remember(values,filter,emoji,index) {
                         (0 until values.length()).asSequence().map { values.getString(it) }
-                            .filter { matchesPersonal(it,emoji,index) && (!filter || checker.supports(it)) }.take(3).joinToString(" ",transform = ::displaySymbol)
+                            .filter { matchesPersonal(it,emoji,index) && (!filter || checker.supports(it)) }.take(5).joinToString(" ",transform = ::displaySymbol)
                     }
                     if (preview.isNotEmpty()) Text(preview,maxLines = 1,overflow = TextOverflow.Ellipsis)
+                    else Text(if (values.length() == 0) "Пока пусто" else "Нет подходящих знаков",
+                        style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
@@ -641,7 +652,7 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,entryEmoji
         }
     }
     val searchLabel = if (group == KAOMOJI) "Поиск каомодзи" else if (group == BLOCKS) "Поиск блоков" else if (emoji) "Поиск эмодзи" else "Поиск Unicode"
-    CompositionLocalProvider(LocalSymbolMotion provides p.panelDuration,LocalUnicode provides !emoji) {
+    CompositionLocalProvider(LocalUnicode provides !emoji) {
     PanelSurface(bar+area) {
         var origin by remember { mutableStateOf(Offset.Zero) }
         Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
@@ -669,7 +680,7 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,entryEmoji
                         PanelIcon(R.drawable.ic_search,searchLabel) { settings = false; search() }
                     }
                 }
-                BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 5.dp)) {
+                BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 5.dp).arrive(group to subcategory)) {
                     val columns = ((maxWidth.value+4)/47).toInt().coerceAtLeast(1)
                     val current = feed
                     val filtered = settings && !searching && !creating && group != MINE
@@ -730,10 +741,17 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,entryEmoji
                     }
                 }
             }
-            val held = detail
-            if (held != null && source != null) {
+            val overlay = this
+            val ms = LocalUiMotion.current
+            var last by remember(group,source) { mutableStateOf<Held?>(null) }
+            val held = detail ?: last
+            SideEffect { if (detail != null) last = detail }
+            AnimatedVisibility(detail != null,Modifier.matchParentSize(),
+                enter = scaleIn(spatial(ms,true),initialScale = .9f) + fadeIn(tween(ms/2)),
+                exit = scaleOut(tween(ms/2),targetScale = .94f) + fadeOut(tween(ms/2))) {
+              if (held != null && source != null) {
                 val value = held.symbol.value
-                ContextCard(held,origin,source,sets,value in favorite,filter,::insert,{ detail = null },star = {
+                overlay.ContextCard(held,origin,source,sets,value in favorite,filter,::insert,{ detail = null },star = {
                     edit {
                         val old = this[favorites].orEmpty()
                         this[favorites] = if (value in old) old-value else old+value
@@ -748,6 +766,7 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,entryEmoji
                         }
                     }
                 },create = ::newCollection)
+              }
             }
         }
     }

@@ -8,7 +8,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.launch
-import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.foundation.lazy.staggeredgrid.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.semantics.*
@@ -187,7 +187,13 @@ internal fun Clips(ime: Keyboard, area: Dp, query: String, filters: ClipFilters,
     }
     val blocks = details.blocks
     val fragments = details.fragments
-    Column(Modifier.fillMaxWidth().height(area)) {
+    val layer = when {
+        confirm -> 3
+        filters.destination != null -> 2
+        expanded >= 0 -> 1
+        else -> 0
+    }
+    Column(Modifier.fillMaxWidth().height(area).arrive(layer,if (layer == 1) (-6).dp else 8.dp,layer > 1)) {
         if (confirm && !live) {
             Box(Modifier.fillMaxSize(),contentAlignment = Alignment.Center) {
               ElevatedCard(Modifier.widthIn(max = 330.dp).padding(5.dp)) {
@@ -294,11 +300,11 @@ internal fun Clips(ime: Keyboard, area: Dp, query: String, filters: ClipFilters,
             }
 
         }
-        val tile = if (live) area-4.dp else panelRowHeight(area-44.dp,90.dp,71.dp,5.dp)
-        LazyVerticalGrid(GridCells.Fixed(2),modifier = Modifier.weight(1f).padding(horizontal = 5.dp,vertical = if (live) 2.dp else 5.dp),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            if (!live && query.trim().lowercase() in listOf("мяу","meow")) item(span = { GridItemSpan(maxLineSpan) }) { ClipboardCat() }
-            else if (visible.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+        val tile = (area-4.dp).coerceAtLeast(1.dp)
+        LazyVerticalStaggeredGrid(StaggeredGridCells.Fixed(2),modifier = Modifier.weight(1f).padding(horizontal = 5.dp,vertical = if (live) 2.dp else 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),verticalItemSpacing = 5.dp) {
+            if (!live && query.trim().lowercase() in listOf("мяу","meow")) item(span = StaggeredGridItemSpan.FullLine) { ClipboardCat() }
+            else if (visible.isEmpty()) item(span = StaggeredGridItemSpan.FullLine) {
                 Text(if (query.isBlank() && kind == ClipKind.ALL && folder !in folders) "Буфер пуст" else "Совпадений нет",
                     Modifier.padding(12.dp))
             }
@@ -306,14 +312,19 @@ internal fun Clips(ime: Keyboard, area: Dp, query: String, filters: ClipFilters,
                 val photo = clip.image.isNotEmpty()
                 val paste = { if (photo) ime.insertImage(clip.image) else insert(clip.id) }
                 val label = if (clip.screenshot) "Снимок экрана" else "Фото"
-                PanelTile(Modifier.height(if (photo && !live) maxOf(tile,area*.78f) else tile).semantics { if (photo) contentDescription = label },
+                val bounds = if (live) Modifier.height(tile) else Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                PanelTile(bounds.semantics { if (photo) contentDescription = label },
                     paste,if (live) null else ({ filters.more = false; expanded = clip.id }),active = clip.pinned) {
                     if ((!live || area >= 64.dp) && (clip.favorite || clip.pinned || clip.folder.isNotEmpty())) {
                         Text(listOfNotNull(if (clip.pinned) "Закреплено" else null,if (clip.favorite) "★" else null,
                             clip.folder.takeIf { it.isNotEmpty() }).joinToString(" · "),
                             style = MaterialTheme.typography.labelSmall,maxLines = 1,overflow = TextOverflow.Ellipsis)
                     }
-                    if (photo) ClipPhoto(clip.image,Modifier.fillMaxWidth().weight(1f),fit = false)
+                    if (photo) {
+                        val imageBounds = if (live) Modifier.fillMaxWidth().weight(1f)
+                            else Modifier.fillMaxWidth().heightIn(min = 68.dp,max = maxOf(92.dp,area*.78f))
+                        ClipPhoto(clip.image,imageBounds,fit = false,natural = !live)
+                    }
                     else Text(preview,style = MaterialTheme.typography.bodySmall,maxLines = 5,overflow = TextOverflow.Ellipsis)
                 }
             }

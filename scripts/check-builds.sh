@@ -78,10 +78,14 @@ fi
 if [[ ${CHECK_API:-} == 35 && -f app-release.apk && -f app-debug-androidTest.apk ]]; then
     mkdir -p panel-shots
     pull_panels() {
+        adb shell settings put global animator_duration_scale 1
         adb pull /sdcard/Android/data/dev.neki/files/panel-shots/. panel-shots/ || true
     }
     trap pull_panels EXIT
     for profile in light dark custom wide; do
+        scale=1
+        if [[ $profile == wide ]]; then scale=0; fi
+        adb shell settings put global animator_duration_scale "$scale"
         for phase in seedPanels panels; do
             apk=app-debug.apk
             if [[ $phase == panels ]]; then apk=app-release.apk; fi
