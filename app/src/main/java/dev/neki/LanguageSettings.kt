@@ -1,5 +1,7 @@
 package dev.neki
 
+import androidx.compose.ui.draw.clip
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -43,9 +45,11 @@ internal fun Editor.LanguagePage() {
     }
     SectionTitle("Порядок переключения")
     Note("Глобус и свайп по пробелу перебирают включённые языки. При смене порядка клавиатура начинает с первого.")
-    (order + Language.entries.filterNot { it in order }).forEach { lang ->
+    Column(Modifier.clip(MaterialTheme.shapes.extraLarge),verticalArrangement = Arrangement.spacedBy(3.dp)) {
+      (order + Language.entries.filterNot { it in order }).forEach { lang ->
         val i = order.indexOf(lang)
-        Surface(shape = MaterialTheme.shapes.large,color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Surface(shape = MaterialTheme.shapes.extraSmall,color = uiColor(if (i >= 0)
+            MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer)) {
             Row(Modifier.fillMaxWidth().searchAnchor(lang.title).padding(horizontal = 8.dp),verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(i >= 0,{ on -> storeOrder(if (on) order + lang else order - lang) },
                     modifier = Modifier.semantics { contentDescription = "Язык ${lang.title}" },enabled = i < 0 || order.size > 1)
@@ -57,6 +61,7 @@ internal fun Editor.LanguagePage() {
                 }
             }
         }
+    }
     }
     Note("Нажмите название языка, чтобы изменить ряды букв. Удержание открывает дополнительные буквы, например ґ, ү, ß и é.")
     if (order.size > 1) {

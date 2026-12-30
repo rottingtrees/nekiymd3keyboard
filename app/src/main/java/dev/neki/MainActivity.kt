@@ -23,6 +23,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -139,6 +141,9 @@ private fun Studio(p: Preferences, selected: Boolean, enabled: Boolean) {
         translationX = (if (section == null) -14 else 18).dp.toPx() * remaining
     }
     var building by rememberSaveable { mutableStateOf(false) }
+    val pages = rememberSaveableStateHolder()
+    var preview by rememberSaveable { mutableStateOf(true) }
+    val homeScroll = rememberScrollState()
     if (building) {
         ThemeBuilder(editor,reveal) { building = false }
         return
@@ -147,47 +152,51 @@ private fun Studio(p: Preferences, selected: Boolean, enabled: Boolean) {
     Surface(Modifier.fillMaxSize(),color = MaterialTheme.colorScheme.background) {
         Column(Modifier.safeDrawingPadding()) {
             if (section == null) {
-                Home(editor,selected,enabled,entrance,{ hit ->
+                Home(editor,selected,enabled,entrance,homeScroll,{ hit ->
+                    // A direct search target overrides a previously restored sub-tab.
+                    pages.removeState(hit.page.name)
                     search = hit.takeIf { it.anchor.isNotEmpty() }
                     page = hit.page
                 }) { search = null; page = it }
                 return@Column
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp,vertical = 6.dp),
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp,vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 FilledTonalIconButton({ page = null }) { Glyph(R.drawable.ic_back,"Назад") }
                 Text(if (section.preview) "Студия тем" else section.title,
-                    Modifier.weight(1f).padding(start = 12.dp),maxLines = 1,
-                    style = MaterialTheme.typography.titleLarge,fontWeight = FontWeight.SemiBold)
+                    Modifier.weight(1f).padding(start = 10.dp).horizontalScroll(rememberScrollState()),
+                    maxLines = 1,style = MaterialTheme.typography.titleLarge)
                 if (section.preview) {
+                    PreviewToggle(preview) { preview = !preview }
                     SaveThemeButton(editor)
+                }
+            }
+            if (section.preview) {
+                val tabs = Page.entries.filter { it.preview }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp),verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        Choices(tabs.map { it.title },tabs.indexOf(section),tabs.map { it.icon }) {
+                            search = null
+                            page = tabs[it]
+                        }
+                    }
                     for (forward in listOf(false,true)) {
                         val enabledStep = if (forward) history.next != null else history.previous != null
                         IconButton({
                             val target = history.step(forward)
                             editor.applyTheme { ThemeFiles.apply(this,target) }
                         },enabled = enabledStep) {
-                            Icon(painterResource(if (forward) R.drawable.ic_redo else R.drawable.ic_undo),
+                            Glyph(if (forward) R.drawable.ic_redo else R.drawable.ic_undo,
                                 if (forward) "Повторить изменение" else "Отменить изменение")
                         }
                     }
                 }
-            }
-            if (section.preview) {
-                val tabs = Page.entries.filter { it.preview }
-                val active = tabs.indexOf(section)
-                ScrollableTabRow(selectedTabIndex = active,edgePadding = 4.dp) {
-                    tabs.forEach { tab ->
-                        Tab(section == tab,{ search = null; page = tab },text = { Text(tab.title,maxLines = 1) })
-                    }
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val limit = (maxHeight*.42f).coerceAtMost(320.dp)
+                    if (preview && limit >= 68.dp) LivePreview(editor.draft,limit)
                 }
             }
-            if (section.preview) {
-                val available = LocalConfiguration.current.screenHeightDp.dp - 110.dp -
-                    with(LocalDensity.current) { WindowInsets.ime.getBottom(this).toDp() }
-                if (available > 120.dp) LivePreview(editor.draft,available * .46f)
-            }
-            key(section) {
+            pages.SaveableStateProvider(section.name) {
                 Column(Modifier.fillMaxWidth().weight(1f).then(entrance).verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp,vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -231,14 +240,14 @@ fun Glyph(id: Int, label: String? = null, color: Color = LocalContentColor.curre
 }
 
 @Composable
-private fun Home(editor: Editor, selected: Boolean, enabled: Boolean, modifier: Modifier, found: (SettingHit) -> Unit, open: (Page) -> Unit) {
+private fun Home(editor: Editor, selected: Boolean, enabled: Boolean, modifier: Modifier, scroll: ScrollState, found: (SettingHit) -> Unit, open: (Page) -> Unit) {
     val c = MaterialTheme.colorScheme
     val ctx = editor.ctx
-    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+    Column(modifier.fillMaxWidth().verticalScroll(scroll).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Image(painterResource(R.drawable.neki),null,Modifier.size(46.dp))
-            Text("Neki", Modifier.weight(1f).padding(start = 10.dp),
+            Text("Neki", Modifier.weight(1f).padding(start = 10.dp).horizontalScroll(rememberScrollState()),maxLines = 1,
                 style = MaterialTheme.typography.headlineLarge,fontWeight = FontWeight.Bold)
             SearchSettings(found)
             VersionBadge()
@@ -267,40 +276,20 @@ private fun Home(editor: Editor, selected: Boolean, enabled: Boolean, modifier: 
             }
             TestEditor()
         }
-        Text("Моя клавиатура",style = MaterialTheme.typography.titleLarge,fontWeight = FontWeight.SemiBold)
+        SectionTitle("Моя клавиатура")
+        StudioEntry(open)
+        Column(Modifier.clip(MaterialTheme.shapes.extraLarge),verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            SettingRow(Page.SPEED.title,Page.SPEED.icon,editor.p.profile().title) { open(Page.SPEED) }
+        }
         val groups = listOf(
-            listOf(Page.COLORS,Page.KEYS,Page.FONTS,Page.PRESS,Page.THEMES,Page.SPEED),
-            listOf(Page.INPUT,Page.WORDS,Page.TOOLS,Page.LANGUAGES),
-            listOf(Page.BACKUP,Page.DIAGNOSTICS)
+            "Набор текста" to listOf(Page.INPUT,Page.WORDS,Page.LANGUAGES,Page.TOOLS),
+            "Данные и поддержка" to listOf(Page.BACKUP,Page.DIAGNOSTICS)
         )
-        groups.forEachIndexed { group, pages ->
-            if (group > 0) SectionTitle(if (group == 1) "Набор текста" else "Данные и поддержка")
-            Column(Modifier.clip(RoundedCornerShape(28.dp)),verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                for (pair in pages.chunked(2)) {
-                    Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                        pair.forEach { section ->
-                            val featured = section == Page.COLORS || section == Page.THEMES
-                            Surface(onClick = { open(section) },modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (featured) c.secondaryContainer else c.surfaceContainerHigh) {
-                                Column(Modifier.padding(12.dp),verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Box(Modifier.size(38.dp).background(
-                                            if (featured) c.secondary else c.primaryContainer,
-                                            RoundedCornerShape(if (featured) 50 else 14)),
-                                            contentAlignment = Alignment.Center) {
-                                            Glyph(section.icon,color = if (featured) c.onSecondary else c.onPrimaryContainer)
-                                        }
-                                        Spacer(Modifier.weight(1f))
-                                        Glyph(R.drawable.ic_chevron,color = c.onSurfaceVariant)
-                                    }
-                                    Text(section.title,style = MaterialTheme.typography.titleMedium,fontWeight = FontWeight.Bold)
-                                    Text(if (section == Page.SPEED) editor.p.profile().title else section.subtitle,
-                                        color = c.onSurfaceVariant,style = MaterialTheme.typography.bodySmall)
-                                }
-                            }
-                        }
-                    }
+        for ((title,sections) in groups) {
+            SectionTitle(title)
+            Column(Modifier.clip(MaterialTheme.shapes.extraLarge),verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                sections.forEach { section ->
+                    SettingRow(section.title,section.icon,section.subtitle) { open(section) }
                 }
             }
         }
@@ -314,6 +303,52 @@ private fun Home(editor: Editor, selected: Boolean, enabled: Boolean, modifier: 
         editor.DesignRow()
         OutlinedButton({ ctx.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) },
             Modifier.fillMaxWidth()) { Text("Системные настройки клавиатур") }
+    }
+}
+
+@Composable
+internal fun PreviewToggle(shown: Boolean,click: () -> Unit) {
+    FilledTonalIconToggleButton(checked = shown,onCheckedChange = { click() }) {
+        Glyph(R.drawable.ic_keyboard,if (shown) "Свернуть предпросмотр" else "Показать предпросмотр")
+    }
+}
+
+@Composable
+private fun StudioEntry(open: (Page) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Column(Modifier.clip(MaterialTheme.shapes.extraLarge),verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Surface(onClick = { open(Page.COLORS) },color = c.primaryContainer,shape = MaterialTheme.shapes.extraSmall) {
+            Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.size(44.dp).background(c.primary,RoundedCornerShape(18.dp,8.dp,18.dp,8.dp)),
+                    contentAlignment = Alignment.Center) { Glyph(R.drawable.ic_palette,color = c.onPrimary) }
+                Column(Modifier.weight(1f)) {
+                    Text("Студия тем",style = MaterialTheme.typography.titleLarge)
+                    Text("Оформление",style = MaterialTheme.typography.bodyMedium)
+                }
+                Glyph(R.drawable.ic_chevron)
+            }
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val columns = if (maxWidth < lineSpace(MaterialTheme.typography.labelLarge)*12) 1 else 2
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                for (pair in Page.entries.filter { it.preview && it != Page.COLORS }.chunked(columns)) {
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        pair.forEach { tab ->
+                            val source = remember { MutableInteractionSource() }
+                            Surface(onClick = { open(tab) },modifier = Modifier.weight(1f).fillMaxHeight().respond(source),
+                                shape = MaterialTheme.shapes.extraSmall,color = c.secondaryContainer,interactionSource = source) {
+                                Row(Modifier.padding(horizontal = 12.dp,vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Glyph(tab.icon)
+                                    Text(tab.title,style = MaterialTheme.typography.labelLarge)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

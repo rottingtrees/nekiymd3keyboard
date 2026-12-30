@@ -179,16 +179,11 @@ internal fun SearchSettings(open: (SettingHit) -> Unit) {
             }
             if (results.isEmpty()) Text("Ничего не найдено. Попробуйте другое название.")
             key(query) {
-                LazyColumn(Modifier.heightIn(max = 380.dp)) {
+                LazyColumn(Modifier.heightIn(max = 380.dp),verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     items(results) { hit ->
-                        Row(Modifier.fillMaxWidth().clickable { visible = false; open(hit) }.padding(vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Glyph(hit.page.icon,color = MaterialTheme.colorScheme.primary)
-                            Column(Modifier.padding(start = 12.dp)) {
-                                Text(hit.title,style = MaterialTheme.typography.titleSmall)
-                                if (hit.anchor.isNotEmpty()) Text(hit.page.title,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,style = MaterialTheme.typography.bodySmall)
-                            }
+                        SettingRow(hit.title,hit.page.icon,hit.page.title.takeIf { hit.anchor.isNotEmpty() }) {
+                            visible = false
+                            open(hit)
                         }
                     }
                 }

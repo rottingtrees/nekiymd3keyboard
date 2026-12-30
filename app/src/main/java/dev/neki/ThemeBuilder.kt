@@ -68,6 +68,7 @@ internal fun ThemeBuilder(active: Editor,reveal: ThemeReveal,close: () -> Unit) 
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var part by rememberSaveable { mutableStateOf(PaintPart.KEY) }
     var typing by rememberSaveable { mutableStateOf(false) }
+    var preview by rememberSaveable { mutableStateOf(true) }
     var before by remember { mutableStateOf(false) }
     var discard by rememberSaveable { mutableStateOf(false) }
     val dirty = original != current
@@ -91,15 +92,16 @@ internal fun ThemeBuilder(active: Editor,reveal: ThemeReveal,close: () -> Unit) 
                         Glyph(R.drawable.ic_redo,"Вернуть правку")
                     }
                     Spacer(Modifier.weight(1f))
+                    PreviewToggle(preview) { preview = !preview }
                     SaveThemeButton(editor)
                 }
                 val look = if (before) active.p else editor.draft
-                NekiTheme(look) {
+                if (preview && maxHeight > 225.dp) NekiTheme(look) {
                     LivePreview(look,previewHeight,if (tab == 0 && !before && !typing) ({ selected -> part = selected }) else null)
                 }
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).horizontalScroll(rememberScrollState()),verticalAlignment = Alignment.CenterVertically) {
                     FilterChip(before,{ before = !before },{ Text(if (before) "До · вернуть эскиз" else "Сравнить") })
-                    if (tab == 0 && !before) {
+                    if (preview && tab == 0 && !before) {
                         IconToggleButton(checked = typing,onCheckedChange = { typing = it }) {
                             Glyph(R.drawable.ic_keyboard,if (typing) "Выбирать цвета" else "Пробный набор")
                         }
@@ -153,7 +155,7 @@ private fun Editor.PaintControls(part: PaintPart,select: (PaintPart) -> Unit) {
             })
         }
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.horizontalScroll(rememberScrollState()),verticalAlignment = Alignment.CenterVertically) {
         FilledTonalButton({ exact = true }) { Text("#%06X".format(color.toArgb() and 0xffffff)) }
         TextButton({ change { remove(part.key) } },enabled = p[part.key] != null) { Text("Авто") }
         TextButton({ select(if (part == PaintPart.ACTION) PaintPart.SYMBOL else PaintPart.INK) }) {
@@ -184,12 +186,12 @@ private fun Editor.PaintControls(part: PaintPart,select: (PaintPart) -> Unit) {
         listOf("Красный","Зелёный","Синий").forEachIndexed { i,name ->
             val value = rgbChannel(rgb,i)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(name,Modifier.width(82.dp),style = MaterialTheme.typography.labelMedium)
+                Text(name,Modifier.width(lineSpace(MaterialTheme.typography.labelMedium)*5),style = MaterialTheme.typography.labelMedium)
                 Slider(value.toFloat(),{ raw ->
                     rgb = withChannel(rgb,i,raw.roundToInt()) or 0xff000000.toInt()
                     draft = p.toMutablePreferences().apply { this[part.key] = rgb }
                 },Modifier.weight(1f),valueRange = 0f..255f,onValueChangeFinished = { save(part.key,rgb) })
-                Text(value.toString(),Modifier.width(32.dp),style = MaterialTheme.typography.labelMedium)
+                Text(value.toString(),Modifier.width(lineSpace(MaterialTheme.typography.labelMedium)*2),style = MaterialTheme.typography.labelMedium)
             }
         }
     }
@@ -234,7 +236,7 @@ private fun Editor.MixThemes(original: Preferences) {
             Surface(onClick = { change { borrow(look,section) } },shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,modifier = Modifier.width(184.dp)) {
                 Column(Modifier.padding(8.dp)) {
-                    NekiTheme(look) { ThemeMiniature(look) }
+                    if (preview && maxHeight > 225.dp) NekiTheme(look) { ThemeMiniature(look) }
                     Text(name,Modifier.padding(6.dp),maxLines = 1)
                 }
             }

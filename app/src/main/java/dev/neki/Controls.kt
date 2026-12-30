@@ -1,6 +1,10 @@
 package dev.neki
 
 import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.datastore.preferences.core.edit
@@ -108,25 +112,52 @@ private fun PreviewBoard(p: androidx.datastore.preferences.core.Preferences,pick
 }
 
 @Composable
-private fun ActionShapes(selected: Int?, radius: Int, symbol: String, inherit: Int? = null, choose: (Int?) -> Unit) {
+private fun ShapeGrid(ids: List<Int>,selected: Int?,symbol: String,action: Boolean,
+    outline: (Int) -> Shape,choose: (Int) -> Unit) {
     val c = MaterialTheme.colorScheme
-    val offset = if (inherit == null) 0 else 1
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        items(actionShapeNames.size + offset) { index ->
-            val id = (index-offset).takeIf { it >= 0 }
-            val shape = remember(id,inherit,radius) {
-                actionKeyOutline(id ?: inherit ?: 0) ?: RoundedCornerShape(radius)
-            }
-            Surface(onClick = { choose(id) },modifier = Modifier.width(84.dp),
-                color = if (id == selected) c.primaryContainer else c.surfaceVariant,
-                shape = RoundedCornerShape(18.dp)) {
-                Column(Modifier.padding(vertical = 9.dp),horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Box(Modifier.size(60.dp,36.dp).background(c.primary,shape),contentAlignment = Alignment.Center) {
-                        Text(symbol,color = c.onPrimary)
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val unit = lineSpace(MaterialTheme.typography.labelSmall)
+        val columns = (maxWidth / maxOf(if (action) 82.dp else 72.dp,unit*4.4f)).toInt().coerceIn(2,8)
+        val capacity = columns*2
+        val visible = if (expanded) ids else ids.take(capacity).let { first ->
+            if (selected in ids && selected !in first) first.dropLast(1) + requireNotNull(selected) else first
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.clip(MaterialTheme.shapes.extraLarge),verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                visible.chunked(columns).forEach { row ->
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        row.forEach { id ->
+                            val picked = id == selected
+                            val interaction = remember(id) { MutableInteractionSource() }
+                            Surface(selected = picked,onClick = { choose(id) },
+                                modifier = Modifier.weight(1f).fillMaxHeight().respond(interaction),
+                                shape = MaterialTheme.shapes.extraSmall,interactionSource = interaction,
+                                color = uiColor(if (picked) c.primaryContainer else c.surfaceContainerHigh),
+                                border = if (picked) BorderStroke(2.dp,c.primary) else null) {
+                                Column(Modifier.padding(horizontal = 2.dp,vertical = 7.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    val clear = !action && id == 3
+                                    val face = outline(id)
+                                    Box(Modifier.size(if (action) 56.dp else 34.dp,34.dp)
+                                        .background(if (clear) Color.Transparent else c.primary,face),
+                                        contentAlignment = Alignment.Center) {
+                                        Text(symbol,style = MaterialTheme.typography.labelLarge,color = if (clear) c.onSurface else c.onPrimary)
+                                    }
+                                    Text(when {
+                                        !action -> shapeNames[id]
+                                        id < 0 -> "Общая"
+                                        else -> actionShapeNames[id]
+                                    },style = MaterialTheme.typography.labelSmall,textAlign = TextAlign.Center)
+                                }
+                            }
+                        }
+                        repeat(columns-row.size) { Spacer(Modifier.weight(1f)) }
                     }
-                    Text(if (id == null) "Общая" else actionShapeNames[id],style = MaterialTheme.typography.labelSmall)
                 }
+            }
+            if (ids.size > capacity) TextButton({ expanded = !expanded },Modifier.fillMaxWidth()) {
+                Text(if (expanded) "Свернуть сетку" else "Все формы · ${ids.size}")
             }
         }
     }
@@ -137,23 +168,8 @@ fun Editor.KeyEditor() {
     SectionTitle("Форма")
     val chosen = p[shapeKey] ?: 0
     val c = MaterialTheme.colorScheme
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        items(shapeNames.size-2,key = { it },contentType = { "shape" }) { position ->
-            val i = if (position < CUSTOM_SHAPE) position else position+1
-            val label = shapeNames[i]
-            Surface(onClick = { save(shapeKey,i) }, modifier = Modifier.width(78.dp),
-                shape = RoundedCornerShape(18.dp), color = if (i == chosen) c.primaryContainer else c.surfaceVariant) {
-                Column(Modifier.padding(vertical = 10.dp),horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Box(Modifier.size(36.dp,42.dp).background(if (i == 3) Color.Transparent else c.primary,
-                        keyOutline(i,26)),contentAlignment = Alignment.Center) {
-                        Text("А",color = if (i == 3) c.onSurfaceVariant else c.onPrimary)
-                    }
-                    Text(label,style = MaterialTheme.typography.labelSmall)
-                }
-            }
-        }
-    }
+    val regular = remember { shapeNames.indices.filterNot { it == CUSTOM_SHAPE || it == POINT_SHAPE } }
+    ShapeGrid(regular,chosen,"А",false,{ keyOutline(it,p[radius] ?: 34) }) { save(shapeKey,it) }
     Group {
         Row(Modifier.horizontalScroll(rememberScrollState()),verticalAlignment = Alignment.CenterVertically) {
             FilterChip(chosen == CUSTOM_SHAPE,{ save(shapeKey,CUSTOM_SHAPE) },{ Text("Своя форма") })
@@ -214,16 +230,24 @@ fun Editor.KeyEditor() {
                 else -> (((p[radius] ?: 34) * 1.65f) + .5f).toInt().coerceAtMost(50)
             }
             val rounding = p[actionRadius] ?: defaultRadius
-            ActionShapes(common,rounding,"↑") { save(actionShapeKey,requireNotNull(it)) }
-            if (common == 0 || overrides.any { p[it] == 0 }) Slide("Скругление",actionRadius,defaultRadius,0..50,"%")
-            Slide("Непрозрачность",actionOpacity,p[keyOpacity] ?: 100,0..100,"%")
-            listOf("Пробел","Enter","Удаление").forEachIndexed { i,title ->
-                Text(title,style = MaterialTheme.typography.titleSmall)
-                val k = overrides[i]
-                ActionShapes(p[k],rounding,listOf("␣","↵","⌫")[i],common) { choice ->
-                    change { if (choice == null) remove(k) else this[k] = choice }
+            val hit = LocalSearch.current?.hit
+            var target by rememberSaveable { mutableIntStateOf(hit?.tab?.coerceIn(0,3) ?: 0) }
+            Options(listOf("Все","Пробел","Enter","Удаление"),target) { target = it }
+            val special = overrides.getOrNull(target-1)
+            val ids = remember(special) { (if (special == null) emptyList() else listOf(-1)) + actionShapeNames.indices }
+            val selected = if (special == null) common else p[special] ?: -1
+            key(target) {
+                ShapeGrid(ids,selected,listOf("↑","␣","↵","⌫")[target],true,{ id ->
+                    actionKeyOutline(if (id < 0) common else id) ?: RoundedCornerShape(rounding)
+                }) { choice ->
+                    change {
+                        if (special == null) this[actionShapeKey] = choice
+                        else if (choice < 0) remove(special) else this[special] = choice
+                    }
                 }
             }
+            if (common == 0 || overrides.any { p[it] == 0 }) Slide("Скругление",actionRadius,defaultRadius,0..50,"%")
+            Slide("Непрозрачность",actionOpacity,p[keyOpacity] ?: 100,0..100,"%")
             TextButton({ change { overrides.forEach { remove(it) }; remove(actionShapeKey); remove(actionRadius); remove(actionOpacity) } }) { Text("Автоматически") }
         }
     }
@@ -249,8 +273,10 @@ fun Editor.KeyEditor() {
 
 @Composable
 fun Editor.MotionEditor() {
+    SectionTitle("Частицы")
     ParticleEditor()
     PressEditor()
+    SectionTitle("Переходы")
     Group {
         Toggle("Переходы между панелями",panelMotion,true)
         Toggle("Перелистывание раскладок",pageMotion,true)
@@ -263,6 +289,7 @@ fun Editor.MotionEditor() {
         Toggle("Раскрытие темы",themeMotion,true)
     }
     Note("Общий переключатель приостанавливает движение клавиш, панелей и тем. Выбранные эффекты сохраняются.")
+    SectionTitle("Свет, звук и вибрация")
     Group {
         Toggle("Подсветка нажатия",pressLight,true)
         Toggle(11)

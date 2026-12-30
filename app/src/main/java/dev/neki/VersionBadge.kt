@@ -21,6 +21,7 @@ import kotlinx.coroutines.withContext
 import java.security.MessageDigest
 
 private val notes = listOf(
+    "2.5.11" to "Общая типографика и группы действий, быстрые переходы в Студии тем, сворачиваемый предпросмотр и выбор папки в буфере. В переводчике курсор и удаление учитывают составные символы.",
     "2.5.10" to "Независимый шрифт интерфейса, редактирование перевода с курсором, компактные фильтры символов и масштабирование подписей клавиш.",
     "2.5.9" to "Перевод над клавишами, общие коллекции эмодзи и символов, адаптивные подписи. Доступна сборка Online для ARM64.",
     "2.5.8" to "Диагностика загрузок ML Kit, повтор после ожидания и языковые пакеты в разделе «Ввод» версии Online.",
@@ -138,9 +139,14 @@ internal fun VersionBadge() {
             }
         } else Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SigningDetails()
-            notes.forEach { (version,description) ->
-                SectionTitle("Neki $version")
-                Text(description)
+            notes.forEachIndexed { index,(version,description) ->
+                Surface(shape = MaterialTheme.shapes.large,color = if (index == 0)
+                    MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Neki $version",style = MaterialTheme.typography.titleMedium)
+                        Text(description,style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
             }
         }
     },confirmButton = { TextButton({ opened = false }) { Text("Закрыть") } })

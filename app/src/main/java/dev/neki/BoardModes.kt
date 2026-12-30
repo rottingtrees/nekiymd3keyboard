@@ -59,7 +59,7 @@ internal fun Editor.ModeSettings() {
     SectionTitle("Размер и положение")
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val searchTab = LocalSearch.current?.hit?.tab
-    var wide by remember(landscape) { mutableStateOf(landscape || searchTab == 1) }
+    var wide by remember(landscape) { mutableStateOf(if (searchTab != null) searchTab == 1 else landscape) }
     Options(listOf("Вертикально","Горизонтально"),if (wide) 1 else 0) { wide = it == 1 }
     val keys = if (wide) landscapeMode else portraitMode
     Group {
@@ -163,7 +163,7 @@ internal fun TextTools(ime: Keyboard,area: Dp) {
                 shape = RoundedCornerShape(if (active) 50 else 30)) {
                 Box(Modifier.padding(horizontal = 4.dp),contentAlignment = Alignment.Center) {
                     Text(label,style = MaterialTheme.typography.labelMedium,
-                        fontSize = if (label.length == 1) 20.sp else 11.sp,textAlign = TextAlign.Center,maxLines = 2)
+                        fontSize = if (label.length == 1) 20.sp else MaterialTheme.typography.labelMedium.fontSize,textAlign = TextAlign.Center,maxLines = 2)
                 }
             }
         }

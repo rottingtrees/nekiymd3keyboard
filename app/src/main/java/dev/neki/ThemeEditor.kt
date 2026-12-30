@@ -191,7 +191,7 @@ fun Editor.ColorEditor(backgroundOnly: Boolean = false) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 pair.forEach { part ->
                     Surface(onClick = { editing = part },modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(18.dp),color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha=.56f)) {
+                        shape = MaterialTheme.shapes.medium,color = MaterialTheme.colorScheme.surfaceContainer) {
                         Row(Modifier.padding(10.dp),verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(26.dp).background(scheme.part(part),CircleShape)
                                 .border(1.dp,MaterialTheme.colorScheme.outline.copy(alpha=.42f),CircleShape))
@@ -280,7 +280,7 @@ fun SaveThemeButton(editor: Editor) {
     var saving by remember { mutableStateOf(false) }
     val title = name.trim()
     val close = { if (!saving) visible = false }
-    AlertDialog(onDismissRequest = close,title = {
+    NekiDialog(onDismissRequest = close,title = {
         Text(replace?.let { "Заменить «$it»?" } ?: "Новая тема")
     },text = {
         if (replace != null) Text("Прежнее оформление будет заменено текущим.")
@@ -361,7 +361,7 @@ fun Editor.SavedCards(manage: Boolean) {
     }
     if (items.isEmpty()) {
         if (manage) SectionTitle("Сохранённые темы")
-        if (manage) Note("Здесь появятся ваши темы. Нажмите «Сохранить» вверху и введите название.")
+        if (manage) Group { Note("Нажмите «Сохранить», чтобы добавить текущую тему.") }
         return
     }
     val current = remember(p) { ThemeFiles.snapshot(p) }
