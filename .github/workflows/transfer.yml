@@ -1,0 +1,35 @@
+name: Archive transfer for Neki 2.5.12
+on:
+  push:
+    branches: [archive-transfer/2.5.12]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  transfer:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir transfer
+          gh api repos/rottingtrees/nekiymd3keyboard/actions/artifacts/18278127557/zip > transfer/app-online.apk
+      - run: |
+          echo '53482f7f1dbbc49a49e10d6e8bcd7fc92d576b4567d97a11f03ab985cd0acd91  transfer/app-online.apk' | sha256sum -c -
+          split -b 26M transfer/app-online.apk online-
+      - uses: actions/upload-artifact@v7
+        with:
+          path: online-aa
+          archive: false
+          retention-days: 1
+      - uses: actions/upload-artifact@v7
+        with:
+          path: online-ab
+          archive: false
+          retention-days: 1
+      - uses: actions/upload-artifact@v7
+        with:
+          path: online-ac
+          archive: false
+          retention-days: 1
+
