@@ -196,10 +196,6 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,input: Strin
                 if (selected.isNullOrBlank()) notice = "Сначала выделите текст в приложении"
                 else { setInput(selected); notice = "" }
             }) { Text("Из выделения") }
-            if (result.isNotEmpty()) TextButton({
-                if (valid()) ime.getSystemService(android.content.ClipboardManager::class.java)
-                    ?.setPrimaryClip(android.content.ClipData.newPlainText("Перевод",result))
-            }) { Text("Копировать") }
             TextButton({
                 if (!valid()) return@TextButton
                 val intent = Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain")

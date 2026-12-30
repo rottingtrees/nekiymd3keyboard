@@ -95,9 +95,7 @@ private fun UnicodeHome(area: Dp,choose: (String) -> Unit) {
                 val gap = 4.dp.roundToPx()
                 ((constraints.maxHeight + gap)/(8/columns) - gap).toDp().coerceIn(35.dp,68.dp)
             }
-            val faceGrid = data.first().value in faces && data.all { it.value in faces }
-            val half = maxWidth.value / 2
-            LazyVerticalGrid(GridCells.Fixed(if (faceGrid) 2 else columns),horizontalArrangement = Arrangement.spacedBy(4.dp),
+            LazyVerticalGrid(GridCells.Fixed(columns),horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(quickGroups.keys.toList()) { title ->
                     val sample = quickGroups.getValue(title)
