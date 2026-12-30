@@ -63,7 +63,8 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
     var group by remember(ime.session) { mutableStateOf(UNICODE_HOME) }
     var cyrillic by remember(ime.session) { mutableStateOf(false) }
     var draft by remember(ime.session) { mutableStateOf<TemplateDraft?>(null) }
-    val toolScroll = rememberScrollState()
+    // Back from a sub-panel keeps the position. A new visit starts at the pinned tools.
+    val toolScroll = remember(ime.session,panel.isEmpty()) { ScrollState(0) }
     var translationPage by remember(ime.session,panel) { mutableStateOf<TranslationPage?>(null) }
     val editing = draft
     fun closePanel() { draft = null; query = ""; panel = "" }

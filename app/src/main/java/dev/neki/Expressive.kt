@@ -1,6 +1,7 @@
 package dev.neki
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -17,6 +18,7 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -70,21 +72,27 @@ internal fun Choices(labels: List<String>,selected: Int,icons: List<Int>? = null
         horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         labels.forEachIndexed { i,label ->
             val picked = i == selected
+            val full = icons == null || picked
+            val resize = if (icons == null || LocalUiMotion.current == 0) Modifier else
+                Modifier.animateContentSize(spring(.9f,1100f))
             val interaction = remember { MutableInteractionSource() }
             val observe = if (!picked) Modifier else Modifier.onPlaced {
                 val left = it.positionInParent().x.roundToInt()
                 bounds = left until left + it.size.width
             }
-            Surface(selected = picked,onClick = { choose(i) },
-                modifier = observe.semantics { role = Role.RadioButton }.respond(interaction),
+            Surface(checked = picked,onCheckedChange = { choose(i) },
+                modifier = observe.respond(interaction).then(resize).semantics {
+                    role = Role.RadioButton
+                    if (!full) contentDescription = label
+                },
                 shape = if (picked) RoundedCornerShape(20.dp) else connectedShape(i,labels.lastIndex),
                 color = uiColor(if (picked) c.primary else c.surfaceContainerHigh),
                 contentColor = if (picked) c.onPrimary else c.onSurface,
                 interactionSource = interaction) {
-                Row(Modifier.heightIn(min = 40.dp).padding(horizontal = 13.dp,vertical = 6.dp),
+                Row(Modifier.heightIn(min = 40.dp).padding(horizontal = if (icons == null) 13.dp else 9.dp,vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (icons != null) Glyph(icons[i])
-                    Text(label,style = MaterialTheme.typography.labelLarge,maxLines = 1)
+                    if (full) Text(label,style = MaterialTheme.typography.labelLarge,maxLines = 1)
                 }
             }
         }

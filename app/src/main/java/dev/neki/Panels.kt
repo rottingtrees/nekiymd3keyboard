@@ -104,13 +104,14 @@ private suspend fun filterClips(rows: List<ClipPreview>,request: ClipSearch,read
 @Composable
 private fun FolderPicker(folders: List<String>,current: String,chosen: String,select: (String) -> Unit,
     create: () -> Unit,cancel: () -> Unit,apply: () -> Unit) {
+    val pending = chosen.takeIf { it.isNotEmpty() && it !in folders }
     Column(Modifier.fillMaxSize().padding(horizontal = 6.dp),verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Сейчас · "+current.ifEmpty { "Без папки" },Modifier.weight(1f).horizontalScroll(rememberScrollState()),
                 style = MaterialTheme.typography.labelMedium,maxLines = 1)
             PanelIcon(R.drawable.ic_plus,"Новая папка",true,create)
         }
-        val choices = remember(folders,chosen) { (listOf(chosen,"") + folders).distinct() }
+        val choices = remember(folders,pending) { listOfNotNull(pending,"") + folders }
         LazyColumn(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(3.dp)) {
             items(choices,key = { it }) { name ->
                 PanelChip(name.ifEmpty { "Без папки" },Modifier.fillMaxWidth(),chosen == name) { select(name) }

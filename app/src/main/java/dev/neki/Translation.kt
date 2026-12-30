@@ -251,7 +251,7 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,page: Transl
             return@Column
         }
         if (page == TranslationPage.ENGINES) {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
+            Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 engines.forEach { option ->
                     PanelChip(option.title,Modifier.fillMaxWidth(),option == engine) {
                         engine = option
@@ -263,7 +263,7 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,page: Transl
             return@Column
         }
         if (page == TranslationPage.ACTIONS) {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
+            Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 if (compact && onlineBuild) {
                     PanelChip(engine.title,Modifier.fillMaxWidth()) { navigate(TranslationPage.ENGINES) }
                     if (manager != null) PanelChip("Пакеты",Modifier.fillMaxWidth()) { navigate(TranslationPage.PACKAGES) }

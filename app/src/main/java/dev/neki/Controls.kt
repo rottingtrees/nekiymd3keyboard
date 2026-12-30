@@ -172,9 +172,12 @@ fun Editor.KeyEditor() {
     val c = MaterialTheme.colorScheme
     val regular = remember { shapeNames.indices.filterNot { it == CUSTOM_SHAPE || it == POINT_SHAPE } }
     val editor = when (chosen) { CUSTOM_SHAPE -> 1; POINT_SHAPE -> 2; else -> 0 }
-    val searchShape = LocalSearch.current?.hit?.revealShape
-    var presets by rememberSaveable(chosen) { mutableStateOf(editor == 0 || searchShape in regular) }
+    val search = LocalSearch.current
+    val searchShape = remember(search) { search?.hit?.revealShape }
+    var openedFromSearch by rememberSaveable { mutableStateOf(searchShape in regular) }
+    var presets by rememberSaveable(chosen) { mutableStateOf(editor == 0 || openedFromSearch) }
     Options(listOf("Готовые","Своя форма","По точкам"),if (presets) 0 else editor) { tab ->
+        openedFromSearch = false
         presets = tab == 0
         if (tab != 0) save(shapeKey,if (tab == 1) CUSTOM_SHAPE else POINT_SHAPE)
     }

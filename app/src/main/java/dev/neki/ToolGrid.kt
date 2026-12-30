@@ -47,10 +47,11 @@ internal fun ToolGrid(area: Dp,scroll: ScrollState,order: String?,count: Int,sav
     val visible = remember(from,to,tools) { tools.moving(from,to) }
     BoxWithConstraints(Modifier.fillMaxWidth().height(area).padding(horizontal = 4.dp)) {
         val label = lineSpace(MaterialTheme.typography.labelSmall)
-        val slot = maxOf(72.dp,label*4.5f)
+        val slot = maxOf(74.dp,label*5f)
         val cols = (maxWidth/slot).toInt().coerceIn(2,8)
-        val topColumns = minOf(count,(maxWidth/maxOf(60.dp,label*3.7f)).toInt().coerceAtLeast(2))
-        val pinnedRows = (count+topColumns-1)/topColumns
+        val limit = (maxWidth/maxOf(68.dp,label*4.4f)).toInt().coerceAtLeast(2)
+        val pinnedRows = (count+limit-1)/limit
+        val topColumns = (count+pinnedRows-1)/pinnedRows
         val rest = tools.size-count
         val bottomColumns = if (rest <= cols*2 && rest > cols) (rest+1)/2 else cols
         val rows = pinnedRows + (rest+bottomColumns-1)/bottomColumns

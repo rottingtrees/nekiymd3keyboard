@@ -2141,7 +2141,19 @@ public final class KeyboardCheck extends Instrumentation {
             tap(center(waitFor("collapse",() -> described("Свернуть предпросмотр"))));
             waitFor("collapsed",() -> described("Показать предпросмотр"));
             capture("shapes",false);
-            tap(center(described("Показать предпросмотр")));
+            if (profile.equals("dark")) {
+                clickText("Своя форма");
+                waitFor("corner controls",() -> control("По рядам"));
+                clickText("По рядам");
+                capture("corner-group",false);
+                waitFor("active row group",() -> {
+                    AccessibilityNodeInfo option = control("По рядам");
+                    return option != null && (option.isChecked() || option.isSelected()) ? option : null;
+                });
+                tap(center(waitFor("restore shape",() -> described("Отменить изменение"))));
+                waitFor("preset gallery restored",() -> text("Все формы"));
+            }
+            tap(center(waitFor("expand",() -> described("Показать предпросмотр"))));
             waitFor("preview returned",() -> text("Нажмите любую букву"));
             launch();
             findSetting("размер текста интерфейса","Размер текста интерфейса");

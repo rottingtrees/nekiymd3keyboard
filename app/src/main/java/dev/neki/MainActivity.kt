@@ -164,8 +164,7 @@ private fun Studio(p: Preferences, selected: Boolean, enabled: Boolean) {
                 verticalAlignment = Alignment.CenterVertically) {
                 FilledTonalIconButton({ page = null }) { Glyph(R.drawable.ic_back,"Назад") }
                 Text(if (section.preview) "Студия тем" else section.title,
-                    Modifier.weight(1f).padding(start = 10.dp).horizontalScroll(rememberScrollState()),
-                    maxLines = 1,style = MaterialTheme.typography.titleLarge)
+                    Modifier.weight(1f).padding(start = 10.dp),style = MaterialTheme.typography.titleLarge)
                 if (section.preview) {
                     PreviewToggle(preview) { preview = !preview }
                     SaveThemeButton(editor)
