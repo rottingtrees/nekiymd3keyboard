@@ -8,6 +8,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import android.app.DownloadManager
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,13 +28,16 @@ internal class TranslationPackages(private val provider: ModelProvider,private v
     private val updates = MutableStateFlow(PackageState())
     val state = updates.asStateFlow()
 
+    private var transfer: Job? = null
     fun refresh() = start(null,false,true)
     fun download(code: String,wifi: Boolean) = start(code,true,wifi)
     fun remove(code: String) = start(code,false,true)
     fun cancel() {
         val current = updates.value
-        if (current.loading && current.busy != null)
-            updates.value = current.copy(cancelling = true,message = "Отмена. Если SDK завершит передачу, пакет будет удалён.")
+        if (current.loading && current.busy != null && !current.cancelling) {
+            updates.value = current.copy(cancelling = true,message = "Отмена загрузки…")
+            transfer?.cancel()
+        }
     }
 
     private fun start(code: String?,loading: Boolean,wifi: Boolean) {
@@ -49,13 +54,23 @@ internal class TranslationPackages(private val provider: ModelProvider,private v
                 var installed = withContext(Dispatchers.IO) { provider.installed() }
                 if (code != null) {
                     if (loading && code !in installed && !updates.value.cancelling) {
-                        withContext(Dispatchers.IO) { provider.download(code,wifi) }
-                        // The SDK Task exposes neither byte counts nor a cancellation token.
-                        // Honour a late cancellation without deleting a previously installed file.
-                        if (updates.value.cancelling) withContext(Dispatchers.IO) { provider.delete(code) }
+                        // Only remove a transfer we started for an absent model. ML Kit 17.0.3
+                        // cancels a pending download when that remote model is deleted.
+                        try {
+                            supervisorScope {
+                                val task = async(Dispatchers.IO) { provider.download(code,wifi) }
+                                transfer = task
+                                try { task.await() } catch (e: CancellationException) {
+                                    if (!updates.value.cancelling) throw e
+                                } finally { transfer = null }
+                            }
+                        } finally {
+                            if (updates.value.cancelling) withContext(Dispatchers.IO) { provider.delete(code) }
+                        }
                     } else if (!loading && code in installed) {
                         withContext(Dispatchers.IO) { provider.delete(code) }
                     }
+                    updates.value = updates.value.copy(loading = false,message = "Проверяем пакеты…")
                     installed = withContext(Dispatchers.IO) { provider.installed() }
                 }
                 updates.value = PackageState(installed,message = when {
@@ -78,6 +93,18 @@ internal val packages by lazy {
     modelProvider?.let { TranslationPackages(it,CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)) }
 }
 
+// Neki runs one language download at a time. Android scopes this query to
+// the calling app. Only read byte counters, never file names or URLs.
+private fun DownloadManager.fraction(): Float? {
+    val query = DownloadManager.Query().setFilterByStatus(DownloadManager.STATUS_RUNNING)
+    return this.query(query)?.use { cursor ->
+        if (cursor.count != 1 || !cursor.moveToFirst()) return@use null
+        val total = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+        val bytes = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+        if (total > 0 && bytes >= 0) (bytes.toFloat()/total).coerceIn(0f,1f) else null
+    }
+}
+
 @Composable
 internal fun PackageManagerPanel(manager: TranslationPackages,available: Set<String>,pair: Direction) {
     val status by manager.state.collectAsState()
@@ -88,10 +115,27 @@ internal fun PackageManagerPanel(manager: TranslationPackages,available: Set<Str
         (available - "en").sortedWith(compareBy<String> { it !in required }.thenBy { it !in status.installed }
             .thenBy { languageTitle(it) })
     }
+    val ctx = LocalContext.current
+    var progress by remember(status.busy) { mutableStateOf<Float?>(null) }
+    LaunchedEffect(status.loading,status.cancelling,status.busy) {
+        if (status.loading && !status.cancelling) {
+            val downloads = ctx.getSystemService(DownloadManager::class.java)
+            while (isActive) {
+                progress = withContext(Dispatchers.IO) {
+                    try { downloads?.fraction() } catch (_: RuntimeException) { null }
+                }
+                delay(500)
+            }
+        }
+    }
     Column(Modifier.fillMaxSize()) {
-        if (status.busy != null) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (status.busy != null) {
+            val part = progress
+            if (part == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+            else LinearProgressIndicator(progress = { part },modifier = Modifier.fillMaxWidth())
+        }
         if (status.message.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(status.message,Modifier.weight(1f),style = MaterialTheme.typography.labelSmall)
+            Text(progress?.takeIf { status.loading && !status.cancelling }?.let { "Загрузка · ${(it*100).toInt()}%" } ?: status.message,Modifier.weight(1f),style = MaterialTheme.typography.labelSmall)
             if (status.loading && !status.cancelling) PanelChip("Отмена",click = manager::cancel)
         }
         LazyColumn(Modifier.weight(1f)) {
@@ -100,7 +144,10 @@ internal fun PackageManagerPanel(manager: TranslationPackages,available: Set<Str
                     Text("≈30 МБ за язык · Wi-Fi",Modifier.weight(1f),style = MaterialTheme.typography.labelMedium)
                     Switch(wifi,{ wifi = it },enabled = status.busy == null)
                 }
-                Text("Скачано: ${status.installed.size}. Английский встроен.",style = MaterialTheme.typography.bodySmall)
+                Text("Английский встроен. Скачано: ${status.installed.size}",style = MaterialTheme.typography.bodySmall)
+                if (status.installed.isNotEmpty()) Text(status.installed.sorted().joinToString(transform = ::languageTitle),
+                    style = MaterialTheme.typography.labelMedium)
+                if (!wifi) Text("Разрешена мобильная сеть",style = MaterialTheme.typography.labelMedium)
             }
             items(choices,key = { it }) { code ->
                 val ready = code in status.installed

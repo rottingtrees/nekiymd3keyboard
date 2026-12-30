@@ -255,11 +255,13 @@ public final class KeyboardCheck extends Instrumentation {
             panelTap("Вставить перевод");
             expectEditor(copied);
         }
+        openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
         tool("Переводчик");
         panelTap("Пакеты");
         panelTap("Удалить ru");
         panelTap("Удалить пакет");
         boardControl("Скачать ru");
+        picture("deleted");
         panelTap("К переводчику");
         boardControl("Управление пакетами");
         openTypedField(android.text.InputType.TYPE_CLASS_TEXT,

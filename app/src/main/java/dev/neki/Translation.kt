@@ -211,12 +211,20 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,page: Transl
             if (manager != null) PanelChip("Пакеты") { stop(); navigate(TranslationPage.PACKAGES) }
         }
         if (job != null) LinearProgressIndicator(Modifier.fillMaxWidth())
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+        val scroll = rememberScrollState()
+        LaunchedEffect(result,notice,engine) { scroll.scrollTo(0) }
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)) {
             if (result.isNotEmpty()) {
                 Surface(Modifier.fillMaxWidth(),shape = RoundedCornerShape(14.dp),color = MaterialTheme.colorScheme.secondaryContainer) {
                     Column(Modifier.padding(8.dp)) {
                         Text(result)
-                        if (engine == Engine.ML) Text("Переведено с помощью Google Translate",style = MaterialTheme.typography.labelSmall)
+                        if (engine == Engine.ML) Text("Переведено с помощью Google Translate",
+                            Modifier.clickable {
+                                try {
+                                    ime.startActivity(Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://translate.google.com/"))
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                } catch (_: RuntimeException) { notice = "Не удалось открыть Google Translate" }
+                            }.padding(top = 5.dp),style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }

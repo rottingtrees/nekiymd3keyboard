@@ -360,12 +360,12 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                         "themes" -> PanelSurface(area) {
                             QuickThemes(ime,p,area,::closePanel)
                         }
-                        "translate" -> PanelSurface(area) {
+                        "translate" -> key(ime.session) { PanelSurface(area) {
                             TranslationPanel(ime,p,area,translationPage,{ translationPage = it },query,{ query = it },::startSearch) {
                                 query = ""
                                 panel = ""
                             }
-                        }
+                        } }
                         "edit" -> PanelSurface(area) {
                             TextTools(ime,area)
                         }
