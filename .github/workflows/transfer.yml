@@ -13,9 +13,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir transfer
-          gh api repos/rottingtrees/nekiymd3keyboard/actions/artifacts/18317110707/zip > transfer/app-online.apk
+          gh api repos/rottingtrees/nekiymd3keyboard/actions/artifacts/18316909278/zip > transfer/app-online.apk
       - run: |
-          echo 'b9e0b5fd6ff221ddf31fa07eced0287df5d4d7c447c14b7a71391c7ef61cf4b5  transfer/app-online.apk' | sha256sum -c -
+          echo '5b05597b771cb5d34442603b64d90262bfca0ed9270f8cb4ad4bd67ada4bae86  transfer/app-online.apk' | sha256sum -c -
           split -b 26M transfer/app-online.apk online-
       - uses: actions/upload-artifact@v7
         with:
