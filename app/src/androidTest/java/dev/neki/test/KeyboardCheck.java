@@ -2035,9 +2035,15 @@ public final class KeyboardCheck extends Instrumentation {
     }
 
     private void stableEmpty(String letter,String empty,String name) throws Exception {
-        for (int i=0;i<3;i++) panelTap(letter);
-        PointF initial = boardControl(empty);
+        // After one tap the field text equals the key label. Keep using the
+        // original physical key, not the first matching accessibility node.
         PointF key = boardControl(letter);
+        for (int i=0;i<3;i++) {
+            tap(key);
+            SystemClock.sleep(230);
+        }
+        boardControl(letter+letter+letter);
+        PointF initial = boardControl(empty);
         motionTap(name,key);
         for (int i=0;i<3;i++) {
             tap(key);
@@ -2695,7 +2701,15 @@ public final class KeyboardCheck extends Instrumentation {
             expectEditor(light ? "4 " : "2+2 ");
         }
         if (light) checkCopiedImages();
-        if (profile.equals("wide")) ui.setRotation(UiAutomation.ROTATION_UNFREEZE);
+        if (profile.equals("wide")) {
+            panelTap("Эмодзи");
+            PointF flower = boardControl("🌼");
+            SystemClock.sleep(450);
+            motionTap("emoji",flower);
+            expectEditor("🌼");
+            require(flower.equals(boardControl("🌼")),"Disabled motion changed the position of a recent");
+            ui.setRotation(UiAutomation.ROTATION_UNFREEZE);
+        }
     }
 
     private void runBurst(String mode) throws InterruptedException {
