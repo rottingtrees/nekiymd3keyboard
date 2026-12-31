@@ -248,7 +248,8 @@ private fun Results(data: List<Symbol>?,enabled: Boolean,height: Dp,columns: Int
             val cellHeight = panelRowHeight(maxHeight,if (live) 38.dp else 41.dp,35.dp)
             val faceGrid = data.first().value in faces && data.all { it.value in faces }
             val half = maxWidth.value / 2
-            LazyVerticalGrid(GridCells.Fixed(if (faceGrid) 2 else columns),state = state,horizontalArrangement = Arrangement.spacedBy(4.dp),
+            LazyVerticalGrid(GridCells.Fixed(if (faceGrid) 2 else columns),state = state,
+                modifier = Modifier.currentResults(enabled),horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(data.size,span = { GridItemSpan(if (data[it].value in faces && (!faceGrid || data[it].value.length * 15 + 8 > half)) maxLineSpan else 1) }) {
                     key(data[it].value) { Cell(data[it],cellHeight,insert,hold,enabled) }

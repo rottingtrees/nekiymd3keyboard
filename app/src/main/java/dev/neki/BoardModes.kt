@@ -20,6 +20,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 import androidx.datastore.preferences.core.*
@@ -165,6 +166,17 @@ internal fun TextTools(ime: Keyboard,area: Dp) {
         val header = lineSpace(heading)
         val gap = if (area < 220.dp) 2.dp else 3.dp
         val scale = maxOf(1f,lineSpace(label)/17.dp)
+        val measure = rememberTextMeasurer()
+        val density = LocalDensity.current
+        val cursorLabel = remember(label,measure,density) {
+            with(density) {
+                listOf("В начало","В конец","‹ слово","слово ›").maxOf {
+                    measure.measure(it,label,softWrap = false).size.width.toDp()
+                } + 6.dp
+            }
+        }
+        val cursorWidth = cursorLabel*2 + 34.dp*3 + 16.dp
+        val cursorWeight = cursorLabel / 34.dp
         val row = with(LocalDensity.current) {
             editRowPixels(constraints.maxHeight,wide,header.roundToPx(),gap.roundToPx(),
                 maxOf(32.dp,label.lineHeight.toDp()+6.dp).roundToPx(),maxOf(55.dp,label.lineHeight.toDp()+6.dp).roundToPx()).toDp()
@@ -185,43 +197,51 @@ internal fun TextTools(ime: Keyboard,area: Dp) {
             }
         }
         @Composable fun buttons(minWidth: Dp,content: @Composable RowScope.() -> Unit) {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                .width(maxOf(groupWidth,minWidth*scale)),horizontalArrangement = Arrangement.spacedBy(4.dp),content = content)
+            val bounds = if (minWidth <= groupWidth) Modifier.fillMaxWidth() else
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).width(minWidth)
+            Row(bounds,horizontalArrangement = Arrangement.spacedBy(4.dp),content = content)
         }
         @Composable fun cursor() {
             title("Курсор")
-            buttons(295.dp) {
+            buttons(cursorWidth) {
                 action("↶") { selecting = false; ime.editorAction(android.R.id.undo) }
-                action("В начало",1.7f) { ime.navigate(KeyEvent.KEYCODE_MOVE_HOME,selecting) }
+                action("В начало",cursorWeight) { ime.navigate(KeyEvent.KEYCODE_MOVE_HOME,selecting) }
                 action("↑") { ime.navigate(KeyEvent.KEYCODE_DPAD_UP,selecting) }
-                action("В конец",1.7f) { ime.navigate(KeyEvent.KEYCODE_MOVE_END,selecting) }
+                action("В конец",cursorWeight) { ime.navigate(KeyEvent.KEYCODE_MOVE_END,selecting) }
                 action("↷") { selecting = false; ime.editorAction(android.R.id.redo) }
             }
-            buttons(284.dp) {
-                action("‹ слово",1.6f) { ime.navigate(KeyEvent.KEYCODE_DPAD_LEFT,selecting,byWord = true) }
+            buttons(cursorWidth) {
+                action("‹ слово",cursorWeight) { ime.navigate(KeyEvent.KEYCODE_DPAD_LEFT,selecting,byWord = true) }
                 action("←") { ime.navigate(KeyEvent.KEYCODE_DPAD_LEFT,selecting) }
                 action("↓") { ime.navigate(KeyEvent.KEYCODE_DPAD_DOWN,selecting) }
                 action("→") { ime.navigate(KeyEvent.KEYCODE_DPAD_RIGHT,selecting) }
-                action("слово ›",1.6f) { ime.navigate(KeyEvent.KEYCODE_DPAD_RIGHT,selecting,byWord = true) }
+                action("слово ›",cursorWeight) { ime.navigate(KeyEvent.KEYCODE_DPAD_RIGHT,selecting,byWord = true) }
+            }
+        }
+        @Composable fun pairs(first: @Composable RowScope.() -> Unit,second: @Composable RowScope.() -> Unit) {
+            if (groupWidth >= 310.dp*scale) buttons(groupWidth) { first(); second() }
+            else {
+                buttons(182.dp*scale,first)
+                buttons(182.dp*scale,second)
             }
         }
         @Composable fun actions() {
             title(if (selecting) "Выделение включено" else "Выделение")
-            buttons(305.dp) {
+            pairs({
                 action("Выделять",1.25f,selecting) { selecting = !selecting }
-                if (ime.allowsTypingAssistance) {
-                    action("Слово") { selecting = false; ime.selectWord() }
-                    action("Строка") { selecting = false; ime.selectLine() }
-                }
+                if (ime.allowsTypingAssistance) action("Слово") { selecting = false; ime.selectWord() }
+            }, {
+                if (ime.allowsTypingAssistance) action("Строка") { selecting = false; ime.selectLine() }
                 action("Выбрать всё",1.55f) { selecting = false; ime.editorAction(android.R.id.selectAll) }
-            }
+            })
             title("Буфер обмена")
-            buttons(310.dp) {
+            pairs({
                 action("Копировать",1.2f) { selecting = false; ime.editorAction(android.R.id.copy) }
                 action("Вырезать") { selecting = false; ime.editorAction(android.R.id.cut) }
+            }, {
                 action("Вставить") { selecting = false; ime.editorAction(android.R.id.paste) }
                 action("Без стиля",1.1f) { selecting = false; ime.editorAction(android.R.id.pasteAsPlainText) }
-            }
+            })
         }
         val spacing = Arrangement.spacedBy(gap)
         if (wide) Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {

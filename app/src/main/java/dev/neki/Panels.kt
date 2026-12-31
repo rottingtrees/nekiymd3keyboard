@@ -319,7 +319,7 @@ internal fun Clips(ime: Keyboard, area: Dp, query: String, filters: ClipFilters,
                 val paste = { if (result.request == request.value) { if (photo) ime.insertImage(clip.image) else insert(clip.id) } }
                 val label = if (clip.screenshot) "Снимок экрана" else "Фото"
                 val bounds = if (live) Modifier.height(tile) else Modifier.fillMaxWidth().heightIn(min = 52.dp)
-                PanelTile(bounds.semantics { if (photo) contentDescription = label },
+                PanelTile(bounds.currentResults(current).semantics { if (photo) contentDescription = label },
                     paste,if (live) null else ({ filters.more = false; expanded = clip.id }),active = clip.pinned,enabled = current) {
                     if ((!live || area >= 64.dp) && (clip.favorite || clip.pinned || clip.folder.isNotEmpty())) {
                         Text(listOfNotNull(if (clip.pinned) "Закреплено" else null,if (clip.favorite) "★" else null,

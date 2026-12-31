@@ -15,6 +15,12 @@ import kotlin.math.roundToInt
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 
+// A disabled clickable still exposes its child text and old screen bounds
+// to accessibility. Keep the painted snapshot but retire those nodes while
+// the next query runs. Empty messages stay mounted and accessible throughout.
+internal fun Modifier.currentResults(ready: Boolean) =
+    if (ready) this else clearAndSetSemantics { }
+
 // Respect the custom key palette when it provides enough contrast for UI text.
 internal fun Color.readableOn(background: Color) =
     if (contrastRatio(luminance(),background.luminance()) >= 4.5f) this else background.ink()

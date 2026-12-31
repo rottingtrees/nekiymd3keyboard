@@ -312,7 +312,7 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,page: Transl
             }
             return@Column
         }
-        Row(Modifier.arrive(pair,18.dp,horizontal = true,initial = false),
+        Row(Modifier.arrive(pair,0.dp,zoom = true,initial = false),
             verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             PanelIcon(R.drawable.ic_back,if (typing) "Назад к панели" else exitLabel,click = back)
             if (available.isNotEmpty()) {
@@ -399,7 +399,7 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,page: Transl
                 Row(Modifier.padding(horizontal = 8.dp),verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).padding(vertical = 2.dp),verticalArrangement = Arrangement.Center) {
                         if (captions && result.isNotEmpty()) Text("Перевод",style = MaterialTheme.typography.labelSmall)
-                        Text(result.ifEmpty { hint },Modifier.fillMaxWidth().arrive(phase,9.dp,initial = false)
+                        Text(result.ifEmpty { hint },Modifier.fillMaxWidth().arrive(phase,0.dp,zoom = true,initial = false)
                             .verticalScroll(resultScroll),style = if (result.isEmpty()) MaterialTheme.typography.bodySmall else fieldStyle)
                     }
                     if (result.isNotEmpty()) {

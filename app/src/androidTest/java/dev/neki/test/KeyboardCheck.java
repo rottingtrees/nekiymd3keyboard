@@ -1039,6 +1039,9 @@ public final class KeyboardCheck extends Instrumentation {
         panelTap("К категориям");
         panelTap("Поиск Unicode");
         for (String letter : new String[]{"s","t","a","r"}) tap(boardControl(letter));
+        // Input injection is asynchronous. Match the last key in the query
+        // before requesting the target coordinates from the result grid.
+        boardControl("star");
         tap(boardControl("★"));
         expectEditor("←★");
         boardControl("English");
@@ -2002,8 +2005,12 @@ public final class KeyboardCheck extends Instrumentation {
     // Sample the compositor at the actual system speed. Buffer cropped frames
     // and record their timestamps before PNG compression (including slow CI hosts).
     private void motionTap(String name,PointF point) throws Exception {
+        motionTap(name,point,true);
+    }
+
+    private void motionTap(String name,PointF point,boolean ime) throws Exception {
         Rect r = new Rect();
-        waitFor("IME window",this::keyboard).getBoundsInScreen(r);
+        if (ime) waitFor("IME window",this::keyboard).getBoundsInScreen(r);
         List<android.graphics.Bitmap> frames = new ArrayList<>();
         List<Long> elapsed = new ArrayList<>();
         long start = 0;
@@ -2014,12 +2021,13 @@ public final class KeyboardCheck extends Instrumentation {
             }
             android.graphics.Bitmap screen = ui.takeScreenshot();
             long time = SystemClock.elapsedRealtime() - start;
+            if (!ime && screen != null) r.set(0,0,screen.getWidth(),screen.getHeight()/2);
             require(screen != null && r.intersect(0,0,screen.getWidth(),screen.getHeight()),"Missing display frame");
             android.graphics.Bitmap frame = android.graphics.Bitmap.createBitmap(screen,r.left,r.top,r.width(),r.height());
             frames.add(frame);
             elapsed.add(i == 0 ? -1L : time);
             if (frame != screen) screen.recycle();
-            if (i > 3 && (time > 800 || name.startsWith("empty-"))) break;
+            if (i > 3 && (time > 800 || name.startsWith("empty-") || profile.equals("wide"))) break;
             SystemClock.sleep(14);
         }
         java.io.File dir = new java.io.File(getTargetContext().getExternalFilesDir(null),"panel-shots");
@@ -2031,7 +2039,7 @@ public final class KeyboardCheck extends Instrumentation {
             }
             frames.get(i).recycle();
         }
-        saveFrame(name+"-end",true);
+        saveFrame(name+"-end",ime);
     }
 
     private void stableEmpty(String letter,String empty,String name) throws Exception {
@@ -2044,6 +2052,7 @@ public final class KeyboardCheck extends Instrumentation {
         }
         boardControl(letter+letter+letter);
         PointF initial = boardControl(empty);
+        SystemClock.sleep(300); // include a settled reference frame before the next keystroke
         motionTap(name,key);
         for (int i=0;i<3;i++) {
             tap(key);
@@ -2280,6 +2289,9 @@ public final class KeyboardCheck extends Instrumentation {
             return Math.abs(r.top-expanded.top) < 3 ? builder : null;
         });
         capture("restored",false);
+        motionTap("studio-palette",center(waitFor("palette",() -> control("Фисташка"))),false);
+        tap(center(waitFor("undo palette",() -> described("Отменить изменение"))));
+        SystemClock.sleep(950);
         symbolMotion();
     }
 
@@ -2576,6 +2588,15 @@ public final class KeyboardCheck extends Instrumentation {
                         boardControl("Выделение").y < boardControl("Буфер обмена").y &&
                         boardControl("Буфер обмена").y < boardControl("Без стиля").y,"Unreachable editing group");
             }
+            if (profile.equals("custom") && page[1].equals("edit")) {
+                refreshNodes();
+                AccessibilityNodeInfo list = find(keyboard(),n -> n.isScrollable() &&
+                        n.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD));
+                require(list != null && list.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD),"Scroll floating edit");
+                SystemClock.sleep(750);
+                boardControl("Без стиля");
+                picture("edit-bottom");
+            }
             if (light && page[1].equals("fonts")) {
                 panelTap("Кириллица");
                 picture("cyrillic");
@@ -2675,6 +2696,8 @@ public final class KeyboardCheck extends Instrumentation {
             refreshNodes();
             require(find(keyboard(),n -> "★".equals(String.valueOf(n.getText())) ||
                 "ZWJ".equals(String.valueOf(n.getText()))) == null,"Unicode items leaked into emoji history");
+            motionTap("emoji",boardControl("🌼"));
+            expectEditor("🌼");
         }
         if (!profile.equals("wide")) {
             openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);

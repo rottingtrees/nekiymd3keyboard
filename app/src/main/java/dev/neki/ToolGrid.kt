@@ -55,7 +55,7 @@ internal fun ToolGrid(area: Dp,oneHand: Boolean,floating: Boolean,scroll: Scroll
         fun Tool.caption() = if (this == Tool.CLIPS) "Буфер" else title
         val compact = oneHand || floating || area < 185.dp
         val icon = if (compact) (area.value / 11f).coerceIn(15f,18f) else 18f
-        val (cols,cell) = remember(board,oneHand,floating,compact,icon,style,density,measure,tools) {
+        val (cols,cells) = remember(board,oneHand,floating,compact,icon,style,density,measure,tools,count) {
             with(density) {
                 val preferred = when {
                     oneHand || floating -> 3
@@ -64,37 +64,46 @@ internal fun ToolGrid(area: Dp,oneHand: Boolean,floating: Boolean,scroll: Scroll
                 }
                 val columns = (board/maxOf(67.dp,style.lineHeight.toDp()*3.6f)).toInt().coerceIn(2,preferred)
                 val limits = Constraints(maxWidth = ((board / columns - 6.dp).roundToPx()).coerceAtLeast(1))
-                val textHeight = tools.maxOf { measure.measure(it.caption(),style,constraints = limits).size.height }.toDp()
-                columns to if (compact) maxOf(44.dp,textHeight + icon.dp + 7.dp)
-                    else maxOf(48.dp,textHeight + 25.dp)
+                val labels = tools.map { measure.measure(it.caption(),style,constraints = limits).size.height.toDp() }
+                val groups = labels.take(count).chunked(columns) + labels.drop(count).chunked(columns)
+                val regular = maxOf(48.dp,labels.max()+25.dp)
+                columns to groups.map { row ->
+                    if (compact) maxOf(42.dp,row.max()+icon.dp+7.dp) else regular
+                }
             }
         }
-        val topColumns = cols
-        val bottomColumns = cols
         val pinnedRows = (count+cols-1)/cols
-        val rows = pinnedRows + (tools.size-count+cols-1)/cols
         val header = lineSpace(MaterialTheme.typography.labelMedium)+2.dp
-        val boardWidth = maxWidth
-        fun width(i: Int) = boardWidth / if (i < count) topColumns else bottomColumns
-        fun left(i: Int) = width(i) * (if (i < count) i%topColumns else (i-count)%bottomColumns)
-        fun top(i: Int) = if (i < count) header + cell*(i/topColumns)
-            else header*2 + cell*(pinnedRows+(i-count)/bottomColumns)
-        // Keep the inset in scroll coordinates, outside the drag hit grid.
-        val inset = if (compact) 3.dp else 0.dp
-        LaunchedEffect(scroll,board,area,cell) {
-            val first = with(density) { (header + inset).roundToPx() }
-            if (compact && scroll.value in 1 until first + with(density) { cell.roundToPx() }) scroll.scrollTo(0)
+        val width = board / cols
+        val inset = if (compact) 1.dp else 0.dp
+        val offsets = remember(cells,header,pinnedRows) {
+            cells.runningFold(header) { y,h -> y+h }.mapIndexed { row,y -> if (row < pinnedRows) y else y+header }
         }
-        Box(Modifier.fillMaxWidth().verticalScroll(scroll).padding(vertical = inset)) {
-          Box(Modifier.fillMaxWidth().height(header*2 + cell*rows)
-            .pointerInput(order,count,topColumns,bottomColumns,cell) {
+        val other = offsets[pinnedRows]-header
+        fun row(i: Int) = if (i < count) i/cols else pinnedRows + (i-count)/cols
+        fun left(i: Int) = width * (if (i < count) i%cols else (i-count)%cols)
+        // At the scroll limit and on return from another panel, keep the
+        // first visible tile clear of the header. Do not snap during a drag.
+        val overflow = offsets.last()+inset*2-area
+        val stops = remember(offsets,other) { (listOf(0.dp,other)+offsets.dropLast(1)).sorted() }
+        val tail = if (compact && overflow > 0.dp)
+            (stops.firstOrNull { it >= overflow } ?: overflow)-overflow else 0.dp
+        LaunchedEffect(scroll,board,area,stops) {
+            if (compact && scroll.value > 0) {
+                val nearest = with(density) { stops.minBy { kotlin.math.abs(it.roundToPx()-scroll.value) }.roundToPx() }
+                scroll.scrollTo(nearest)
+            }
+        }
+        Box(Modifier.fillMaxWidth().verticalScroll(scroll).padding(top = inset,bottom = inset+tail)) {
+          Box(Modifier.fillMaxWidth().height(offsets.last())
+            .pointerInput(order,count,cols,offsets) {
                 fun index(pt: Offset): Int {
-                    val pin = pt.y < (header+cell*pinnedRows).toPx()
+                    val pin = pt.y < other.toPx()
                     val first = if (pin) 0 else count
-                    val n = if (pin) topColumns else bottomColumns
-                    val col = (pt.x/size.width*n).toInt().coerceIn(0,n-1)
-                    val row = ((pt.y-top(first).toPx())/cell.toPx()).toInt().coerceAtLeast(0)
-                    return (first+row*n+col).coerceAtMost(if (pin) count-1 else tools.lastIndex)
+                    val col = (pt.x/size.width*cols).toInt().coerceIn(0,cols-1)
+                    val line = offsets.indexOfLast { it.toPx() <= pt.y }
+                    val local = (line - if (pin) 0 else pinnedRows).coerceAtLeast(0)
+                    return (first+local*cols+col).coerceAtMost(if (pin) count-1 else tools.lastIndex)
                 }
                 var start = Offset.Zero
                 fun reset() { from = -1; to = -1; translation = Offset.Zero }
@@ -114,7 +123,7 @@ internal fun ToolGrid(area: Dp,oneHand: Boolean,floating: Boolean,scroll: Scroll
                 }
             }) {
             PanelSection("Закреплено",Modifier.height(header))
-            PanelSection("Остальные",Modifier.absoluteOffset(y = header+cell*pinnedRows).height(header))
+            PanelSection("Остальные",Modifier.absoluteOffset(y = other).height(header))
             visible.forEachIndexed { i,tool ->
                 val pinned = i < count
                 val moving = from >= 0 && i == to
@@ -122,8 +131,8 @@ internal fun ToolGrid(area: Dp,oneHand: Boolean,floating: Boolean,scroll: Scroll
                 val tint = if (pinned) colors.action else colors.key
                 val touch = remember(tool) { MutableInteractionSource() }
                 Surface(onClick = { if (from < 0) select(tool) },interactionSource = touch,
-                    modifier = Modifier.absoluteOffset(left(base),top(base))
-                        .size(width(base),cell).zIndex(if (moving) 1f else 0f).padding(2.dp).respond(touch)
+                    modifier = Modifier.absoluteOffset(left(base),offsets[row(base)])
+                        .size(width,cells[row(base)]).zIndex(if (moving) 1f else 0f).padding(2.dp).respond(touch)
                         .graphicsLayer {
                             if (moving) {
                                 translationX = translation.x
