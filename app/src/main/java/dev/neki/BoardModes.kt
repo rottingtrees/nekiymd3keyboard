@@ -154,6 +154,11 @@ internal fun editRowPixels(available: Int,wide: Boolean,header: Int,gap: Int,min
     return ((available - headers*header - (headers+rows-1)*gap)/rows).coerceIn(minimum,maximum)
 }
 
+// At the lower scroll stop the selection and clipboard groups share
+// the viewport. Sacrifice leading before shrinking targets or glyphs.
+internal fun editHeadingPixels(available: Int,row: Int,gap: Int,preferred: Int,minimum: Int): Int =
+    ((available - row*4 - gap*5)/2).coerceIn(minOf(minimum,preferred),preferred)
+
 @Composable
 internal fun TextTools(ime: Keyboard,area: Dp) {
     var selecting by remember { mutableStateOf(false) }
@@ -162,12 +167,20 @@ internal fun TextTools(ime: Keyboard,area: Dp) {
         val wide = maxWidth >= 690.dp && area < 218.dp
         val groupWidth = if (wide) (maxWidth-8.dp)/2 else maxWidth
         val label = if (groupWidth < 370.dp) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium
-        val heading = MaterialTheme.typography.labelSmall
-        val header = lineSpace(heading)
-        val gap = if (area < 220.dp) 2.dp else 3.dp
+        val titleStyle = MaterialTheme.typography.labelSmall
         val scale = maxOf(1f,lineSpace(label)/17.dp)
-        val measure = rememberTextMeasurer()
+        val paired = groupWidth < 310.dp*scale
+        val minimum = maxOf(32.dp,lineSpace(label)+6.dp)
+        val tight = paired && !wide && area < minimum*4 + lineSpace(titleStyle)*2 + 10.dp
+        val gap = if (tight) 1.dp else if (area < 220.dp) 2.dp else 3.dp
         val density = LocalDensity.current
+        val heading = if (!tight) titleStyle else with(density) {
+            val pixels = editHeadingPixels(constraints.maxHeight,minimum.roundToPx(),gap.roundToPx(),
+                titleStyle.lineHeight.toDp().roundToPx(),(titleStyle.fontSize*1.17f).toDp().roundToPx())
+            titleStyle.copy(lineHeight = pixels.toDp().toSp())
+        }
+        val header = lineSpace(heading)
+        val measure = rememberTextMeasurer()
         val cursorLabel = remember(label,measure,density) {
             with(density) {
                 listOf("В начало","В конец","‹ слово","слово ›").maxOf {
@@ -179,7 +192,7 @@ internal fun TextTools(ime: Keyboard,area: Dp) {
         val cursorWeight = cursorLabel / 34.dp
         val row = with(LocalDensity.current) {
             editRowPixels(constraints.maxHeight,wide,header.roundToPx(),gap.roundToPx(),
-                maxOf(32.dp,label.lineHeight.toDp()+6.dp).roundToPx(),maxOf(55.dp,label.lineHeight.toDp()+6.dp).roundToPx()).toDp()
+                minimum.roundToPx(),maxOf(55.dp,minimum).roundToPx()).toDp()
         }
         @Composable fun title(text: String) {
             Text(text,Modifier.height(header).padding(start = 5.dp),style = heading,
@@ -219,7 +232,7 @@ internal fun TextTools(ime: Keyboard,area: Dp) {
             }
         }
         @Composable fun pairs(first: @Composable RowScope.() -> Unit,second: @Composable RowScope.() -> Unit) {
-            if (groupWidth >= 310.dp*scale) buttons(groupWidth) { first(); second() }
+            if (!paired) buttons(groupWidth) { first(); second() }
             else {
                 buttons(182.dp*scale,first)
                 buttons(182.dp*scale,second)
