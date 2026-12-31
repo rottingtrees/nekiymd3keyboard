@@ -2,7 +2,7 @@ package dev.neki
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -91,7 +91,7 @@ fun keyboardColors(p: Preferences, c: ColorScheme): KeyColors {
         pick(PaintPart.ACTIVE, c.primary), pick(PaintPart.EDGE, ink.copy(alpha = .22f)))
 }
 
-val LocalKeyColors = staticCompositionLocalOf<KeyColors> { error("Missing keyboard colors") }
+val LocalKeyColors = compositionLocalOf<KeyColors> { error("Missing keyboard colors") }
 
 data class Design(
     val name: String, val dark: Boolean, val base: Long, val board: Long,

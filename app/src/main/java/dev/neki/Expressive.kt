@@ -5,7 +5,6 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,16 +32,6 @@ internal val LocalUiMotion = staticCompositionLocalOf { 0 }
 internal fun uiColor(target: Color): Color {
     val ms = LocalUiMotion.current
     return if (ms == 0) target else animateColorAsState(target,tween(ms),label = "selection").value
-}
-
-@Composable
-internal fun Modifier.respond(source: MutableInteractionSource): Modifier {
-    val ms = LocalUiMotion.current
-    if (ms == 0) return this
-    val pressed by source.collectIsPressedAsState()
-    val scale = animateFloatAsState(if (pressed) .95f else 1f,
-        spatial(ms,true),label = "press")
-    return graphicsLayer { scaleX = scale.value; scaleY = scale.value }
 }
 
 @Composable
@@ -91,7 +80,7 @@ internal fun Choices(labels: List<String>,selected: Int,icons: List<Int>? = null
                 },
                 shape = activeShape(picked,i,labels.lastIndex),
                 color = uiColor(if (picked) c.primary else c.surfaceContainerHigh),
-                contentColor = if (picked) c.onPrimary else c.onSurface,
+                contentColor = uiColor(if (picked) c.onPrimary else c.onSurface),
                 interactionSource = interaction) {
                 Row(Modifier.heightIn(min = 40.dp).padding(horizontal = inset,vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.Start) {
@@ -169,6 +158,17 @@ internal fun EmptyState(message: String,modifier: Modifier = Modifier) {
 
 @Composable
 internal fun LoadingState() {
-    if (LocalUiMotion.current == 0) Text("Загрузка…",style = MaterialTheme.typography.labelMedium)
-    else LinearProgressIndicator(Modifier.fillMaxWidth())
+    // Surface propagates its minimum height. Material sizes the round stroke
+    // from the measured height, so never pass a whole IME viewport to the bar.
+    Box(Modifier.fillMaxWidth(),contentAlignment = Alignment.Center) {
+        if (LocalUiMotion.current == 0) Text("Загрузка…",style = MaterialTheme.typography.labelMedium)
+        else LinearProgressIndicator(Modifier.fillMaxWidth().height(4.dp))
+    }
+}
+
+@Composable
+internal fun InitialLoad() {
+    var slow by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(220); slow = true }
+    if (slow) LoadingState()
 }

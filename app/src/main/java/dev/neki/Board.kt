@@ -2,11 +2,11 @@ package dev.neki
 
 import android.content.*
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -64,7 +64,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
     var cyrillic by remember(ime.session) { mutableStateOf(false) }
     var draft by remember(ime.session) { mutableStateOf<TemplateDraft?>(null) }
     // Back from a sub-panel keeps the position. A new visit starts at the pinned tools.
-    val toolScroll = remember(ime.session,panel.isEmpty()) { ScrollState(0) }
+    val toolScroll = remember(ime.session,panel.isEmpty(),mode) { ScrollState(0) }
     var translationPage by remember(ime.session,panel) { mutableStateOf<TranslationPage?>(null) }
     val editing = draft
     fun closePanel() { draft = null; query = ""; panel = "" }
@@ -125,27 +125,18 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
     fun upper() = layer == 0 && (shift > 0 ||
         (autoCaps && !suppressAuto && (if (translating) sentenceStart(original.before) else !search && ime.capitalize)))
     val panelMs = LocalUiMotion.current
-    val pageMs = p.pageDuration
+    val pageMs = if (panelMs > 0) p.pageDuration else 0
     val transition = p[transitionKey] ?: 0
-    var priorPanel by remember(ime.session) { mutableStateOf(panel) }
     var priorLanguage by remember(ime.session) { mutableStateOf(lang) }
     val shiftX = remember(ime.session) { Animatable(0f) }
-    val shiftY = remember(ime.session) { Animatable(0f) }
-    LaunchedEffect(panel, lang, ime.session, panelMs, pageMs) {
-        val opening = panel != priorPanel
-        val horizontal = when {
-            opening || pageMs == 0 -> 0f
-            lang != priorLanguage -> if (!lang.latin) -18f else 18f
-            else -> 0f
-        }
-        priorPanel = panel
-        priorLanguage = lang
-        shiftX.snapTo(0f)
-        shiftY.snapTo(0f)
-        if (panelMs > 0 && (opening || horizontal != 0f)) {
-            val axis = if (opening) shiftY else shiftX
-            axis.snapTo(if (!opening) horizontal else if (panel.isEmpty()) -10f else 14f)
-            axis.animateTo(0f,spatial(if (opening) panelMs else pageMs))
+    LaunchedEffect(lang,ime.session,pageMs) {
+        if (lang != priorLanguage && pageMs > 0) {
+            priorLanguage = lang
+            shiftX.snapTo(if (lang.latin) 18f else -18f)
+            shiftX.animateTo(0f,spatial(pageMs))
+        } else {
+            priorLanguage = lang
+            shiftX.snapTo(0f)
         }
     }
     val showDigits = if (wide) p[wideDigits] == true else p.enabled(2)
@@ -288,7 +279,10 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                     }
                 }
             }
-            Column(Modifier.fillMaxWidth(if (hand == 0) 1f else handFraction)) {
+            // The translator and symbols live above the regular rows. Animate their
+            // common parent, never a route keyed by text or search results.
+            Column(Modifier.fillMaxWidth(if (hand == 0) 1f else handFraction).clipToBounds()
+                .arrive(panel,if (panel.isEmpty()) (-16).dp else 19.dp,zoom = true,initial = false)) {
                 val activeStyle = style
                 if (symbols) key(ime.session,catalog) {
                     Characters(ime,p,barHeight,if (search) resultsHeight else size * rowCount,
@@ -364,10 +358,10 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                 val area = size * rowCount
                 Column(Modifier.fillMaxWidth().then(if (panelMs > 0) Modifier.graphicsLayer {
                     translationX = if (transition == 0) shiftX.value.dp.toPx() else 0f
-                    translationY = (shiftY.value + if (transition == 1) shiftX.value else 0f).dp.toPx()
+                    translationY = if (transition == 1) shiftX.value.dp.toPx() else 0f
                     scaleX = if (transition == 2) 1f - kotlin.math.abs(shiftX.value)*.009f else 1f
                     scaleY = scaleX
-                    alpha = 1f - (kotlin.math.abs(shiftX.value) + kotlin.math.abs(shiftY.value)) * .021f
+                    alpha = 1f - kotlin.math.abs(shiftX.value) * .021f
                 } else Modifier)) {
                     if (searchable) {
                         // Keep the same source, filters and insertion handlers when the keys appear.
@@ -395,7 +389,7 @@ private fun KeyboardBody(ime: Keyboard, p: Preferences, keys: BoardMode, mode: I
                             TextTools(ime,area)
                         }
                         "tools" -> PanelSurface(area) {
-                            ToolGrid(area,hand != 0,toolScroll,p[toolbarOrder],p[quickCount] ?: 5,{ ime.boardSetting(toolbarOrder,it) }) { tool ->
+                            ToolGrid(area,hand != 0,floating,toolScroll,p[toolbarOrder],p[quickCount] ?: 5,{ ime.boardSetting(toolbarOrder,it) }) { tool ->
                                 query = ""
                                 fromTools = true
                                 when (tool) {
@@ -634,9 +628,9 @@ private fun Toolbar(ime: Keyboard, barHeight: Dp, scale: Float, panel: String, h
                         active -> c.action
                         else -> lerp(c.board,ink,.09f)
                     }
-                    Surface(onClick = {
-                        select(id)
-                    }, modifier = Modifier.weight(1f).padding(2.dp),
+                    val touch = remember(id) { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                    Surface(onClick = { select(id) },interactionSource = touch,
+                        modifier = Modifier.weight(1f).padding(2.dp).respond(touch),
                         shape = RoundedCornerShape(if (active) 50 else 28),
                         color = fill,contentColor = if (active) c.symbol else ink.copy(alpha=.90f)) {
                         Box(Modifier.height(38.dp),contentAlignment = Alignment.Center) {

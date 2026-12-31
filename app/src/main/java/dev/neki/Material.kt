@@ -46,8 +46,10 @@ fun NekiTheme(p: Preferences, content: @Composable () -> Unit) {
             labelSmall = ui(base.labelSmall,12,16))
     }
     val target = nekiScheme(p)
-    val ms = if (android.animation.ValueAnimator.areAnimatorsEnabled()) p.panelDuration else 0
-    CompositionLocalProvider(LocalUiMotion provides ms,LocalTargetScheme provides target,LocalPaletteMotion provides p.animateTheme) {
+    val enabled = android.animation.ValueAnimator.areAnimatorsEnabled()
+    val ms = if (enabled) p.panelDuration else 0
+    val palette = if (enabled && p.animateTheme) ((p[pageTime] ?: 160)*2 + 60).coerceIn(240,550) else 0
+    CompositionLocalProvider(LocalUiMotion provides ms,LocalTargetScheme provides target,LocalPaletteMotion provides palette) {
         MaterialTheme(colorScheme = target.motionColors(),typography = typography,shapes = uiShapes,content = content)
     }
 }

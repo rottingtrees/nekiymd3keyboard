@@ -270,10 +270,10 @@ public final class KeyboardCheck extends Instrumentation {
                 panelTap("DeepL");
                 panelTap("Google ML Kit (офлайн)");
             }
-            if (english) panelTap("Сменить направление");
+            if (english) motionTap("direction",boardControl("Сменить направление"));
             panelTap("Из выделения");
             boardControl(selected);
-            if (english) panelTap("Перевести с Google");
+            if (english) motionTap("result",boardControl("Перевести с Google"));
             else {
                 panelTap("Редактировать оригинал");
                 tap(boardControl("Удалить"));
@@ -1999,6 +1999,92 @@ public final class KeyboardCheck extends Instrumentation {
         if (board != full) full.recycle();
     }
 
+    // Sample the compositor at the actual system speed. Buffer cropped frames
+    // and record their timestamps before PNG compression (including slow CI hosts).
+    private void motionTap(String name,PointF point) throws Exception {
+        Rect r = new Rect();
+        waitFor("IME window",this::keyboard).getBoundsInScreen(r);
+        List<android.graphics.Bitmap> frames = new ArrayList<>();
+        List<Long> elapsed = new ArrayList<>();
+        long start = 0;
+        for (int i = 0; i < 12; i++) {
+            if (i == 1) {
+                tap(point);
+                start = SystemClock.elapsedRealtime();
+            }
+            android.graphics.Bitmap screen = ui.takeScreenshot();
+            long time = SystemClock.elapsedRealtime() - start;
+            require(screen != null && r.intersect(0,0,screen.getWidth(),screen.getHeight()),"Missing display frame");
+            android.graphics.Bitmap frame = android.graphics.Bitmap.createBitmap(screen,r.left,r.top,r.width(),r.height());
+            frames.add(frame);
+            elapsed.add(i == 0 ? -1L : time);
+            if (frame != screen) screen.recycle();
+            if (i > 3 && time > 800) break;
+            SystemClock.sleep(14);
+        }
+        java.io.File dir = new java.io.File(getTargetContext().getExternalFilesDir(null),"panel-shots");
+        require(dir.isDirectory() || dir.mkdirs(),"Cannot write motion samples");
+        for (int i = 0; i < frames.size(); i++) {
+            String file = profile+"-"+name+"-"+String.format(Locale.ROOT,"%02d",i)+"-"+elapsed.get(i)+"ms.png";
+            try (java.io.FileOutputStream out = new java.io.FileOutputStream(new java.io.File(dir,file))) {
+                require(frames.get(i).compress(android.graphics.Bitmap.CompressFormat.PNG,100,out),"PNG");
+            }
+            frames.get(i).recycle();
+        }
+        saveFrame(name+"-end",true);
+    }
+
+    private void stableEmpty(String letter,String empty,String name) throws Exception {
+        for (int i=0;i<3;i++) panelTap(letter);
+        PointF initial = boardControl(empty);
+        PointF key = boardControl(letter);
+        motionTap(name,key);
+        for (int i=0;i<3;i++) {
+            tap(key);
+            refreshNodes();
+            AccessibilityNodeInfo message = find(keyboard(),n -> empty.equals(String.valueOf(n.getText())));
+            require(message != null && Math.abs(center(message).y-initial.y)<2,"Replaced empty state in "+name);
+            SystemClock.sleep(85);
+        }
+        require(Math.abs(boardControl(letter).y-key.y)<2,"Keyboard height changed in "+name);
+        panelTap("Очистить поиск");
+        checkQueryTarget();
+    }
+
+    private void symbolMotion() throws Exception {
+        symbolScenario = true;
+        openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
+        panelTap("Эмодзи");
+        String emoji = "👩🏽‍💻";
+        PointF first = boardControl("🌼");
+        PointF previous = boardControl(emoji);
+        require(previous.x > first.x,"Test requires a non-leading recent");
+        motionTap("emoji",previous);
+        expectEditor(emoji);
+        require(previous.equals(boardControl(emoji)),"Recent moved under the finger");
+        tap(previous);
+        expectEditor(emoji+emoji);
+        panelTap("Назад к вводу");
+        panelTap("Эмодзи");
+        require(first.equals(boardControl(emoji)),"Recent did not move on reopening");
+        openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
+        panelTap("Символы");
+        panelTap("Стрелки");
+        motionTap("unicode",boardControl("←"));
+        expectEditor("←");
+        openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
+        panelTap("Эмодзи");
+        panelTap("(^‿^)");
+        panelTap("Радость");
+        motionTap("kaomoji",boardControl("(◕‿◕)"));
+        expectEditor("(◕‿◕)");
+        openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
+        tool("Темы");
+        motionTap("palette",boardControl("Пульсар"));
+        boardControl("Русский");
+        checkQueryTarget();
+    }
+
     private void longTap(String title) {
         PointF at = boardControl(title);
         long down = SystemClock.uptimeMillis();
@@ -2033,7 +2119,10 @@ public final class KeyboardCheck extends Instrumentation {
             try { saveFrame("before-tools",false); }
             catch (Exception e) { throw new AssertionError(e); }
         }
-        panelTap(title);
+        if (title.equals("Переводчик") && (profile.equals("dark") || profile.equals("wide"))) {
+            try { motionTap("translation",boardControl(title)); }
+            catch (Exception e) { throw new AssertionError(e); }
+        } else panelTap(title);
     }
 
     private void checkQueryTarget() {
@@ -2160,7 +2249,7 @@ public final class KeyboardCheck extends Instrumentation {
         for (int i=0;i<10;i++) {
             android.graphics.Bitmap image = ui.takeScreenshot();
             if (image != null) sequence.add(image);
-            SystemClock.sleep(60);
+            SystemClock.sleep(12);
         }
         java.io.File dir = new java.io.File(getTargetContext().getExternalFilesDir(null),"panel-shots");
         for (int i=0;i<sequence.size();i++) {
@@ -2185,6 +2274,7 @@ public final class KeyboardCheck extends Instrumentation {
             return Math.abs(r.top-expanded.top) < 3 ? builder : null;
         });
         capture("restored",false);
+        symbolMotion();
     }
 
     private void panelGallery() throws Exception {
@@ -2240,10 +2330,8 @@ public final class KeyboardCheck extends Instrumentation {
         boardControl("ABC");
         picture("symbols-layout");
         panelTap("ABC");
-        panelTap("Инструменты");
-        if (light || profile.equals("dark")) {
-            for (int frame=0;frame<3;frame++) saveFrame("tools-open-"+frame,true);
-        }
+        motionTap("tools-open",boardControl("Инструменты"));
+        require(boardControl("Закреплено").y < boardControl("Буфер").y,"First tool row hidden behind header");
         picture("tools");
         panelTap("К буквам");
         panelTap("Эмодзи");
@@ -2291,8 +2379,7 @@ public final class KeyboardCheck extends Instrumentation {
             boardControl("(◕‿◕)");
             picture("kaomoji");
             panelTap("Поиск каомодзи");
-            panelTap("ц");
-            boardControl("Нет совпадений. Измените запрос или фильтр.");
+            stableEmpty("ц","Нет совпадений. Измените запрос или фильтр.","empty-kaomoji");
             panelTap("Закрыть поиск");
             panelTap("К категориям");
             panelTap("Отображение");
@@ -2318,6 +2405,7 @@ public final class KeyboardCheck extends Instrumentation {
             panelTap("К категориям");
             panelTap("К категориям");
             panelTap("Поиск эмодзи");
+            stableEmpty("ц","Нет совпадений. Измените запрос или фильтр.","empty-emoji");
             searchGesture("привет","Русский");
             for (String key : new String[]{"ц","в","е","т","о","к"}) panelTap(key);
             boardControl("🌸");
@@ -2396,6 +2484,7 @@ public final class KeyboardCheck extends Instrumentation {
             panelTap("Закрыть поиск");
             panelTap("К категориям");
             panelTap("Поиск Unicode");
+            stableEmpty("ц","Нет совпадений. Измените запрос или фильтр.","empty-unicode");
             panelTap("Сменить язык");
             searchGesture("hello","English");
             for (String key : new String[]{"s","t","a","r"}) panelTap(key);
@@ -2455,6 +2544,7 @@ public final class KeyboardCheck extends Instrumentation {
             panelTap("Ссылки");
             boardControl("https://example.org/neki");
             panelTap("Поиск в буфере");
+            stableEmpty("x","Совпадений нет","empty-clips");
             searchGesture("hello","English");
             float keyY = boardControl("English").y;
             for (String letter : new String[]{"n","e","k","i"}) panelTap(letter);
@@ -2474,6 +2564,11 @@ public final class KeyboardCheck extends Instrumentation {
         for (String[] page : pages) {
             tool(page[0]);
             picture(page[1]);
+            if ((light || profile.equals("dark")) && page[1].equals("edit")) {
+                require(boardControl("Курсор").y < boardControl("Выделение").y &&
+                        boardControl("Выделение").y < boardControl("Буфер обмена").y &&
+                        boardControl("Буфер обмена").y < boardControl("Без стиля").y,"Unreachable editing group");
+            }
             if (light && page[1].equals("fonts")) {
                 panelTap("Кириллица");
                 picture("cyrillic");

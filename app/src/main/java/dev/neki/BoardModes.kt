@@ -3,6 +3,8 @@ package dev.neki
 import android.content.res.Configuration
 import android.view.KeyEvent
 import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -144,6 +146,13 @@ internal fun BoardFrame(ime: Keyboard,p: Preferences,content: @Composable (Board
     }
 }
 
+// Round the headers and gaps independently, as Column does at layout time.
+internal fun editRowPixels(available: Int,wide: Boolean,header: Int,gap: Int,minimum: Int,maximum: Int): Int {
+    val rows = if (wide) 2 else 4
+    val headers = if (wide) 2 else 3
+    return ((available - headers*header - (headers+rows-1)*gap)/rows).coerceIn(minimum,maximum)
+}
+
 @Composable
 internal fun TextTools(ime: Keyboard,area: Dp) {
     var selecting by remember { mutableStateOf(false) }
@@ -151,31 +160,36 @@ internal fun TextTools(ime: Keyboard,area: Dp) {
     BoxWithConstraints(Modifier.fillMaxWidth().height(area).padding(horizontal = 4.dp)) {
         val wide = maxWidth >= 690.dp && area < 218.dp
         val groupWidth = if (wide) (maxWidth-8.dp)/2 else maxWidth
-        val labelHeight = lineSpace(MaterialTheme.typography.labelMedium)
-        val scale = maxOf(1f,labelHeight/17.dp)
-        val compact = groupWidth < 333.dp * scale
-        val row = maxOf(36.dp,labelHeight*2+2.dp,
-            if (wide) ((area-42.dp)/2).coerceAtMost(55.dp) else ((area-66.dp)/4).coerceAtMost(55.dp))
-        @Composable fun RowScope.action(label: String,weight: Float = 1f,active: Boolean = false,click: () -> Unit) {
-            val min = if (label.length == 1) 38.dp else (label.length*7+14).dp*scale
-            val place = if (compact) Modifier.widthIn(min = min)
-                else Modifier.weight(weight)
-            Surface(onClick = click,modifier = place.height(row),
+        val label = if (groupWidth < 370.dp) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium
+        val heading = MaterialTheme.typography.labelSmall
+        val header = lineSpace(heading) + 1.dp
+        val gap = if (area < 220.dp) 2.dp else 3.dp
+        val scale = maxOf(1f,lineSpace(label)/17.dp)
+        val row = with(LocalDensity.current) {
+            editRowPixels(constraints.maxHeight,wide,header.roundToPx(),gap.roundToPx(),
+                maxOf(32.dp,label.lineHeight.toDp()+6.dp).roundToPx(),maxOf(55.dp,label.lineHeight.toDp()+6.dp).roundToPx()).toDp()
+        }
+        @Composable fun title(text: String) {
+            Text(text,Modifier.height(header).padding(start = 5.dp),style = heading,
+                color = c.board.ink().copy(alpha = .82f),maxLines = 1)
+        }
+        @Composable fun RowScope.action(text: String,weight: Float = 1f,active: Boolean = false,click: () -> Unit) {
+            val touch = remember { MutableInteractionSource() }
+            Surface(onClick = click,interactionSource = touch,modifier = Modifier.weight(weight).height(row).respond(touch),
                 color = uiColor(if (active) c.enter else c.key),contentColor = if (active) c.enter.ink() else c.ink,
-                shape = RoundedCornerShape(if (active) 50 else 30)) {
-                Box(Modifier.padding(horizontal = 4.dp),contentAlignment = Alignment.Center) {
-                    Text(label,style = MaterialTheme.typography.labelMedium,
-                        fontSize = if (label.length == 1) 20.sp else MaterialTheme.typography.labelMedium.fontSize,textAlign = TextAlign.Center,maxLines = 2)
+                shape = activeShape(active)) {
+                Box(Modifier.padding(horizontal = 2.dp),contentAlignment = Alignment.Center) {
+                    Text(text,style = label,fontSize = if (text.length == 1) 20.sp else label.fontSize,
+                        textAlign = TextAlign.Center,maxLines = 1)
                 }
             }
         }
         @Composable fun buttons(minWidth: Dp,content: @Composable RowScope.() -> Unit) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                .then(if (compact) Modifier.widthIn(min = groupWidth) else Modifier.width(maxOf(groupWidth,minWidth*scale))),horizontalArrangement = Arrangement.spacedBy(4.dp,
-                    Alignment.CenterHorizontally),content = content)
+                .width(maxOf(groupWidth,minWidth*scale)),horizontalArrangement = Arrangement.spacedBy(4.dp),content = content)
         }
         @Composable fun cursor() {
-            PanelSection("Курсор")
+            title("Курсор")
             buttons(295.dp) {
                 action("↶") { selecting = false; ime.editorAction(android.R.id.undo) }
                 action("В начало",1.7f) { ime.navigate(KeyEvent.KEYCODE_MOVE_HOME,selecting) }
@@ -192,8 +206,8 @@ internal fun TextTools(ime: Keyboard,area: Dp) {
             }
         }
         @Composable fun actions() {
-            PanelSection(if (selecting) "Выделение включено" else "Выделение")
-            buttons(320.dp) {
+            title(if (selecting) "Выделение включено" else "Выделение")
+            buttons(305.dp) {
                 action("Выделять",1.25f,selecting) { selecting = !selecting }
                 if (ime.allowsTypingAssistance) {
                     action("Слово") { selecting = false; ime.selectWord() }
@@ -201,15 +215,15 @@ internal fun TextTools(ime: Keyboard,area: Dp) {
                 }
                 action("Выбрать всё",1.55f) { selecting = false; ime.editorAction(android.R.id.selectAll) }
             }
-            PanelSection("Буфер обмена")
-            buttons(332.dp) {
+            title("Буфер обмена")
+            buttons(310.dp) {
                 action("Копировать",1.2f) { selecting = false; ime.editorAction(android.R.id.copy) }
                 action("Вырезать") { selecting = false; ime.editorAction(android.R.id.cut) }
                 action("Вставить") { selecting = false; ime.editorAction(android.R.id.paste) }
                 action("Без стиля",1.1f) { selecting = false; ime.editorAction(android.R.id.pasteAsPlainText) }
             }
         }
-        val spacing = Arrangement.spacedBy(3.dp)
+        val spacing = Arrangement.spacedBy(gap)
         if (wide) Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement = spacing) { cursor() }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement = spacing) { actions() }

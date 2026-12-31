@@ -30,8 +30,9 @@ fun Editor.Gallery(choose: ((Look) -> Unit)? = null) {
             val scheme = designs[look.palette]
             val bg = Color(scheme.board)
             val action = Color(scheme.action)
-            Surface(onClick = { if (choose != null) choose(look) else applyTheme { applyLook(look) } },shape = RoundedCornerShape(22.dp),
-                color = bg,contentColor = bg.ink(),modifier = Modifier.width(156.dp)) {
+            val touch = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+            Surface(interactionSource = touch,onClick = { if (choose != null) choose(look) else applyTheme { applyLook(look) } },shape = RoundedCornerShape(22.dp),
+                color = bg,contentColor = bg.ink(),modifier = Modifier.width(156.dp).respond(touch)) {
                 Column(Modifier.background(Brush.linearGradient(listOf(bg,lerp(bg,action,look.gradient/100f))))
                     .padding(11.dp),verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(look.title,style = MaterialTheme.typography.titleMedium,maxLines = 1,
@@ -178,13 +179,13 @@ internal fun SearchSettings(open: (SettingHit) -> Unit) {
                 else searchSettings(query)
             }
             if (results.isEmpty()) Text("Ничего не найдено. Попробуйте другое название.")
-            key(query) {
-                LazyColumn(Modifier.heightIn(max = 380.dp),verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    items(results) { hit ->
-                        SettingRow(hit.title,hit.page.icon,hit.page.title.takeIf { hit.anchor.isNotEmpty() }) {
-                            visible = false
-                            open(hit)
-                        }
+            val resultsScroll = androidx.compose.foundation.lazy.rememberLazyListState()
+            LaunchedEffect(query) { if (resultsScroll.canScrollBackward) resultsScroll.scrollToItem(0) }
+            LazyColumn(Modifier.heightIn(max = 380.dp),state = resultsScroll,verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                items(results) { hit ->
+                    SettingRow(hit.title,hit.page.icon,hit.page.title.takeIf { hit.anchor.isNotEmpty() }) {
+                        visible = false
+                        open(hit)
                     }
                 }
             }

@@ -119,9 +119,11 @@ fun KeyHost(p: Preferences, session: Int = 0, modifier: Modifier = Modifier, con
     val face = rememberFace(family,weight)
     val small = p[smallFace]?.let { rememberFace(it,weight) } ?: face
     val scheme = LocalTargetScheme.current ?: MaterialTheme.colorScheme
-    val colors = remember(p,scheme) { keyboardColors(p,scheme) }.motionColors()
-    val style = remember(p,colors,face,small) { KeyStyle(p,colors,face,small) }
-    CompositionLocalProvider(LocalKeys provides host, LocalKeyStyle provides style, LocalKeyColors provides colors) {
+    val target = remember(p,scheme) { keyboardColors(p,scheme) }
+    val style = remember(p,target,face,small) { KeyStyle(p,target,face,small) }
+    val transition = keyTransition(p,style)
+    CompositionLocalProvider(LocalKeys provides host,LocalKeyStyle provides style,
+        LocalKeyTransition provides transition,LocalKeyColors provides target.motionColors()) {
         Box(modifier.fillMaxWidth().onPlaced { host.coordinates = it }) {
             content()
             if (p[glideEnabled] == true && host.showTrail) {

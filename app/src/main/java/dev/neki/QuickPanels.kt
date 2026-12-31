@@ -42,7 +42,7 @@ internal fun QuickMacros(ime: Keyboard,area: Dp,query: String,filter: String,
         val card = if (live) area else panelRowHeight(if (categories.isEmpty()) area else area-38.dp,90.dp,84.dp,5.dp)
         if (items.isEmpty() && !live) PanelChip("+ Создать шаблон",active = true) { edit(null) }
         else if (visible.isEmpty()) EmptyState("Нет совпадений")
-        else LazyVerticalGrid(GridCells.Adaptive(144.dp),verticalArrangement = Arrangement.spacedBy(5.dp),
+        else LazyVerticalGrid(GridCells.Adaptive(144.dp),modifier = Modifier.arrive(filter,horizontal = true,initial = false),verticalArrangement = Arrangement.spacedBy(5.dp),
             horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             items(visible,key = { it.command }) { macro ->
                 PanelTile(Modifier.heightIn(min = card),click = { if (ime.insertMacro(macro) && !live) close() },
@@ -66,7 +66,7 @@ internal fun DecorativePanel(area: Dp,query: String,cyrillic: Boolean,change: (B
         return
     }
     val styles = remember(russian) { writingStyles.indices.filter { !russian || usesCurrentLayout(it) } }
-    Column(Modifier.fillMaxWidth().height(area).padding(horizontal = 5.dp)) {
+    Column(Modifier.fillMaxWidth().height(area).padding(horizontal = 5.dp).arrive(cyrillic,horizontal = true,initial = false)) {
         if (!live) Row(Modifier.padding(bottom = 5.dp),horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             PanelChip("Латиница",Modifier.weight(1f),!cyrillic) { change(false) }
             PanelChip("Кириллица",Modifier.weight(1f),cyrillic) { change(true) }
@@ -129,7 +129,8 @@ internal fun QuickThemes(ime: Keyboard,p: Preferences,area: Dp,close: () -> Unit
 @Composable
 private fun QuickLook(label: String,theme: Preferences,current: Boolean,onClick: () -> Unit) {
     val c = keyboardColors(theme,MaterialTheme.colorScheme)
-    Surface(onClick = onClick,shape = RoundedCornerShape(16.dp),color = c.board,contentColor = c.board.ink()) {
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Surface(onClick = onClick,modifier = Modifier.respond(source),interactionSource = source,shape = RoundedCornerShape(16.dp),color = c.board,contentColor = c.board.ink()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(label,Modifier.weight(1f),maxLines = 1,overflow = TextOverflow.Ellipsis)

@@ -4,7 +4,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.view.MotionEvent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -48,14 +47,6 @@ import kotlinx.coroutines.*
 import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
-    var revealOrigin: Pair<Float,Float>? = null
-        private set
-
-    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_UP) revealOrigin = event.rawX to event.rawY
-        return super.dispatchTouchEvent(event)
-    }
-
     private var selected by mutableStateOf(false)
     private var enabled by mutableStateOf(false)
 
@@ -104,12 +95,10 @@ enum class Page(val title: String, val icon: Int, val subtitle: String, val prev
 }
 
 class Editor(val ctx: Context, val p: Preferences, val scope: CoroutineScope,
-             private val reveal: ThemeReveal,
              private val editDraft: ((MutablePreferences.() -> Unit) -> Unit)? = null) {
     fun applyTheme(block: MutablePreferences.() -> Unit) {
         val result = p.toMutablePreferences().apply(block)
         if (result == p) return
-        if (editDraft == null && p.animateTheme) reveal.capture((ctx as? MainActivity)?.revealOrigin)
         change(block)
     }
     var draft by mutableStateOf(p)
@@ -126,15 +115,9 @@ private fun Studio(p: Preferences, selected: Boolean, enabled: Boolean) {
     var page by rememberSaveable { mutableStateOf<Page?>(null) }
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val view = LocalView.current
-    val reveal = remember(view) { ThemeReveal(view) }
     val history = remember { ThemeHistory(p) }
-    DisposableEffect(reveal) { onDispose { reveal.clear() } }
-    LaunchedEffect(p) {
-        history.record(p)
-        reveal.play()
-    }
-    val editor = remember(p,ctx,reveal) { Editor(ctx,p,scope,reveal) }
+    LaunchedEffect(p) { history.record(p) }
+    val editor = remember(p,ctx) { Editor(ctx,p,scope) }
     var search by remember { mutableStateOf<SettingHit?>(null) }
     val section = page
     var navigated by remember { mutableStateOf(false) }
@@ -154,7 +137,7 @@ private fun Studio(p: Preferences, selected: Boolean, enabled: Boolean) {
     var preview by rememberSaveable { mutableStateOf(true) }
     val homeScroll = rememberScrollState()
     if (building) {
-        ThemeBuilder(editor,reveal) { building = false }
+        ThemeBuilder(editor) { building = false }
         return
     }
     BackHandler(section != null) { page = null }

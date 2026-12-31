@@ -52,14 +52,14 @@ private val draftSaver = Saver<ThemeHistory,String>(
 )
 
 @Composable
-internal fun ThemeBuilder(active: Editor,reveal: ThemeReveal,close: () -> Unit) {
+internal fun ThemeBuilder(active: Editor,close: () -> Unit) {
     val history = rememberSaveable(saver = draftSaver) { ThemeHistory(active.p) }
     val scope = rememberCoroutineScope()
     val original = remember(active.p) { ThemeFiles.snapshot(active.p) }
     val current = history.current
     val editor = remember(active,current) {
         val look = active.p.toMutablePreferences().apply { ThemeFiles.apply(this,current) }.toPreferences()
-        Editor(active.ctx,look,scope,reveal) { block ->
+        Editor(active.ctx,look,scope) { block ->
             history.record(history.current.toMutablePreferences().apply(block))
         }
     }
@@ -96,9 +96,9 @@ internal fun ThemeBuilder(active: Editor,reveal: ThemeReveal,close: () -> Unit) 
                     SaveThemeButton(editor)
                 }
                 val look = if (before) active.p else editor.draft
-                if (preview && previewHeight > 68.dp) NekiTheme(look) {
+                if (previewHeight > 68.dp) PreviewSpace(preview) { NekiTheme(look) {
                     LivePreview(look,previewHeight,if (tab == 0 && !before && !typing) ({ selected -> part = selected }) else null)
-                }
+                } }
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).horizontalScroll(rememberScrollState()),verticalAlignment = Alignment.CenterVertically) {
                     FilterChip(before,{ before = !before },{ Text(if (before) "До · вернуть эскиз" else "Сравнить") })
                     if (preview && tab == 0 && !before) {
@@ -117,7 +117,7 @@ internal fun ThemeBuilder(active: Editor,reveal: ThemeReveal,close: () -> Unit) 
                 } else {
                     Options(tabs,tab) { tab = it }
                     key(tab) {
-                        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(positions[tab])
+                        Column(Modifier.fillMaxWidth().weight(1f).arrive(tab,horizontal = true).verticalScroll(positions[tab])
                             .padding(horizontal = 16.dp,vertical = 8.dp),verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             with(editor) {
                                 when (tab) {
@@ -233,8 +233,9 @@ private fun Editor.MixThemes(original: Preferences) {
     Note("Коснитесь карточки, чтобы перенести выбранную часть в черновик.")
     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         items(sources) { (name,look) ->
-            Surface(onClick = { change { borrow(look,section) } },shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,modifier = Modifier.width(184.dp)) {
+            val touch = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+            Surface(interactionSource = touch,onClick = { change { borrow(look,section) } },shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,modifier = Modifier.width(184.dp).respond(touch)) {
                 Column(Modifier.padding(8.dp)) {
                     NekiTheme(look) { ThemeMiniature(look) }
                     Text(name,Modifier.padding(6.dp),maxLines = 1)

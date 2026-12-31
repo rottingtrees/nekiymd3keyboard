@@ -357,8 +357,9 @@ fun Editor.PerformancePage() {
     SectionTitle("Режим работы")
     Profile.entries.forEach { option ->
         val active = option == p.profile()
-        Surface(onClick = { save(powerMode,option.ordinal) },shape = RoundedCornerShape(24.dp),
-            color = if (active) c.primaryContainer else c.surfaceVariant.copy(alpha = .55f)) {
+        val touch = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+        Surface(interactionSource = touch,modifier = Modifier.respond(touch),onClick = { save(powerMode,option.ordinal) },shape = RoundedCornerShape(24.dp),
+            color = uiColor(if (active) c.primaryContainer else c.surfaceVariant.copy(alpha = .55f))) {
             Row(Modifier.searchAnchor(option.title).padding(16.dp),verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(option.title,style = MaterialTheme.typography.titleMedium,fontWeight = FontWeight.Bold)

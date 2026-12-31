@@ -39,7 +39,7 @@ internal fun visibleTools(order: String?) = toolSequence(order).filterNot { it =
 internal fun List<Tool>.toolbarValue() = (this + Tool.BOARD).distinct().encoded()
 
 @Composable
-internal fun ToolGrid(area: Dp,oneHand: Boolean,scroll: ScrollState,order: String?,count: Int,save: (String) -> Unit,select: (Tool) -> Unit) {
+internal fun ToolGrid(area: Dp,oneHand: Boolean,floating: Boolean,scroll: ScrollState,order: String?,count: Int,save: (String) -> Unit,select: (Tool) -> Unit) {
     val tools = remember(order) { visibleTools(order) }
     val colors = LocalKeyColors.current
     var from by remember(order) { mutableIntStateOf(-1) }
@@ -53,17 +53,20 @@ internal fun ToolGrid(area: Dp,oneHand: Boolean,scroll: ScrollState,order: Strin
         val density = LocalDensity.current
         val board = maxWidth
         fun Tool.caption() = if (this == Tool.CLIPS) "Буфер" else title
-        val (cols,cell) = remember(board,oneHand,style,density,measure,tools) {
+        val compact = oneHand || floating || area < 185.dp
+        val icon = if (compact) (area.value / 11f).coerceIn(15f,18f) else 18f
+        val (cols,cell) = remember(board,oneHand,floating,compact,icon,style,density,measure,tools) {
             with(density) {
                 val preferred = when {
-                    oneHand -> 3
+                    oneHand || floating -> 3
                     board >= 580.dp -> 6
                     else -> 4
                 }
                 val columns = (board/maxOf(67.dp,style.lineHeight.toDp()*3.6f)).toInt().coerceIn(2,preferred)
                 val limits = Constraints(maxWidth = ((board / columns - 6.dp).roundToPx()).coerceAtLeast(1))
                 val textHeight = tools.maxOf { measure.measure(it.caption(),style,constraints = limits).size.height }.toDp()
-                columns to maxOf(48.dp,textHeight + 25.dp)
+                columns to if (compact) maxOf(44.dp,textHeight + icon.dp + 7.dp)
+                    else maxOf(48.dp,textHeight + 25.dp)
             }
         }
         val topColumns = cols
@@ -76,7 +79,13 @@ internal fun ToolGrid(area: Dp,oneHand: Boolean,scroll: ScrollState,order: Strin
         fun left(i: Int) = width(i) * (if (i < count) i%topColumns else (i-count)%bottomColumns)
         fun top(i: Int) = if (i < count) header + cell*(i/topColumns)
             else header*2 + cell*(pinnedRows+(i-count)/bottomColumns)
-        Box(Modifier.fillMaxWidth().verticalScroll(scroll)) {
+        // Keep the inset in scroll coordinates, outside the drag hit grid.
+        val inset = if (compact) 3.dp else 0.dp
+        LaunchedEffect(scroll,board,area,cell) {
+            val first = with(density) { (header + inset).roundToPx() }
+            if (compact && scroll.value in 1 until first + with(density) { cell.roundToPx() }) scroll.scrollTo(0)
+        }
+        Box(Modifier.fillMaxWidth().verticalScroll(scroll).padding(vertical = inset)) {
           Box(Modifier.fillMaxWidth().height(header*2 + cell*rows)
             .pointerInput(order,count,topColumns,bottomColumns,cell) {
                 fun index(pt: Offset): Int {
@@ -125,7 +134,7 @@ internal fun ToolGrid(area: Dp,oneHand: Boolean,scroll: ScrollState,order: Strin
                         },shape = RoundedCornerShape(if (moving) 26.dp else 18.dp),
                     color = if (moving) colors.enter else tint,contentColor = if (moving) colors.enter.ink() else if (pinned) colors.symbol else colors.ink) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally,verticalArrangement = Arrangement.Center) {
-                        KeyLabel(tool.glyph,LocalContentColor.current,18.sp)
+                        KeyLabel(tool.glyph,LocalContentColor.current,icon.sp)
                         Text(tool.caption(),style = style,textAlign = TextAlign.Center)
                     }
                 }

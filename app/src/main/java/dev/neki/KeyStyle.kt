@@ -164,7 +164,18 @@ internal class KeyPress(private val scope: CoroutineScope, private val style: Ke
 @Composable
 internal fun KeyFace(label: String, alternatives: String, size: Dp, special: Boolean,
                      gesture: String, touch: KeyPress) {
-    val style = LocalKeyStyle.current
+    val change = LocalKeyTransition.current
+    if (change != null) {
+        PaintKey(label,alternatives,size,special,gesture,touch,change.previous,
+            Modifier.clearAndSetSemantics { }.graphicsLayer { alpha = 1f - change.fraction.value })
+    }
+    PaintKey(label,alternatives,size,special,gesture,touch,LocalKeyStyle.current,
+        if (change == null) Modifier else Modifier.graphicsLayer { alpha = change.fraction.value })
+}
+
+@Composable
+private fun PaintKey(label: String,alternatives: String,size: Dp,special: Boolean,gesture: String,
+                     touch: KeyPress,style: KeyStyle,modifier: Modifier) {
     val c = style.colors
     val accent = gesture == "enter" || label == "⬆" || label == "⇪"
     val faceColor = when {
@@ -189,7 +200,7 @@ internal fun KeyFace(label: String, alternatives: String, size: Dp, special: Boo
     val smallSize = minOf(style.smallSize,usable * .23f)
     val band = if (hintBand) smallSize + 3f else 0f
     val letterSize = minOf(style.size, ((usable - band - 3f) / (1.16f * fontScale)).coerceAtLeast(12f))
-    Box(Modifier.fillMaxSize().padding(if (compact) style.compactPads else style.pads)
+    Box(modifier.fillMaxSize().padding(if (compact) style.compactPads else style.pads)
         .then(if (style.depth > 0f || style.glow || style.wave != null) Modifier.graphicsLayer {
             val waveScale = style.wave?.scaleAt(touch.center,density) ?: 1f
             scaleX = touch.scale * waveScale
@@ -250,7 +261,19 @@ internal fun gradientBrush(base: Color, end: Color, degrees: Int?): Brush {
 @Composable
 fun BoardBackground(p: Preferences, modifier: Modifier = Modifier, animate: Boolean = true,
                     paused: State<Boolean>? = null, content: @Composable () -> Unit) {
-    val c = LocalKeyColors.current
+    val change = LocalKeyTransition.current
+    Box(modifier) {
+        BackgroundPaint(p,change?.target ?: LocalKeyColors.current,Modifier.matchParentSize(),animate,paused)
+        if (change != null) {
+            BackgroundPaint(change.look,change.previous.colors,
+                Modifier.matchParentSize().graphicsLayer { alpha = 1f - change.fraction.value },false,null)
+        }
+        content()
+    }
+}
+
+@Composable
+private fun BackgroundPaint(p: Preferences,c: KeyColors,modifier: Modifier,animate: Boolean,paused: State<Boolean>?) {
     val opacity = (p[boardOpacity] ?: 100) / 100f
     val id = p[picture]
     val ctx = LocalContext.current.applicationContext
@@ -287,6 +310,5 @@ fun BoardBackground(p: Preferences, modifier: Modifier = Modifier, animate: Bool
         if (animate && p[animations] != false && (p[backgroundMotion] ?: 0) != 0) {
             MovingBackground(p,opacity,Modifier.matchParentSize(),paused)
         }
-        content()
     }
 }

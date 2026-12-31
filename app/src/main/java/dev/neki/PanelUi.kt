@@ -55,7 +55,8 @@ internal fun PanelBar(height: Dp,title: String,back: () -> Unit,backLabel: Strin
                     style = MaterialTheme.typography.titleSmall,overflow = TextOverflow.Ellipsis)
             } else {
                 val c = LocalKeyColors.current
-                Surface(onClick = openSearch,modifier = Modifier.weight(1f).height(36.dp),
+                val source = remember { MutableInteractionSource() }
+                Surface(onClick = openSearch,interactionSource = source,modifier = Modifier.weight(1f).height(36.dp).respond(source),
                     shape = MaterialTheme.shapes.large,color = c.key,contentColor = c.ink.readableOn(c.key)) {
                     Row(Modifier.padding(horizontal = 8.dp),verticalAlignment = Alignment.CenterVertically) {
                         Glyph(if (editing) R.drawable.ic_edit else R.drawable.ic_search,searchLabel)
@@ -103,13 +104,13 @@ internal fun PanelChip(label: String,modifier: Modifier = Modifier,active: Boole
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun PanelTile(modifier: Modifier,click: () -> Unit,hold: (() -> Unit)? = null,
-                       active: Boolean = false,vertical: Dp = 5.dp,content: @Composable ColumnScope.() -> Unit) {
+                       active: Boolean = false,vertical: Dp = 5.dp,enabled: Boolean = true,content: @Composable ColumnScope.() -> Unit) {
     val c = LocalKeyColors.current
     val source = remember { MutableInteractionSource() }
     val color = uiColor(if (active) c.action else c.key)
     Surface(modifier.respond(source),shape = MaterialTheme.shapes.medium,color = color,
         contentColor = (if (active) c.symbol else c.ink).readableOn(color)) {
-        Column(Modifier.fillMaxSize().combinedClickable(interactionSource = source,indication = LocalIndication.current,
+        Column(Modifier.fillMaxSize().combinedClickable(enabled = enabled,interactionSource = source,indication = LocalIndication.current,
             onClick = click,onLongClick = hold)
             .padding(horizontal = 10.dp,vertical = vertical),verticalArrangement = Arrangement.Center,content = content)
     }

@@ -1,7 +1,6 @@
 package dev.neki
 
 import android.content.Context
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
@@ -9,8 +8,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.lerp
@@ -120,7 +117,8 @@ private fun UnicodeHome(area: Dp,choose: (String) -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(quickGroups.keys.toList()) { title ->
                     val sample = quickGroups.getValue(title)
-                    Surface(onClick = { choose(title) },modifier = Modifier.height(rowHeight).semantics { contentDescription = title },
+                    val touch = remember(title) { MutableInteractionSource() }
+                    Surface(onClick = { choose(title) },interactionSource = touch,modifier = Modifier.height(rowHeight).respond(touch).semantics { contentDescription = title },
                         color = c.key,contentColor = c.ink,shape = RoundedCornerShape(16.dp)) {
                         Row(Modifier.padding(horizontal = 5.dp),verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(minOf(rowHeight-5.dp,34.dp)).background(c.action,RoundedCornerShape(12.dp)),contentAlignment = Alignment.Center) {
@@ -140,12 +138,13 @@ private fun UnicodeHome(area: Dp,choose: (String) -> Unit) {
     }
 }
 
+private class SymbolPage(val request: Any,val items: List<Symbol>,val failed: Boolean)
 private data class Held(val symbol: Symbol,val anchor: Rect)
 private val checker by lazy { Paint().apply { textSize = 48f } }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Cell(item: Symbol,height: Dp,insert: (String) -> Unit,hold: (Held) -> Unit) {
+private fun Cell(item: Symbol,height: Dp,insert: (String) -> Unit,hold: (Held) -> Unit,enabled: Boolean = true) {
     val c = LocalKeyColors.current
     val face = item.value in faces
     val unicode = LocalUnicode.current
@@ -162,15 +161,12 @@ private fun Cell(item: Symbol,height: Dp,insert: (String) -> Unit,hold: (Held) -
     val font = if (small) 10.sp else if (face) 15.sp else minOf(26f,height.value*.66f).sp
     var anchor by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val touches = remember { MutableInteractionSource() }
-    val pressed by touches.collectIsPressedAsState()
-    val motion = LocalUiMotion.current
-    val scale = animateFloatAsState(if (pressed && motion > 0) .88f else 1f,spatial(motion,true),label = "symbol")
-    Box(Modifier.fillMaxWidth().height(height).graphicsLayer { scaleX = scale.value; scaleY = scale.value }.onPlaced { anchor = it }
-        .clip(RoundedCornerShape(12.dp)).background(c.key)
-        .combinedClickable(interactionSource = touches,indication = null,onClick = { insert(item.value) },onLongClick = {
+    Box(Modifier.fillMaxWidth().height(height).onPlaced { anchor = it }
+        .combinedClickable(enabled = enabled,interactionSource = touches,indication = null,
+            onClick = { insert(item.value) },onLongClick = {
             val pos = anchor?.takeIf { it.isAttached }?.boundsInRoot() ?: Rect.Zero
             hold(Held(item,pos))
-        }),contentAlignment = Alignment.Center) {
+        }).respond(touches,.20f,c.active).clip(RoundedCornerShape(12.dp)).background(c.key),contentAlignment = Alignment.Center) {
         Text(display,fontSize = font,lineHeight = font*1.12f,textAlign = TextAlign.Center,
             color = c.ink,maxLines = if (small) 2 else 1,softWrap = false)
     }
@@ -240,9 +236,9 @@ private fun EmojiFeed(sections: List<Section>,grid: LazyGridState,columns: Int,h
 }
 
 @Composable
-private fun Results(data: List<Symbol>?,height: Dp,columns: Int,live: Boolean,state: LazyGridState,
+private fun Results(data: List<Symbol>?,enabled: Boolean,height: Dp,columns: Int,live: Boolean,state: LazyGridState,
                     insert: (String) -> Unit,hold: (Held) -> Unit) {
-    if (data == null) LoadingState()
+    if (data == null) InitialLoad()
     else if (data.isEmpty()) EmptyState("Нет совпадений. Измените запрос или фильтр.")
     else {
         val label = live && height >= 90.dp
@@ -255,7 +251,7 @@ private fun Results(data: List<Symbol>?,height: Dp,columns: Int,live: Boolean,st
             LazyVerticalGrid(GridCells.Fixed(if (faceGrid) 2 else columns),state = state,horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(data.size,span = { GridItemSpan(if (data[it].value in faces && (!faceGrid || data[it].value.length * 15 + 8 > half)) maxLineSpan else 1) }) {
-                    Cell(data[it],cellHeight,insert,hold)
+                    key(data[it].value) { Cell(data[it],cellHeight,insert,hold,enabled) }
                 }
             }
         }
@@ -288,7 +284,7 @@ private fun BoxScope.ContextCard(held: Held,origin: Offset,catalog: Catalog,sets
     Layout(content = {
         Surface(shape = RoundedCornerShape(18.dp),color = lerp(c.board,c.board.ink(),.13f),
             contentColor = c.board.ink(),shadowElevation = 5.dp) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(5.dp),
+            Column(Modifier.arrive(expanded,8.dp,initial = false).verticalScroll(rememberScrollState()).padding(5.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(displaySymbol(item.value),Modifier.widthIn(max = 68.dp).padding(horizontal = 5.dp),fontSize = 20.sp,maxLines = 1)
@@ -375,7 +371,7 @@ private fun FilterStrip(filter: Boolean,toggle: () -> Unit,tone: Int? = null,set
 @Composable
 private fun Personal(emoji: Boolean,switch: (Boolean) -> Unit,index: EmojiIndex,sets: JSONObject,tone: Int,filter: Boolean,setTone: (Int) -> Unit,
     settings: Boolean,showSettings: () -> Unit,toggle: () -> Unit,choose: (String) -> Unit,create: () -> Unit) {
-    Column(Modifier.fillMaxSize(),verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.fillMaxSize().arrive(settings,8.dp,initial = false),verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             PanelChip("Эмодзи",Modifier.weight(1f),emoji) { switch(true) }
             PanelChip("Символы",Modifier.weight(1f),!emoji) { switch(false) }
@@ -434,12 +430,15 @@ private fun Blocks(blocks: BlockIndex,query: String,live: Boolean,extra: List<St
             horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             groups.forEach { category -> PanelChip(category,active = category == group) { change(category) } }
         }
-        key(group,query) {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        key(group) {
+            val state = androidx.compose.foundation.lazy.rememberLazyListState()
+            LaunchedEffect(query) { if (state.canScrollBackward) state.scrollToItem(0) }
+            LazyColumn(state = state,modifier = Modifier.arrive(group),verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (visible.isEmpty()) item { Text("Нет подходящих блоков") }
                 items(visible,key = { it.name }) { info ->
                     val c = LocalKeyColors.current
-                    Surface(onClick = { choose(info.name) },color = c.key,contentColor = c.ink,
+                    val touch = remember { MutableInteractionSource() }
+                    Surface(onClick = { choose(info.name) },modifier = Modifier.respond(touch),interactionSource = touch,color = c.key,contentColor = c.ink,
                         shape = RoundedCornerShape(14.dp)) {
                         Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp,vertical = 6.dp)) {
                             Text(info.title,style = MaterialTheme.typography.labelLarge)
@@ -506,7 +505,9 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,entryEmoji
             catch (_: Exception) { }
         }
     }
-    val history = remember(index,p[historyKey],p[symbolHistory],p[recent],ime.allowHistory) {
+    // The store is updated after each successful commit. Freeze the order
+    // for this visit, including when the user taps the same coordinate twice.
+    val history = remember(ime.session,index,historyKey,group == HISTORY,ime.allowHistory) {
         if (index == null || !ime.allowHistory) emptyList() else personalHistory(strings(p[historyKey]),
             strings(p[symbolHistory])+p[recent].orEmpty().split(" "),emoji,index)
     }
@@ -558,7 +559,7 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,entryEmoji
     // A lazy grid keeps its first visible key when rows are prepended. Resolve
     // recents before its first layout so it cannot anchor below the history row.
     val recentItems = if (!filter) history else {
-        val filtered = remember(index,ime.allowHistory) { mutableStateOf<List<Symbol>?>(null) }
+        val filtered = remember(index,history,ime.allowHistory) { mutableStateOf<List<Symbol>?>(null) }
         LaunchedEffect(filtered,history) {
             filtered.value = withContext(Dispatchers.Default) { history.available(true) }
         }
@@ -567,16 +568,24 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,entryEmoji
     val browse = group == home && !searching && !creating
     val showResults = !creating && !browse && group != BLOCKS && (searching || group != MINE)
     val scope = if (emoji && group == home) feedGroup ?: home else group
-    val data = remember(source,scope,query,tone,filter,subcategory,shortOnly,if (scope == HISTORY || live && query.isBlank()) history else null,
+    // An empty result is a committed page, not a new load. Tokens also
+    // distinguish A → B → A, including partial Unicode results.
+    val data = remember(source,scope,live,tone,filter,subcategory,shortOnly,history,
         if (scope == STARS) favorite else null,if (scope.startsWith("◆ ")) sets else null,showResults) {
-        mutableStateOf<List<Symbol>?>(null)
+        mutableStateOf<SymbolPage?>(null)
     }
-    var failed by remember(data) { mutableStateOf(false) }
-    LaunchedEffect(data) {
+    val request = remember(data,query) { Any() }
+    val latest by rememberUpdatedState(request)
+    val page = data.value
+    val failed = page?.failed == true
+    LaunchedEffect(request) {
+        fun publish(items: List<Symbol>,failed: Boolean = false) {
+            if (latest === request) data.value = SymbolPage(request,items,failed)
+        }
         if (source == null || !showResults) return@LaunchedEffect
         if (query.isNotBlank()) delay(65)
         try {
-            data.value = withContext(Dispatchers.Default) {
+            val matches = withContext(Dispatchers.Default) {
                 val block = blocks != null && scope in blocks.titles
                 val subset = when {
                     scope == HISTORY -> history
@@ -602,7 +611,7 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,entryEmoji
                         val allowed = subset?.mapTo(hashSetOf()) { it.value }
                         db.search(query,partial = {
                             val early = it.available(filter)
-                            if (early.isNotEmpty()) withContext(Dispatchers.Main) { data.value = early }
+                            if (early.isNotEmpty()) withContext(Dispatchers.Main) { publish(early) }
                         },emoji = source.index,accept = { value ->
                             when {
                                 block -> db.inBlock(scope,value)
@@ -614,10 +623,11 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,entryEmoji
                 }
                 list.available(filter)
             }
+            publish(matches)
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (_: Exception) {
-            failed = true
+            publish(emptyList(),true)
         }
     }
     val hint = when {
@@ -679,12 +689,12 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,entryEmoji
                         PanelIcon(R.drawable.ic_search,searchLabel) { settings = false; search() }
                     }
                 }
-                BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 5.dp).arrive(group to subcategory)) {
+                BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 5.dp).arrive(Triple(group,subcategory,emoji),horizontal = true,initial = false)) {
                     val columns = ((maxWidth.value+4)/47).toInt().coerceAtLeast(1)
                     val current = feed
                     val filtered = settings && !searching && !creating && group != MINE
                     val viewport = if (filtered) (maxHeight-43.dp).coerceAtLeast(1.dp) else maxHeight
-                    Column(Modifier.fillMaxSize(),verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Column(Modifier.fillMaxSize().arrive(filtered,7.dp,initial = false),verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         if (filtered) FilterStrip(filter,{ edit { this[supportedOnly] = !filter } },
                             tone.takeIf { emoji && group != KAOMOJI },{ edit { this[toneKey] = it } },
                             shortOnly.takeIf { group == KAOMOJI },{ shortOnly = it },{ settings = false })
@@ -702,7 +712,7 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,entryEmoji
                                 }
                             }
                             catalog?.isFailure == true || failed -> Text("Не удалось загрузить символы")
-                            source == null -> LoadingState()
+                            source == null -> InitialLoad()
                             browse && !emoji -> UnicodeHome(viewport,::open)
                             browse && current != null && recentItems != null -> {
                                 val sections = remember(current,recentItems,columns) {
@@ -711,7 +721,7 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,entryEmoji
                                 }
                                 EmojiFeed(sections,grid,columns,viewport,::insert,{ detail = it },::open,{ feedGroup = it },ime::backspace)
                             }
-                            browse -> LoadingState()
+                            browse -> InitialLoad()
                             !searching && group == MINE -> Personal(emoji,{ personalEmoji = it; settings = false },source.index,sets,tone,filter,
                                 { edit { this[toneKey] = it } },settings,{ settings = !settings },{ edit { this[supportedOnly] = !filter } },::open,::newCollection)
                             group == BLOCKS -> if (blocks != null) {
@@ -728,10 +738,15 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,entryEmoji
                                     }
                                 }
                                 Column(Modifier.weight(1f).fillMaxWidth().padding(vertical = if (live) 0.dp else 3.dp)) {
-                                    key(group,query,subcategory,filter) {
+                                    key(group,subcategory,filter) {
                                         val position = if (searching) rememberLazyGridState()
                                             else remember(group,subcategory) { savedGrids.getOrPut(group to subcategory) { LazyGridState() } }
-                                        Results(data.value,area,columns,live,position,::insert) { detail = it }
+                                        LaunchedEffect(page?.request,position) {
+                                            if (searching && page != null && position.canScrollBackward) position.scrollToItem(0)
+                                        }
+                                        Results(page?.items,page?.request === request,area,columns,live,position,
+                                            { if (page?.request === latest) insert(it) },
+                                            { if (page?.request === latest) detail = it })
                                     }
                                 }
 
@@ -750,7 +765,7 @@ internal fun Characters(ime: Keyboard,p: Preferences,bar: Dp,area: Dp,entryEmoji
                 exit = scaleOut(tween(ms/2),targetScale = .94f) + fadeOut(tween(ms/2))) {
               if (held != null && source != null) {
                 val value = held.symbol.value
-                overlay.ContextCard(held,origin,source,sets,value in favorite,filter,::insert,{ detail = null },star = {
+                overlay.ContextCard(held,origin,source,sets,value in favorite,filter,{ if (detail == held) insert(it) },{ detail = null },star = {
                     edit {
                         val old = this[favorites].orEmpty()
                         this[favorites] = if (value in old) old-value else old+value

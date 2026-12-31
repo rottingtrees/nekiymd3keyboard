@@ -191,7 +191,8 @@ fun Editor.ColorEditor(backgroundOnly: Boolean = false) {
         for (pair in PaintPart.entries.chunked(2)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 pair.forEach { part ->
-                    Surface(onClick = { editing = part },modifier = Modifier.weight(1f),
+                    val touch = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                    Surface(interactionSource = touch,onClick = { editing = part },modifier = Modifier.weight(1f).respond(touch),
                         shape = MaterialTheme.shapes.medium,color = MaterialTheme.colorScheme.surfaceContainer) {
                         Row(Modifier.padding(10.dp),verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(26.dp).background(scheme.part(part),CircleShape)

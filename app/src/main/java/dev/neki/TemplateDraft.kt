@@ -71,7 +71,7 @@ internal class TemplateDraft(private val original: Macro?,category: String) {
 @Composable
 internal fun TemplateFields(draft: TemplateDraft,text: String,cancel: () -> Unit,change: (String) -> Unit) {
     if (draft.discard) {
-        Row(Modifier.horizontalScroll(rememberScrollState()),verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).arrive(Unit),verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Text("Не сохранено")
             PanelChip("Продолжить") { draft.discard = false }
             PanelChip("Выйти") { cancel() }
@@ -82,13 +82,14 @@ internal fun TemplateFields(draft: TemplateDraft,text: String,cancel: () -> Unit
     LaunchedEffect(text,draft.field,scroll.maxValue) {
         scroll.scrollTo(if (draft.field == 2) scroll.maxValue else 0)
     }
-    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 5.dp)) {
+    Column(Modifier.fillMaxSize().arrive(draft,8.dp).verticalScroll(scroll).padding(horizontal = 5.dp)) {
         listOf("Название","Сокращение","Текст").forEachIndexed { i,title ->
             val active = draft.field == i
             val current = if (active) text + "│" else with(draft.value) { listOf(name,command,body)[i] }
             val colors = LocalKeyColors.current
-            Row(Modifier.fillMaxWidth().background(if (active) colors.action else colors.key)
-                .clickable { change(draft.select(i,text)) }.heightIn(min = 30.dp).padding(horizontal = 6.dp),
+            val touch = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+            Row(Modifier.fillMaxWidth().respond(touch).background(uiColor(if (active) colors.action else colors.key))
+                .clickable(touch,LocalIndication.current) { change(draft.select(i,text)) }.heightIn(min = 30.dp).padding(horizontal = 6.dp),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 val ink = if (active) colors.symbol else colors.ink
                 Text(title,Modifier.width(96.dp),color = ink,style = androidx.compose.material3.MaterialTheme.typography.labelSmall)

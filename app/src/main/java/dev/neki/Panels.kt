@@ -144,16 +144,18 @@ internal fun Clips(ime: Keyboard, area: Dp, query: String, filters: ClipFilters,
                 .flowOn(Dispatchers.IO)
         }.collectAsState(initial = null)
     }
-    // Old cards must not remain tappable while the new search is running.
-    val result = loaded?.takeIf { it.request == null || it.request == request.value }
+    // Only the first Room observation can be a loading screen. Keep the
+    // mounted grid (including an empty result) until mapLatest publishes.
+    val result = loaded
     if (result == null) {
-        LoadingState()
+        InitialLoad()
         return
     }
+    val current = result.request == request.value
     if (result.failed) { EmptyState("Не удалось загрузить буфер"); return }
     val folders = result.folders
     LaunchedEffect(filters.expanded,result) {
-        if (filters.expanded >= 0 && result.visible.none { it.clip.id == filters.expanded }) {
+        if (current && filters.expanded >= 0 && result.visible.none { it.clip.id == filters.expanded }) {
             filters.destination = null
             filters.expanded = -1
         }
@@ -167,7 +169,7 @@ internal fun Clips(ime: Keyboard, area: Dp, query: String, filters: ClipFilters,
         val session = ime.session
         scope.launch {
             val text = withContext(Dispatchers.Default) { dao.read(id)?.content() }
-            if (session == ime.session && ime.isInputViewShown && text != null) ime.send(text)
+            if (session == ime.session && ime.isInputViewShown && text != null && result.request == request.value) ime.send(text)
         }
     }
     val sessionId = ime.session
@@ -193,7 +195,7 @@ internal fun Clips(ime: Keyboard, area: Dp, query: String, filters: ClipFilters,
         expanded >= 0 -> 1
         else -> 0
     }
-    Column(Modifier.fillMaxWidth().height(area).arrive(layer,if (layer == 1) (-6).dp else 8.dp,layer > 1)) {
+    Column(Modifier.fillMaxWidth().height(area).arrive(layer to filters.more,if (layer == 1) (-8).dp else 10.dp,layer > 1,initial = false)) {
         if (confirm && !live) {
             Box(Modifier.fillMaxSize(),contentAlignment = Alignment.Center) {
               ElevatedCard(Modifier.widthIn(max = 330.dp).padding(5.dp)) {
@@ -220,7 +222,7 @@ internal fun Clips(ime: Keyboard, area: Dp, query: String, filters: ClipFilters,
         if (selected != null) {
             val clip = selected
             val photo = clip.image.isNotEmpty()
-            val paste = { if (photo) ime.insertImage(clip.image) else insert(clip.id) }
+            val paste = { if (result.request == request.value) { if (photo) ime.insertImage(clip.image) else insert(clip.id) } }
             val destination = filters.destination
             if (destination != null) {
                 FolderPicker(folders,clip.folder,destination,{ filters.destination = it },create,filters::back) {
@@ -301,7 +303,11 @@ internal fun Clips(ime: Keyboard, area: Dp, query: String, filters: ClipFilters,
 
         }
         val tile = (area-4.dp).coerceAtLeast(1.dp)
-        LazyVerticalStaggeredGrid(StaggeredGridCells.Fixed(2),modifier = Modifier.weight(1f).padding(horizontal = 5.dp,vertical = if (live) 2.dp else 5.dp),
+        val grid = rememberLazyStaggeredGridState()
+        LaunchedEffect(result.request) {
+            if (grid.firstVisibleItemIndex != 0 || grid.firstVisibleItemScrollOffset != 0) grid.scrollToItem(0)
+        }
+        LazyVerticalStaggeredGrid(StaggeredGridCells.Fixed(2),state = grid,modifier = Modifier.weight(1f).arrive(kind to folder,horizontal = true,initial = false).padding(horizontal = 5.dp,vertical = if (live) 2.dp else 5.dp),
             horizontalArrangement = Arrangement.spacedBy(5.dp),verticalItemSpacing = 5.dp) {
             if (!live && query.trim().lowercase() in listOf("мяу","meow")) item(span = StaggeredGridItemSpan.FullLine) { ClipboardCat() }
             else if (visible.isEmpty()) item(span = StaggeredGridItemSpan.FullLine) {
@@ -310,11 +316,11 @@ internal fun Clips(ime: Keyboard, area: Dp, query: String, filters: ClipFilters,
             }
             items(visible,key = { it.clip.id },contentType = { it.clip.image.isNotEmpty() }) { (clip,preview) ->
                 val photo = clip.image.isNotEmpty()
-                val paste = { if (photo) ime.insertImage(clip.image) else insert(clip.id) }
+                val paste = { if (result.request == request.value) { if (photo) ime.insertImage(clip.image) else insert(clip.id) } }
                 val label = if (clip.screenshot) "Снимок экрана" else "Фото"
                 val bounds = if (live) Modifier.height(tile) else Modifier.fillMaxWidth().heightIn(min = 52.dp)
                 PanelTile(bounds.semantics { if (photo) contentDescription = label },
-                    paste,if (live) null else ({ filters.more = false; expanded = clip.id }),active = clip.pinned) {
+                    paste,if (live) null else ({ filters.more = false; expanded = clip.id }),active = clip.pinned,enabled = current) {
                     if ((!live || area >= 64.dp) && (clip.favorite || clip.pinned || clip.folder.isNotEmpty())) {
                         Text(listOfNotNull(if (clip.pinned) "Закреплено" else null,if (clip.favorite) "★" else null,
                             clip.folder.takeIf { it.isNotEmpty() }).joinToString(" · "),

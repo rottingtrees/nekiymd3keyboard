@@ -111,8 +111,9 @@ fun Editor.FontsPage() {
                 val sample = if (id == "googlesansflex") "Aa" else "Яя"
                 val active = chosen == id
                 val colors = MaterialTheme.colorScheme
-                Surface(onClick = { save(target,id) },shape = RoundedCornerShape(18.dp),
-                    color = if (active) colors.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent) {
+                val touch = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                Surface(interactionSource = touch,modifier = Modifier.respond(touch),onClick = { save(target,id) },shape = RoundedCornerShape(18.dp),
+                    color = uiColor(if (active) colors.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp,vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Text(sample, Modifier.width(60.dp),fontFamily = rememberFace(id,500),

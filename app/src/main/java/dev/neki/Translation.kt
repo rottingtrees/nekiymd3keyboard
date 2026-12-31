@@ -233,7 +233,7 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,page: Transl
     BoxWithConstraints(Modifier.fillMaxWidth().height(area).padding(horizontal = 5.dp)) {
     val narrow = maxWidth < 120.dp + lineSpace(MaterialTheme.typography.labelMedium)*13
     fun language(code: String) = (if (narrow) code.uppercase() else languageTitle(code)) + "  ⌄"
-    Column(Modifier.fillMaxSize(),
+    Column(Modifier.fillMaxSize().arrive(page,if (page == null) (-14).dp else 14.dp,horizontal = true,initial = false),
         verticalArrangement = Arrangement.spacedBy(3.dp)) {
         if (page != null) {
             PanelBar(36.dp,when (page) {
@@ -312,7 +312,8 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,page: Transl
             }
             return@Column
         }
-        Row(verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.arrive(pair,18.dp,horizontal = true,initial = false),
+            verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             PanelIcon(R.drawable.ic_back,if (typing) "Назад к панели" else exitLabel,click = back)
             if (available.isNotEmpty()) {
                 PanelChip(language(pair.from),Modifier.weight(1f),description = languageTitle(pair.from)) { more(TranslationPage.SOURCE) }
@@ -328,8 +329,9 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,page: Transl
         Column(Modifier.weight(1f).then(overflow),verticalArrangement = Arrangement.spacedBy(3.dp)) {
             if (onlineBuild && !compact) Surface(shape = MaterialTheme.shapes.medium,
                 color = lerp(c.board,c.key,.65f),contentColor = ink) {
-                Row(Modifier.fillMaxWidth().height(engineHeight),verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f).fillMaxHeight().clickable { more(TranslationPage.ENGINES) }
+                Row(Modifier.fillMaxWidth().height(engineHeight).arrive(engine,8.dp,initial = false),verticalAlignment = Alignment.CenterVertically) {
+                    val engineTouch = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                    Box(Modifier.weight(1f).fillMaxHeight().respond(engineTouch).clickable(engineTouch,LocalIndication.current) { more(TranslationPage.ENGINES) }
                         .semantics { contentDescription = engine.title }.padding(horizontal = 10.dp),
                         contentAlignment = Alignment.CenterStart) {
                         Text(engine.title+"  ⌄",Modifier.horizontalScroll(rememberScrollState()),
@@ -337,7 +339,8 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,page: Transl
                     }
                     if (manager != null) {
                         VerticalDivider(Modifier.height(16.dp))
-                        Box(Modifier.fillMaxHeight().clickable { more(TranslationPage.PACKAGES) }.padding(horizontal = 12.dp),
+                        val packageTouch = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                        Box(Modifier.fillMaxHeight().respond(packageTouch).clickable(packageTouch,LocalIndication.current) { more(TranslationPage.PACKAGES) }.padding(horizontal = 12.dp),
                             contentAlignment = Alignment.Center) {
                             Text("Пакеты",style = MaterialTheme.typography.labelMedium)
                         }
@@ -384,15 +387,20 @@ internal fun TranslationPanel(ime: Keyboard,p: Preferences,area: Dp,page: Transl
                     }
                 }
             }
+            // Transition on semantic state, not on each character or partial model status.
+            val phase = when {
+                result.isNotEmpty() -> 3
+                notice.isNotEmpty() -> 2
+                job != null -> 1
+                else -> 0
+            }
             Surface(Modifier.fillMaxWidth().weight(1f),shape = RoundedCornerShape(7.dp,7.dp,18.dp,18.dp),
-                color = highlight,contentColor = highlight.ink()) {
+                color = uiColor(if (phase == 3) lerp(c.key,c.action,.48f) else highlight),contentColor = highlight.ink()) {
                 Row(Modifier.padding(horizontal = 8.dp),verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).padding(vertical = 2.dp),verticalArrangement = Arrangement.Center) {
                         if (captions && result.isNotEmpty()) Text("Перевод",style = MaterialTheme.typography.labelSmall)
-                        key(result,hint) {
-                            Text(result.ifEmpty { hint },Modifier.fillMaxWidth().verticalScroll(resultScroll),
-                                style = if (result.isEmpty()) MaterialTheme.typography.bodySmall else fieldStyle)
-                        }
+                        Text(result.ifEmpty { hint },Modifier.fillMaxWidth().arrive(phase,9.dp,initial = false)
+                            .verticalScroll(resultScroll),style = if (result.isEmpty()) MaterialTheme.typography.bodySmall else fieldStyle)
                     }
                     if (result.isNotEmpty()) {
                         if (typing || compact) PanelIcon(R.drawable.ic_done,"Вставить перевод",true,::insert)
