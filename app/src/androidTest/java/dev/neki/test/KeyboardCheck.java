@@ -215,9 +215,15 @@ public final class KeyboardCheck extends Instrumentation {
         findSetting("ml kit","Google ML Kit");
         clickText("Языковые пакеты");
         waitFor("model dialog",() -> text("Пакеты ML Kit"));
-        AccessibilityNodeInfo wifi = waitFor("Wi-Fi default",() -> described("Только Wi-Fi"));
-        require(wifi.isChecked(),"Expected Wi-Fi only");
-        require(wifi.performAction(AccessibilityNodeInfo.ACTION_CLICK),"Toggle Wi-Fi only");
+        // The dialog is visible while the initial ML Kit inventory still
+        // disables the switch. Wait for the ready state, then read a fresh node.
+        waitFor("Toggle Wi-Fi only after model refresh",() -> {
+            if (described("Скачать ru") == null) return null;
+            AccessibilityNodeInfo toggle = described("Только Wi-Fi");
+            if (toggle == null || !toggle.isEnabled() || !toggle.isClickable()) return null;
+            require(toggle.isChecked(),"Expected Wi-Fi only");
+            return toggle.performAction(AccessibilityNodeInfo.ACTION_CLICK) ? toggle : null;
+        });
         waitFor("unrestricted",() -> text("Neki разрешает мобильную сеть. Ограничения Android сохраняются."));
         tap(center(waitFor("Russian download",() -> described("Скачать ru"))));
         for (int i=0;i<180;i++) {
