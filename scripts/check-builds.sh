@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 if [[ ( ${CHECK_API:-} == 35 || ${CHECK_API:-} == 36 ) && ${CHECK_MLKIT:-} == true ]]; then
-    bash scripts/check-translation.sh
-    if [[ ${CHECK_FULL:-} != true ]]; then exit 0; fi
+    # A model download failure must still fail the job, but should not
+    # prevent offline panel checks from collecting their own evidence.
+    bash scripts/check-translation.sh || translation_failure=$?
+    if [[ ${CHECK_FULL:-} != true ]]; then exit "${translation_failure:-0}"; fi
 fi
 if [[ -f app-previous.apk ]]; then
     bash scripts/upgrade-ime.sh
@@ -108,3 +110,4 @@ if [[ ${CHECK_API:-} == 35 && -f app-release.apk && -f app-debug-androidTest.apk
         echo "::notice::IME panel checks passed for $profile"
     done
 fi
+exit "${translation_failure:-0}"

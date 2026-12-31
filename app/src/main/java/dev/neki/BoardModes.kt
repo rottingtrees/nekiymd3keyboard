@@ -162,7 +162,7 @@ internal fun TextTools(ime: Keyboard,area: Dp) {
         val groupWidth = if (wide) (maxWidth-8.dp)/2 else maxWidth
         val label = if (groupWidth < 370.dp) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium
         val heading = MaterialTheme.typography.labelSmall
-        val header = lineSpace(heading) + 1.dp
+        val header = lineSpace(heading)
         val gap = if (area < 220.dp) 2.dp else 3.dp
         val scale = maxOf(1f,lineSpace(label)/17.dp)
         val row = with(LocalDensity.current) {

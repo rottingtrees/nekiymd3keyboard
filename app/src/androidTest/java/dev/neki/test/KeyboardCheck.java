@@ -2019,7 +2019,7 @@ public final class KeyboardCheck extends Instrumentation {
             frames.add(frame);
             elapsed.add(i == 0 ? -1L : time);
             if (frame != screen) screen.recycle();
-            if (i > 3 && time > 800) break;
+            if (i > 3 && (time > 800 || name.startsWith("empty-"))) break;
             SystemClock.sleep(14);
         }
         java.io.File dir = new java.io.File(getTargetContext().getExternalFilesDir(null),"panel-shots");
@@ -2501,7 +2501,8 @@ public final class KeyboardCheck extends Instrumentation {
         }
         boardControl("Все блоки Unicode");
         panelTap("Назад к вводу");
-        panelTap("Буфер обмена");
+        if (light) motionTap("clips-open",boardControl("Буфер обмена"));
+        else panelTap("Буфер обмена");
         boardControl("Встреча в пятницу в 18:00");
         picture("clips");
         if (profile.equals("dark")) {
@@ -2641,7 +2642,9 @@ public final class KeyboardCheck extends Instrumentation {
                 panelTap("Назад к панели");
             refreshNodes();
             require(find(keyboard(),n -> "АБВ".equals(String.valueOf(n.getText()))) == null,"Duplicated alphabet exit");
-            panelTap("К инструментам");
+            if (profile.equals("dark") && page[1].equals("translate"))
+                motionTap("translation-back",boardControl("К инструментам"));
+            else panelTap("К инструментам");
             panelTap("К буквам");
             if (light && (page[1].equals("macros") || page[1].equals("fonts"))) openTypedField(android.text.InputType.TYPE_CLASS_TEXT,0);
         }

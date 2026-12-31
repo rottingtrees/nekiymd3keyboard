@@ -10,9 +10,9 @@ class PanelMotionTest {
             fun px(dp: Int) = (dp*density).roundToInt()
             for (area in listOf(192,232)) {
                 val gap = px(if (area < 220) 2 else 3)
-                val row = editRowPixels(px(area),false,px(17),gap,px(32),px(55))
+                val row = editRowPixels(px(area),false,px(16),gap,px(32),px(55))
                 assertTrue(row >= px(32))
-                assertTrue(3*px(17) + 6*gap + 4*row <= px(area))
+                assertTrue(3*px(16) + 6*gap + 4*row <= px(area))
             }
         }
     }
